@@ -1,0 +1,250 @@
+/* =====================================================================
+   CUSTOM RACING AESTHETICS, MATH POPUP ANIMATIONS & HUD STYLING
+   ===================================================================== */
+* {
+    box-sizing: border-box;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+}
+
+html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background-color: #0b1318;
+    font-family: 'Rajdhani', sans-serif;
+    color: #ffffff;
+    touch-action: none;
+}
+
+.font-display {
+    font-family: 'Orbitron', sans-serif;
+}
+
+#game-container {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+    z-index: 1;
+}
+
+#game-canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+/* Speed lines & water-droplet FX canvas layered above 3D scene */
+#fx-canvas {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    pointer-events: none;
+    z-index: 5;
+}
+
+/* Angled Asphalt-style HUD glass panels */
+.skew-panel {
+    transform: skewX(-10deg);
+    background: linear-gradient(135deg, rgba(10, 18, 28, 0.84), rgba(6, 11, 18, 0.72));
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    box-shadow: 0 8px 26px rgba(0, 0, 0, 0.45);
+}
+
+.unskew {
+    transform: skewX(10deg);
+}
+
+/* Tactile Arcade Buttons */
+.arcade-btn {
+    position: relative;
+    font-family: 'Orbitron', sans-serif;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    transform: skewX(-10deg);
+    transition: transform 0.14s ease, box-shadow 0.14s ease, filter 0.14s ease;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    overflow: hidden;
+    cursor: pointer;
+}
+
+.arcade-btn::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 45%;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0));
+    pointer-events: none;
+}
+
+.arcade-btn:hover {
+    transform: skewX(-10deg) translateY(-2px) scale(1.02);
+    filter: brightness(1.1);
+}
+
+.arcade-btn:active {
+    transform: skewX(-10deg) translateY(1px) scale(0.98);
+}
+
+.btn-primary {
+    background: linear-gradient(135deg, #f97316 0%, #ef4444 100%);
+    box-shadow: 0 6px 24px rgba(249, 115, 22, 0.55), inset 0 -3px 0 rgba(0, 0, 0, 0.3);
+}
+
+.btn-emerald {
+    background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+    box-shadow: 0 6px 20px rgba(16, 185, 129, 0.45), inset 0 -3px 0 rgba(0, 0, 0, 0.3);
+}
+
+.btn-cyan {
+    background: linear-gradient(135deg, #06b6d4 0%, #2563eb 100%);
+    box-shadow: 0 6px 20px rgba(6, 182, 212, 0.45), inset 0 -3px 0 rgba(0, 0, 0, 0.3);
+}
+
+.btn-glass {
+    background: linear-gradient(135deg, rgba(22, 34, 52, 0.88), rgba(11, 18, 30, 0.88));
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+}
+
+/* Shockwave Ready Pulse */
+@keyframes shockwavePulse {
+    0%, 100% { box-shadow: 0 0 14px #e879f9, 0 0 26px #a21caf; }
+    50% { box-shadow: 0 0 26px #f0abfc, 0 0 44px #d946ef; }
+}
+.shockwave-ready {
+    animation: shockwavePulse 0.7s infinite ease-in-out;
+}
+
+/* Low Fuel Warning Pulse */
+@keyframes fuelWarnPulse {
+    0%, 100% { box-shadow: 0 0 8px rgba(239, 68, 68, 0.35); border-color: rgba(248, 113, 113, 0.55); }
+    50% { box-shadow: 0 0 22px rgba(239, 68, 68, 0.9); border-color: #ef4444; }
+}
+.fuel-low-pulse {
+    animation: fuelWarnPulse 0.65s infinite ease-in-out;
+}
+
+/* Math Popup Entrance & Urgency Pulse */
+@keyframes mathPopIn {
+    0% { opacity: 0; transform: translateY(-28px) scale(0.8); }
+    65% { opacity: 1; transform: translateY(4px) scale(1.04); }
+    100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+.math-popup-show {
+    animation: mathPopIn 0.38s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes bannerPop {
+    0% { opacity: 0; transform: scale(1.55) skewX(-10deg); }
+    18% { opacity: 1; transform: scale(1) skewX(-10deg); }
+    82% { opacity: 1; transform: scale(1.02) skewX(-10deg); }
+    100% { opacity: 0; transform: scale(0.92) translateY(-16px) skewX(-10deg); }
+}
+.event-banner-anim {
+    animation: bannerPop 1.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes countPop {
+    0% { opacity: 0; transform: scale(2.3); }
+    25% { opacity: 1; transform: scale(1); }
+    85% { opacity: 1; transform: scale(1.05); }
+    100% { opacity: 0; transform: scale(0.8); }
+}
+.countdown-anim {
+    animation: countPop 0.9s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Screen Feedback Overlays */
+#shockwave-vignette {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 6;
+    opacity: 0;
+    transition: opacity 0.25s ease;
+    background: radial-gradient(circle at center, transparent 45%, rgba(192, 38, 211, 0.38) 85%, rgba(88, 28, 135, 0.72) 100%);
+}
+
+#impact-flash {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 7;
+    opacity: 0;
+    transition: opacity 0.14s ease-out;
+}
+
+/* Touch Controls */
+.touch-pad-btn {
+    background: rgba(12, 20, 32, 0.68);
+    border: 2px solid rgba(255, 255, 255, 0.26);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+    transition: transform 0.08s ease, background 0.08s ease, border-color 0.08s ease;
+}
+.touch-pad-btn.active {
+    transform: scale(0.92);
+    background: rgba(6, 182, 212, 0.38);
+    border-color: #22d3ee;
+}
+
+/* Compact Car Pill Cards for Asphalt 8 Bottom Strip */
+.car-card {
+    transition: all 0.18s ease;
+    border: 2px solid rgba(255, 255, 255, 0.16);
+    background: rgba(9, 13, 28, 0.84);
+    backdrop-filter: blur(10px);
+}
+.car-card:hover {
+    border-color: rgba(251, 191, 36, 0.65);
+    transform: translateY(-2px);
+}
+.car-card.selected {
+    border-color: #f97316;
+    background: linear-gradient(135deg, rgba(249, 115, 22, 0.34), rgba(15, 23, 42, 0.94));
+    box-shadow: 0 0 22px rgba(249, 115, 22, 0.52);
+}
+
+/* Asphalt 8 Specs Panel */
+.a8-specs-panel {
+    background: linear-gradient(155deg, rgba(11, 15, 34, 0.90), rgba(8, 10, 22, 0.82));
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-left: 3px solid #f97316;
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    box-shadow: 0 14px 40px rgba(0, 0, 0, 0.62);
+}
+.spec-bar-fill {
+    transition: width 0.38s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.cat-tab {
+    transition: all 0.15s ease;
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    background: rgba(10, 18, 28, 0.72);
+    cursor: pointer;
+}
+.cat-tab.active {
+    background: linear-gradient(135deg, #f97316, #ea580c);
+    border-color: #fdba74;
+    color: #ffffff;
+    box-shadow: 0 4px 14px rgba(249, 115, 22, 0.45);
+}
+
+/* Clean horizontal scrollbars for garage strip */
+.garage-scroll::-webkit-scrollbar { height: 6px; width: 6px; }
+.garage-scroll::-webkit-scrollbar-track { background: rgba(255, 255, 255, 0.06); border-radius: 999px; }
+.garage-scroll::-webkit-scrollbar-thumb { background: rgba(249, 115, 22, 0.55); border-radius: 999px; }
+.garage-scroll::-webkit-scrollbar-thumb:hover { background: rgba(249, 115, 22, 0.85); }

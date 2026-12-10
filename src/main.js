@@ -1,0 +1,653 @@
+import { VEHICLE_CATALOG, srgb } from './data/catalog.js';
+import { audio } from './audio/index.js';
+import { TrackSystem, buildBorneoWorld, MathGateSystem, ParticleSystem } from './world/track.js';
+import { Racer } from './physics/racer.js';
+import { ui, ordinalRank } from './ui/index.js';
+
+const gameCanvas = document.getElementById('game-canvas');
+const fxCanvas = document.getElementById('fx-canvas');
+const fxCtx = fxCanvas.getContext('2d');
+
+const renderer = new THREE.WebGLRenderer({ canvas: gameCanvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.outputEncoding = THREE.sRGBEncoding;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.14;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(srgb(0x211638).getHex(), 0.00225);
+
+// Golden-dusk environment reflection map built from 6 small canvases (plain CubeTexture)
+try {
+    const ENV_S = 128;
+    const makeFace = (kind, withSun = false) => {
+        const c = document.createElement('canvas');
+        c.width = ENV_S; c.height = ENV_S;
+        const ctx = c.getContext('2d');
+        if (kind === 'top') {
+            ctx.fillStyle = '#2a1d52';
+            ctx.fillRect(0, 0, ENV_S, ENV_S);
+        } else if (kind === 'bottom') {
+            ctx.fillStyle = '#12301c';
+            ctx.fillRect(0, 0, ENV_S, ENV_S);
+        } else {
+            const g = ctx.createLinearGradient(0, 0, 0, ENV_S);
+            g.addColorStop(0.00, '#2a1d52');
+            g.addColorStop(0.32, '#5b2a6e');
+            g.addColorStop(0.46, '#d9653a');
+            g.addColorStop(0.52, '#f59e4a');
+            g.addColorStop(0.58, '#3a2a3a');
+            g.addColorStop(1.00, '#12301c');
+            ctx.fillStyle = g;
+            ctx.fillRect(0, 0, ENV_S, ENV_S);
+            if (withSun) {
+                const sg = ctx.createRadialGradient(ENV_S * 0.62, ENV_S * 0.47, 2, ENV_S * 0.62, ENV_S * 0.47, ENV_S * 0.32);
+                sg.addColorStop(0, 'rgba(255, 236, 200, 0.95)');
+                sg.addColorStop(0.35, 'rgba(255, 160, 80, 0.55)');
+                sg.addColorStop(1, 'rgba(255, 120, 60, 0)');
+                ctx.fillStyle = sg;
+                ctx.fillRect(0, 0, ENV_S, ENV_S);
+            }
+        }
+        return c;
+    };
+    const envCube = new THREE.CubeTexture([
+        makeFace('side'), makeFace('side'),
+        makeFace('top'), makeFace('bottom'),
+        makeFace('side'), makeFace('side', true)
+    ]);
+    envCube.encoding = THREE.sRGBEncoding;
+    envCube.needsUpdate = true;
+    scene.environment = envCube;
+} catch (_) {
+    scene.environment = null;
+}
+
+const camera = new THREE.PerspectiveCamera(66, window.innerWidth / window.innerHeight, 0.4, 3400);
+
+const hemiLight = new THREE.HemisphereLight(srgb(0xa78bfa), srgb(0x166534), 0.95);
+scene.add(hemiLight);
+
+const sunLight = new THREE.DirectionalLight(srgb(0xffa45b), 1.95);
+sunLight.castShadow = true;
+sunLight.shadow.mapSize.width = 2048;
+sunLight.shadow.mapSize.height = 2048;
+sunLight.shadow.camera.near = 10;
+sunLight.shadow.camera.far = 260;
+const d = 68;
+sunLight.shadow.camera.left = -d;
+sunLight.shadow.camera.right = d;
+sunLight.shadow.camera.top = d;
+sunLight.shadow.camera.bottom = -d;
+sunLight.shadow.bias = -0.0006;
+scene.add(sunLight);
+scene.add(sunLight.target);
+
+const fillLight = new THREE.DirectionalLight(srgb(0x818cf8), 0.58);
+fillLight.position.set(-180, 75, 220);
+scene.add(fillLight);
+
+const playerHeadlight = new THREE.PointLight(srgb(0xfff4d6), 3.0, 62, 1.35);
+scene.add(playerHeadlight);
+const garageKeyLight = new THREE.PointLight(srgb(0xfff1dc), 2.1, 24, 1.35);
+scene.add(garageKeyLight);
+const garageRimLight = new THREE.PointLight(srgb(0xff944d), 1.5, 22, 1.4);
+scene.add(garageRimLight);
+
+// Application State
+let gameState = 'MENU';
+let selectedCarIndex = 0;
+let activeCategory = 'all';
+const lapChoices = [1, 2, 3, 5];
+let lapChoiceIdx = 2;
+let totalLaps = lapChoices[lapChoiceIdx];
+let autoGas = true;
+let cameraMode = 0;
+let countdownTimer = 0;
+let lastCountNum = 4;
+let raceTime = 0;
+let camShake = 0;
+let showcaseAngle = 0.58;
+let isDraggingShowcase = false;
+let dragLastX = 0;
+
+let racers = [];
+let playerRacer = null;
+
+const camPosSmooth = new THREE.Vector3();
+const camLookSmooth = new THREE.Vector3();
+
+const speedLines = Array.from({ length: 38 }, () => ({
+    angle: Math.random() * Math.PI * 2,
+    dist: 0.35 + Math.random() * 0.6,
+    len: 32 + Math.random() * 80,
+    speed: 1.2 + Math.random() * 1.8
+}));
+
+const input = { up: false, down: false, left: false, right: false, drift: false, autoGas: true };
+
+function triggerCameraShake(amount) {
+    camShake = Math.max(camShake, amount);
+}
+
+const lifecycleHooks = {
+    triggerCameraShake,
+    onPlayerFinished: () => onPlayerFinished(),
+    onPlayerWrecked: () => onPlayerWrecked(),
+    onPlayerOutOfFuel: () => onPlayerOutOfFuel()
+};
+
+const track = new TrackSystem();
+const worldFeatures = buildBorneoWorld(scene, track);
+const particles = new ParticleSystem(scene, 320);
+const mathGates = new MathGateSystem(scene, track, lifecycleHooks);
+
+function getVisibleCarIndices() {
+    const list = [];
+    VEHICLE_CATALOG.forEach((v, idx) => {
+        if (activeCategory === 'all' || v.cat === activeCategory) list.push(idx);
+    });
+    return list;
+}
+
+function refreshGarageUI() {
+    const visible = getVisibleCarIndices();
+    if (visible.length > 0 && !visible.includes(selectedCarIndex)) {
+        selectedCarIndex = visible[0];
+        if (playerRacer) rebuildRacers();
+    }
+    ui.renderGarage(visible, selectedCarIndex);
+}
+
+function cycleGarageCar(dir) {
+    const visible = getVisibleCarIndices();
+    if (!visible.length) return;
+    const curPos = visible.indexOf(selectedCarIndex);
+    const nextPos = curPos === -1 ? 0 : (curPos + dir + visible.length) % visible.length;
+    selectedCarIndex = visible[nextPos];
+    refreshGarageUI();
+    rebuildRacers();
+}
+
+function rebuildRacers() {
+    racers.forEach(r => scene.remove(r.visual.root));
+    racers = [];
+
+    const playerSpec = VEHICLE_CATALOG[selectedCarIndex];
+    playerRacer = new Racer(scene, track, playerSpec, true, 5, 1.0, lifecycleHooks);
+    racers.push(playerRacer);
+
+    const rivalIndices = [];
+    for (let i = 0; i < VEHICLE_CATALOG.length && rivalIndices.length < 5; i++) {
+        const candidate = (selectedCarIndex + 1 + i * 2) % VEHICLE_CATALOG.length;
+        if (candidate !== selectedCarIndex && !rivalIndices.includes(candidate)) {
+            rivalIndices.push(candidate);
+        }
+    }
+
+    const skills = [0.97, 0.94, 0.91, 0.89, 0.86];
+    rivalIndices.forEach((vIdx, i) => {
+        const aiSpec = VEHICLE_CATALOG[vIdx];
+        const r = new Racer(scene, track, aiSpec, false, i, skills[i], lifecycleHooks);
+        r.visual.root.visible = (gameState !== 'MENU');
+        racers.push(r);
+    });
+
+    const startPos = track.toWorld(playerRacer.s, playerRacer.lateral, 3.8);
+    const sf = track.getFrameAt(playerRacer.s);
+    camPosSmooth.copy(startPos).addScaledVector(sf.tangent, -11);
+    camLookSmooth.copy(startPos).addScaledVector(sf.tangent, 16);
+}
+
+function resolveCarCollisions() {
+    for (let i = 0; i < racers.length; i++) {
+        const a = racers[i];
+        for (let j = i + 1; j < racers.length; j++) {
+            const b = racers[j];
+            const ds = a.totalDistance - b.totalDistance;
+            const dLat = a.lateral - b.lateral;
+            const minLen = a.halfLength + b.halfLength + 0.15;
+            const minWid = a.halfWidth + b.halfWidth + 0.18;
+
+            if (Math.abs(ds) < minLen && Math.abs(dLat) < minWid) {
+                const push = dLat >= 0 ? 1 : -1;
+                const overlap = (minWid + 0.06) - Math.abs(dLat);
+                const totalMass = a.spec.weightKg + b.spec.weightKg;
+                const shareA = b.spec.weightKg / totalMass;
+                const shareB = a.spec.weightKg / totalMass;
+                a.lateral += push * overlap * shareA * 1.05;
+                b.lateral -= push * overlap * shareB * 1.05;
+                a.lateralVel += push * 9 * shareA;
+                b.lateralVel -= push * 9 * shareB;
+
+                if (a.isPlayer || b.isPlayer) {
+                    audio.playPothole();
+                    triggerCameraShake(0.24);
+                }
+            }
+        }
+    }
+    for (let i = 0; i < racers.length; i++) {
+        racers[i].resolveObstacleCollisions(worldFeatures, mathGates, particles);
+        racers[i].syncVisual(0);
+    }
+}
+
+function getPlayerRank() {
+    if (!playerRacer) return 1;
+    let rank = 1;
+    for (let i = 0; i < racers.length; i++) {
+        const r = racers[i];
+        if (r === playerRacer) continue;
+        if (playerRacer.finished && r.finished) {
+            if (r.finishTime < playerRacer.finishTime) rank++;
+        } else if (r.finished && !playerRacer.finished) {
+            rank++;
+        } else if (r.totalDistance > playerRacer.totalDistance) {
+            rank++;
+        }
+    }
+    return rank;
+}
+
+function drawSpeedLines(dt) {
+    const w = fxCanvas.width;
+    const h = fxCanvas.height;
+    fxCtx.clearRect(0, 0, w, h);
+
+    if ((gameState !== 'RACING' && gameState !== 'FINISHED') || !playerRacer) return;
+
+    const speedRatio = THREE.MathUtils.clamp((playerRacer.speed - 34) / 26, 0, 1);
+    if (speedRatio <= 0.02 && playerRacer.nitroState === 0) return;
+
+    const intensity = Math.max(speedRatio, playerRacer.nitroState === 2 ? 1.0 : (playerRacer.nitroState === 1 ? 0.65 : 0));
+    const cx = w * 0.5, cy = h * 0.5, maxR = Math.hypot(cx, cy);
+
+    fxCtx.lineCap = 'round';
+    for (let i = 0; i < speedLines.length; i++) {
+        const sl = speedLines[i];
+        sl.dist += dt * sl.speed * (1.2 + intensity * 2.4);
+        if (sl.dist > 1.05) {
+            sl.dist = 0.28 + Math.random() * 0.25;
+            sl.angle = Math.random() * Math.PI * 2;
+        }
+        const r1 = sl.dist * maxR;
+        const r2 = r1 + sl.len * (0.5 + intensity * 1.25);
+
+        fxCtx.strokeStyle = playerRacer.nitroState === 2
+            ? `rgba(232, 121, 249, ${0.4 * intensity})`
+            : (playerRacer.nitroState === 1
+                ? `rgba(56, 189, 248, ${0.35 * intensity})`
+                : `rgba(255, 255, 255, ${0.2 * intensity})`);
+        fxCtx.lineWidth = playerRacer.nitroState === 2 ? 2.5 : 1.5;
+        fxCtx.beginPath();
+        fxCtx.moveTo(cx + Math.cos(sl.angle) * r1, cy + Math.sin(sl.angle) * r1);
+        fxCtx.lineTo(cx + Math.cos(sl.angle) * r2, cy + Math.sin(sl.angle) * r2);
+        fxCtx.stroke();
+    }
+}
+
+function resetPickups() {
+    worldFeatures.nitroPickups.forEach(p => { p.cooldown = 0; p.mesh.visible = true; });
+    worldFeatures.fuelPickups.forEach(fp => { fp.cooldown = 0; fp.mesh.visible = true; });
+}
+
+function startRace() {
+    audio.init();
+    gameState = 'COUNTDOWN';
+    rebuildRacers();
+    resetPickups();
+    mathGates.reset();
+    ui.clearBanners();
+    raceTime = 0;
+    countdownTimer = 3.4;
+    lastCountNum = 4;
+    gameCanvas.style.cursor = 'default';
+    ui.setScreen('COUNTDOWN');
+}
+
+function pauseRace() {
+    if (gameState !== 'RACING') return;
+    gameState = 'PAUSED';
+    audio.muteContinuous();
+    ui.setScreen('PAUSED');
+}
+
+function resumeRace() {
+    if (gameState !== 'PAUSED') return;
+    gameState = 'RACING';
+    ui.setScreen('RACING');
+}
+
+function returnToGarage() {
+    gameState = 'MENU';
+    gameCanvas.style.cursor = 'grab';
+    audio.muteContinuous();
+    mathGates.reset();
+    rebuildRacers();
+    ui.setScreen('MENU');
+}
+
+function onPlayerFinished() {
+    gameState = 'FINISHED';
+    mathGates.reset();
+    audio.playCountdown(true);
+    ui.populateEndStats({
+        subtitle: 'BORNEOTREK STAGE COMPLETE',
+        title: `${ordinalRank(getPlayerRank())}!`,
+        playerRacer,
+        raceTime
+    });
+    setTimeout(() => {
+        if (gameState === 'FINISHED') ui.showResultsModal();
+    }, 850);
+}
+
+function onPlayerWrecked() {
+    gameState = 'WRECKED';
+    mathGates.reset();
+    audio.muteContinuous();
+    ui.populateEndStats({
+        subtitle: 'CAR HEALTH REACHED 0%',
+        title: 'ENGINE WRECKED!',
+        playerRacer,
+        raceTime
+    });
+    setTimeout(() => {
+        if (gameState === 'WRECKED') ui.showResultsModal();
+    }, 700);
+}
+
+function onPlayerOutOfFuel() {
+    gameState = 'WRECKED';
+    mathGates.reset();
+    audio.muteContinuous();
+    ui.populateEndStats({
+        subtitle: 'TANK EMPTY — COLLECT FUEL BOTTLES!',
+        title: 'OUT OF FUEL!',
+        playerRacer,
+        raceTime
+    });
+    setTimeout(() => {
+        if (gameState === 'WRECKED') ui.showResultsModal();
+    }, 700);
+}
+
+function updateCamera(dt) {
+    if (!playerRacer) return;
+    const carWorld = playerRacer.visual.root.position;
+    const f = track.getFrameAt(playerRacer.s);
+
+    sunLight.position.set(carWorld.x + 82, carWorld.y + 44, carWorld.z - 98);
+    sunLight.target.position.copy(carWorld);
+    sunLight.target.updateMatrixWorld();
+
+    if (gameState === 'MENU') {
+        if (!isDraggingShowcase) showcaseAngle += dt * 0.34;
+        const isWide = window.innerWidth >= 768;
+        const radius = isWide ? 8.2 : 8.6;
+        const camX = carWorld.x + Math.sin(showcaseAngle) * radius;
+        const camY = carWorld.y + (isWide ? 2.05 : 2.35) + Math.sin(showcaseAngle * 0.5) * 0.14;
+        const camZ = carWorld.z + Math.cos(showcaseAngle) * radius;
+        camera.position.set(camX, camY, camZ);
+
+        const lookTarget = new THREE.Vector3(carWorld.x, carWorld.y + 0.96, carWorld.z);
+        if (isWide) {
+            const viewDir = lookTarget.clone().sub(camera.position).normalize();
+            const camRight = new THREE.Vector3().crossVectors(viewDir, new THREE.Vector3(0, 1, 0)).normalize();
+            lookTarget.addScaledVector(camRight, 1.0);
+        }
+        camera.up.set(0, 1, 0);
+        camera.lookAt(lookTarget);
+        camera.fov = THREE.MathUtils.lerp(camera.fov, 46, dt * 4);
+        camera.updateProjectionMatrix();
+
+        garageKeyLight.intensity = 2.1;
+        garageKeyLight.position.set(camX + (carWorld.x - camX) * 0.25, carWorld.y + 3.8, camZ + (carWorld.z - camZ) * 0.25);
+        garageRimLight.intensity = 1.6;
+        garageRimLight.position.set(carWorld.x - Math.sin(showcaseAngle) * 5.2, carWorld.y + 2.8, carWorld.z - Math.cos(showcaseAngle) * 5.2);
+        playerHeadlight.intensity = 1.25;
+        playerHeadlight.position.copy(carWorld).addScaledVector(f.tangent, 6.5).addScaledVector(f.up, 1.1);
+        return;
+    }
+
+    garageKeyLight.intensity = 0;
+    garageRimLight.intensity = 0;
+    playerHeadlight.intensity = 3.2;
+    playerHeadlight.position.copy(carWorld).addScaledVector(f.tangent, 12.5).addScaledVector(f.up, 1.8);
+
+    const speedNorm = THREE.MathUtils.clamp(playerRacer.speed / 55, 0, 1.25);
+    const targetFov = (cameraMode === 2 ? 74 : 62)
+        + speedNorm * 14
+        + (playerRacer.nitroState === 2 ? 14 : (playerRacer.nitroState === 1 ? 8 : 0));
+    camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, Math.min(1, dt * 6));
+    camera.updateProjectionMatrix();
+
+    let backDist = 9.2, heightDist = 3.6, lookAhead = 25;
+    if (cameraMode === 1) { backDist = 6.8; heightDist = 2.4; lookAhead = 30; }
+    else if (cameraMode === 2) { backDist = -0.2; heightDist = 1.9; lookAhead = 38; }
+
+    if (cameraMode !== 2) {
+        backDist += (playerRacer.nitroState === 2 ? 1.6 : (playerRacer.nitroState === 1 ? 0.8 : 0));
+    }
+
+    const desiredPos = carWorld.clone()
+        .addScaledVector(f.tangent, -backDist)
+        .addScaledVector(f.up, heightDist)
+        .addScaledVector(f.right, playerRacer.steerInput * (cameraMode === 2 ? 0 : 0.9));
+
+    const desiredLook = carWorld.clone()
+        .addScaledVector(f.tangent, lookAhead)
+        .addScaledVector(f.up, cameraMode === 2 ? 1.5 : 1.9);
+
+    if (cameraMode === 2) {
+        camPosSmooth.copy(desiredPos);
+        camLookSmooth.copy(desiredLook);
+    } else {
+        camPosSmooth.lerp(desiredPos, Math.min(1, dt * 11));
+        camLookSmooth.lerp(desiredLook, Math.min(1, dt * 14));
+    }
+
+    camera.position.copy(camPosSmooth);
+    const camTrackFrame = track.getFrameAt(playerRacer.s - backDist);
+    const minCamY = Math.max(camTrackFrame.pos.y, carWorld.y) + (cameraMode === 2 ? 1.3 : 1.7);
+    if (camera.position.y < minCamY) camera.position.y = minCamY;
+    if (camShake > 0.005 || playerRacer.nitroState === 2) {
+        const mag = camShake * 0.42 + (playerRacer.nitroState === 2 ? 0.06 : 0);
+        camera.position.x += (Math.random() - 0.5) * mag;
+        camera.position.y += (Math.random() - 0.5) * mag;
+        camShake = Math.max(0, camShake - dt * 2.5);
+    }
+
+    camera.up.lerp(f.up, Math.min(1, dt * 6));
+    camera.lookAt(camLookSmooth);
+}
+
+let lastFrameTime = performance.now();
+
+function animate(now) {
+    requestAnimationFrame(animate);
+    const dt = Math.min(0.05, Math.max(0.001, (now - lastFrameTime) * 0.001));
+    lastFrameTime = now;
+
+    if (gameState === 'PAUSED') {
+        renderer.render(scene, camera);
+        return;
+    }
+
+    if (worldFeatures.riverWaterTex) {
+        worldFeatures.riverWaterTex.offset.x += dt * 0.45;
+        worldFeatures.riverWaterTex.offset.y -= dt * 0.12;
+    }
+
+    for (let i = 0; i < worldFeatures.nitroPickups.length; i++) {
+        const p = worldFeatures.nitroPickups[i];
+        if (p.cooldown > 0) {
+            p.cooldown -= dt;
+            if (p.cooldown <= 0) p.mesh.visible = true;
+        } else {
+            p.mesh.rotation.y += dt * 2.5;
+            p.mesh.position.copy(p.basePos).addScaledVector(p.up, Math.sin(now * 0.004 + i) * 0.3);
+        }
+    }
+
+    for (let i = 0; i < worldFeatures.fuelPickups.length; i++) {
+        const fp = worldFeatures.fuelPickups[i];
+        if (fp.cooldown > 0) {
+            fp.cooldown -= dt;
+            if (fp.cooldown <= 0) fp.mesh.visible = true;
+        } else {
+            fp.mesh.rotation.y += dt * 2.1;
+            fp.mesh.position.copy(fp.basePos).addScaledVector(fp.up, Math.sin(now * 0.0045 + i * 1.3) * 0.34);
+        }
+    }
+
+    if (gameState === 'COUNTDOWN') {
+        countdownTimer -= dt;
+        const num = Math.ceil(countdownTimer);
+        if (num !== lastCountNum && num >= 0) {
+            lastCountNum = num;
+            if (num > 0) {
+                ui.setCountdown(String(num), true);
+                audio.playCountdown(false);
+            } else {
+                ui.setCountdown('GO!', true);
+                audio.playCountdown(true);
+                gameState = 'RACING';
+                setTimeout(() => { ui.setCountdown('', false); }, 800);
+            }
+        }
+        ui.updateHUD({ playerRacer, racers, track, totalLaps, raceTime, playerRank: getPlayerRank() });
+    } else if (gameState === 'RACING' || gameState === 'FINISHED') {
+        if (gameState === 'RACING') raceTime += dt;
+
+        for (let i = 0; i < racers.length; i++) {
+            racers[i].update(dt, input, worldFeatures, particles, racers, totalLaps, raceTime, mathGates, gameState);
+        }
+
+        if (gameState === 'RACING') {
+            mathGates.update(dt, playerRacer, particles, track.length * totalLaps);
+        }
+
+        resolveCarCollisions();
+        particles.update(dt);
+        ui.updateHUD({ playerRacer, racers, track, totalLaps, raceTime, playerRank: getPlayerRank() });
+
+        const speedRatio = THREE.MathUtils.clamp(playerRacer.speed / Math.max(36, playerRacer.topSpeedMs), 0, 1.3);
+        const isDiesel = playerRacer.spec.cat === 'ute' && playerRacer.spec.id !== 'shark6';
+        audio.update(speedRatio, playerRacer.isDrifting, playerRacer.nitroState, playerRacer.currentSurface.type, isDiesel, gameState === 'RACING');
+    } else if (gameState === 'WRECKED') {
+        particles.update(dt);
+    }
+
+    updateCamera(dt);
+    drawSpeedLines(dt);
+    renderer.render(scene, camera);
+}
+
+function handleResize() {
+    const w = window.innerWidth, h = window.innerHeight;
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    renderer.setSize(w, h, false);
+    fxCanvas.width = w;
+    fxCanvas.height = h;
+}
+window.addEventListener('resize', handleResize);
+
+function toggleSound() {
+    const next = !audio.enabled;
+    audio.setEnabled(next);
+    ui.setSoundLabel(next);
+}
+
+function toggleAutoGas() {
+    autoGas = !autoGas;
+    input.autoGas = autoGas;
+    ui.setAutoGasLabel(autoGas);
+}
+
+window.addEventListener('keydown', e => {
+    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
+    if (gameState === 'MENU' && !e.repeat) {
+        if (e.code === 'ArrowLeft' || e.code === 'KeyA') { cycleGarageCar(-1); return; }
+        if (e.code === 'ArrowRight' || e.code === 'KeyD') { cycleGarageCar(1); return; }
+    }
+    if (e.code === 'KeyW' || e.code === 'ArrowUp') input.up = true;
+    if (e.code === 'KeyS' || e.code === 'ArrowDown') input.down = true;
+    if (e.code === 'KeyA' || e.code === 'ArrowLeft') input.left = true;
+    if (e.code === 'KeyD' || e.code === 'ArrowRight') input.right = true;
+    if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') input.drift = true;
+    if (e.code === 'Space' && !e.repeat && gameState === 'RACING' && playerRacer) playerRacer.activateNitro();
+    if (e.code === 'KeyC' && !e.repeat) cameraMode = (cameraMode + 1) % 3;
+    if (e.code === 'KeyM' && !e.repeat) toggleSound();
+    if (e.code === 'Escape' && !e.repeat) {
+        if (gameState === 'RACING') pauseRace();
+        else if (gameState === 'PAUSED') resumeRace();
+    }
+});
+
+window.addEventListener('keyup', e => {
+    if (e.code === 'KeyW' || e.code === 'ArrowUp') input.up = false;
+    if (e.code === 'KeyS' || e.code === 'ArrowDown') input.down = false;
+    if (e.code === 'KeyA' || e.code === 'ArrowLeft') input.left = false;
+    if (e.code === 'KeyD' || e.code === 'ArrowRight') input.right = false;
+    if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') input.drift = false;
+});
+
+gameCanvas.style.cursor = 'grab';
+gameCanvas.addEventListener('pointerdown', e => {
+    if (gameState !== 'MENU') return;
+    isDraggingShowcase = true;
+    dragLastX = e.clientX;
+    gameCanvas.style.cursor = 'grabbing';
+});
+window.addEventListener('pointermove', e => {
+    if (!isDraggingShowcase || gameState !== 'MENU') return;
+    const dx = e.clientX - dragLastX;
+    dragLastX = e.clientX;
+    showcaseAngle -= dx * 0.011;
+});
+const stopShowcaseDrag = () => {
+    if (!isDraggingShowcase) return;
+    isDraggingShowcase = false;
+    gameCanvas.style.cursor = gameState === 'MENU' ? 'grab' : 'default';
+};
+window.addEventListener('pointerup', stopShowcaseDrag);
+window.addEventListener('pointercancel', stopShowcaseDrag);
+
+ui.mount({
+    onSelectCar: idx => {
+        selectedCarIndex = idx;
+        refreshGarageUI();
+        rebuildRacers();
+    },
+    onCycleCar: dir => cycleGarageCar(dir),
+    onSelectCategory: cat => {
+        activeCategory = cat;
+        refreshGarageUI();
+    },
+    onToggleLaps: () => {
+        lapChoiceIdx = (lapChoiceIdx + 1) % lapChoices.length;
+        totalLaps = lapChoices[lapChoiceIdx];
+        ui.setLapsLabel(totalLaps);
+    },
+    onToggleAutoGas: toggleAutoGas,
+    onStartRace: startRace,
+    onCycleCam: () => { cameraMode = (cameraMode + 1) % 3; },
+    onToggleSound: toggleSound,
+    onPause: pauseRace,
+    onResume: resumeRace,
+    onReturnGarage: returnToGarage,
+    onTouchInput: (key, val) => { input[key] = val; },
+    onActivateNitro: () => {
+        if (gameState === 'RACING' && playerRacer) playerRacer.activateNitro();
+    }
+});
+
+handleResize();
+refreshGarageUI();
+rebuildRacers();
+requestAnimationFrame(animate);

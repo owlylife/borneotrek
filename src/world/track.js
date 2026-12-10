@@ -1,0 +1,1100 @@
+import { ROAD_WIDTH, HALF_ROAD, TRACK_SAMPLES, SURFACE_ZONES, getSurfaceAtFraction, srgb } from '../data/catalog.js';
+import {
+    finalizeTex,
+    createPotholeAsphaltTexture,
+    createDirtTexture,
+    createGravelTexture,
+    createRiverWaterTexture,
+    createRiverBedTexture,
+    createGrassTexture,
+    createBarkTexture,
+    createRockTexture,
+    createChevronBarrierTexture,
+    createCheckerTexture,
+    createMathSignTexture,
+    createBannerTexture,
+    createFuelBottleMesh
+} from './textures.js';
+import { audio } from '../audio/index.js';
+import { ui } from '../ui/index.js';
+
+/* =====================================================================
+   4. BORNEO RALLY SPLINE TRACK SYSTEM (HILLS, BENDS & LEVEL RIVER FORDS)
+   ===================================================================== */
+export class TrackSystem {
+    constructor() {
+        // Closed-loop Borneo Sabah rally course with smooth flowing corners (min R > 40m, zero ribbon folds!)
+        const controlPts = [
+            new THREE.Vector3(  40,  4.0, -220), // Start / Finish Pothole Asphalt Straight
+            new THREE.Vector3(  40,  5.5,   40),
+            new THREE.Vector3( 130, 11.0,  270), // Sweeping climb into Sabah Red Dirt
+            new THREE.Vector3( 330, 17.5,  390),
+            new THREE.Vector3( 565, 13.5,  325),
+            new THREE.Vector3( 730,  6.0,  155), // Descent toward River Crossing #1
+            new THREE.Vector3( 805,  1.0,  -65), // Level River Valley #1
+            new THREE.Vector3( 775,  4.5, -295),
+            new THREE.Vector3( 660, 14.5, -490), // Highland Gravel Switchback
+            new THREE.Vector3( 455, 19.0, -585), // Highland Summit
+            new THREE.Vector3( 245,  8.5, -555), // Sweeping descent
+            new THREE.Vector3( 185,  1.0, -405), // Level Deep River Ford #2
+            new THREE.Vector3(  75,  3.8, -365)  // Pothole Highway sweep to Start/Finish
+        ];
+
+        this.curve = new THREE.CatmullRomCurve3(controlPts, true, 'catmullrom', 0.45);
+        this.length = this.curve.getLength();
+        this.frames = [];
+
+        this.minX = Infinity; this.maxX = -Infinity;
+        this.minZ = Infinity; this.maxZ = -Infinity;
+
+        // Sample positions and gently level the two river crossings so water sits cleanly flat
+        const rawPts = [];
+        const riverLevelY = 0.8;
+        for (let i = 0; i < TRACK_SAMPLES; i++) {
+            const u = i / TRACK_SAMPLES;
+            const p = this.curve.getPointAt(u);
+
+            // Smooth wide transition into river valleys (avoids steep abrupt drops!)
+            let riverBlend = 0;
+            for (let z = 0; z < SURFACE_ZONES.length; z++) {
+                const zone = SURFACE_ZONES[z];
+                if (zone.type !== 'river') continue;
+                const pad = 0.045;
+                if (u >= zone.start - pad && u <= zone.end + pad) {
+                    const enterT = THREE.MathUtils.clamp((u - (zone.start - pad)) / pad, 0, 1);
+                    const exitT = THREE.MathUtils.clamp(((zone.end + pad) - u) / pad, 0, 1);
+                    const w = Math.min(enterT, exitT);
+                    const smooth = w * w * (3 - 2 * w);
+                    riverBlend = Math.max(riverBlend, smooth);
+                }
+            }
+
+            p.y = THREE.MathUtils.lerp(Math.max(2.2, p.y), riverLevelY, riverBlend);
+            rawPts.push(p);
+
+            if (p.x < this.minX) this.minX = p.x;
+            if (p.x > this.maxX) this.maxX = p.x;
+            if (p.z < this.minZ) this.minZ = p.z;
+            if (p.z > this.maxZ) this.maxZ = p.z;
+        }
+
+        // Recompute accurate arc length from leveled samples
+        let totalLen = 0;
+        for (let i = 0; i < TRACK_SAMPLES; i++) {
+            totalLen += rawPts[i].distanceTo(rawPts[(i + 1) % TRACK_SAMPLES]);
+        }
+        this.length = totalLen;
+
+        // Build orthonormal road frames (tangent = forward, right = driver's right, up = road normal)
+        const worldUp = new THREE.Vector3(0, 1, 0);
+        for (let i = 0; i < TRACK_SAMPLES; i++) {
+            const prev = rawPts[(i - 1 + TRACK_SAMPLES) % TRACK_SAMPLES];
+            const curr = rawPts[i];
+            const next = rawPts[(i + 1) % TRACK_SAMPLES];
+
+            const tangent = new THREE.Vector3().subVectors(next, prev).normalize();
+            const right = new THREE.Vector3().crossVectors(tangent, worldUp).normalize();
+            const up = new THREE.Vector3().crossVectors(right, tangent).normalize();
+
+            this.frames.push({
+                pos: curr,
+                tangent,
+                right,
+                up,
+                curvature: 0,
+                surface: getSurfaceAtFraction(i / TRACK_SAMPLES)
+            });
+        }
+
+        // Curvature & subtle banking (kept flat on river crossings!)
+        for (let i = 0; i < TRACK_SAMPLES; i++) {
+            const prevT = this.frames[(i - 4 + TRACK_SAMPLES) % TRACK_SAMPLES].tangent;
+            const nextT = this.frames[(i + 4) % TRACK_SAMPLES].tangent;
+            const crossY = prevT.z * nextT.x - prevT.x * nextT.z;
+            this.frames[i].curvature = crossY;
+
+            const isRiver = this.frames[i].surface.type === 'river';
+            const bankAngle = isRiver ? 0 : THREE.MathUtils.clamp(-crossY * 0.16, -0.055, 0.055);
+            if (Math.abs(bankAngle) > 0.001) {
+                const f = this.frames[i];
+                f.right.applyAxisAngle(f.tangent, bankAngle).normalize();
+                f.up.crossVectors(f.right, f.tangent).normalize();
+            }
+        }
+    }
+
+    getFrameAt(s) {
+        const wrapped = ((s % this.length) + this.length) % this.length;
+        const exactIdx = (wrapped / this.length) * TRACK_SAMPLES;
+        const i0 = Math.floor(exactIdx) % TRACK_SAMPLES;
+        const i1 = (i0 + 1) % TRACK_SAMPLES;
+        const alpha = exactIdx - Math.floor(exactIdx);
+
+        const f0 = this.frames[i0];
+        const f1 = this.frames[i1];
+
+        return {
+            pos: new THREE.Vector3().lerpVectors(f0.pos, f1.pos, alpha),
+            tangent: new THREE.Vector3().lerpVectors(f0.tangent, f1.tangent, alpha).normalize(),
+            right: new THREE.Vector3().lerpVectors(f0.right, f1.right, alpha).normalize(),
+            up: new THREE.Vector3().lerpVectors(f0.up, f1.up, alpha).normalize(),
+            curvature: THREE.MathUtils.lerp(f0.curvature, f1.curvature, alpha),
+            surface: f0.surface
+        };
+    }
+
+    getSurfaceOffsetY(lateral) {
+        const off = Math.max(0, Math.abs(lateral) - HALF_ROAD);
+        return off > 0 ? -(Math.min(off, 5.2) / 5.2) * 0.38 : 0;
+    }
+
+    toWorld(s, lateral, heightOffset = 0) {
+        const f = this.getFrameAt(s);
+        return f.pos.clone()
+            .addScaledVector(f.right, lateral)
+            .addScaledVector(f.up, this.getSurfaceOffsetY(lateral) + heightOffset);
+    }
+}
+
+
+/* =====================================================================
+   6. BORNEO OFF-ROAD WORLD BUILDER (MULTI-SURFACE, RIVERS, POTHOLES, JUNGLE)
+   ===================================================================== */
+export function buildBorneoWorld(scene, track) {
+    const world = new THREE.Group();
+    scene.add(world);
+
+    // A. BORNEO GOLDEN-DUSK EVENING SKY DOME + TWINKLING TWILIGHT STARS
+    const skyCanvas = document.createElement('canvas');
+    skyCanvas.width = 512; skyCanvas.height = 512;
+    const sctx = skyCanvas.getContext('2d');
+    const skyGrad = sctx.createLinearGradient(0, 0, 0, 512);
+    skyGrad.addColorStop(0.00, '#070a24'); // Deep twilight zenith indigo
+    skyGrad.addColorStop(0.24, '#1b1442'); // Royal dusk violet
+    skyGrad.addColorStop(0.46, '#581c57'); // Rich evening magenta-plum
+    skyGrad.addColorStop(0.62, '#c2414b'); // Crimson sunset glow
+    skyGrad.addColorStop(0.74, '#f97316'); // Molten amber-orange sunset band
+    skyGrad.addColorStop(0.83, '#fde047'); // Golden sunset horizon rim
+    skyGrad.addColorStop(0.92, '#2d1e42'); // Evening dusk valley mist
+    skyGrad.addColorStop(1.00, '#0f172a');
+    sctx.fillStyle = skyGrad;
+    sctx.fillRect(0, 0, 512, 512);
+
+    // Crisp evening stars in upper twilight sky
+    for (let i = 0; i < 240; i++) {
+        const sx = Math.random() * 512;
+        const sy = Math.random() * 210;
+        const alpha = (1 - sy / 210) * (0.4 + Math.random() * 0.6);
+        sctx.fillStyle = `rgba(255, 250, 235, ${alpha.toFixed(2)})`;
+        const sz = Math.random() > 0.85 ? 2.2 : 1.2;
+        sctx.fillRect(sx, sy, sz, sz);
+    }
+
+    const skyTex = finalizeTex(skyCanvas, false, 4);
+    const skyDome = new THREE.Mesh(
+        new THREE.SphereGeometry(2400, 32, 20),
+        new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false })
+    );
+    world.add(skyDome);
+
+    // Low Glowing Borneo Evening Sun + Warm Sunset Halo
+    const sunGroup = new THREE.Group();
+    sunGroup.position.set(780, 175, -1520);
+    sunGroup.lookAt(0, 0, 0);
+    const sunCore = new THREE.Mesh(
+        new THREE.CircleGeometry(135, 36),
+        new THREE.MeshBasicMaterial({ color: 0xffedd5, fog: false })
+    );
+    const sunHalo = new THREE.Mesh(
+        new THREE.CircleGeometry(280, 36),
+        new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.34, blending: THREE.AdditiveBlending, fog: false, depthWrite: false })
+    );
+    sunHalo.position.z = -5;
+    sunGroup.add(sunHalo, sunCore);
+    world.add(sunGroup);
+
+    // B. VIVID BORNEO RAINFOREST VALLEY GROUND + TWILIGHT MOUNT KINABALU SILHOUETTES
+    const grassTex = createGrassTexture();
+    grassTex.repeat.set(90, 90);
+    const valleyFloor = new THREE.Mesh(
+        new THREE.PlaneGeometry(5600, 5600),
+        new THREE.MeshStandardMaterial({ map: grassTex, color: srgb(0x1f6b32), roughness: 0.92, metalness: 0.02 })
+    );
+    valleyFloor.rotation.x = -Math.PI / 2;
+    valleyFloor.position.y = -4.5;
+    valleyFloor.receiveShadow = true;
+    world.add(valleyFloor);
+
+    // Ring of dramatic twilight Mount Kinabalu peaks around the valley
+    const mtnMat = new THREE.MeshStandardMaterial({ color: srgb(0x1e2545), roughness: 0.90, flatShading: true });
+    for (let i = 0; i < 24; i++) {
+        const ang = (i / 24) * Math.PI * 2;
+        const dist = 1240 + (i % 3) * 160;
+        const h = 230 + (i === 18 ? 360 : ((i * 73) % 210));
+        const r = 210 + ((i * 47) % 150);
+        const mtn = new THREE.Mesh(new THREE.ConeGeometry(r, h, 9), mtnMat);
+        mtn.position.set(380 + Math.cos(ang) * dist, h * 0.44 - 20, -110 + Math.sin(ang) * dist);
+        world.add(mtn);
+    }
+
+    // C. PRE-GENERATE 3D POTHOLE COORDINATES SO ASPHALT MESH CARVES LITERAL SUNKEN CAVITIES!
+    const potholes = [];
+    SURFACE_ZONES.forEach(zone => {
+        if (zone.type !== 'asphalt') return;
+        const count = 16;
+        for (let i = 0; i < count; i++) {
+            const frac = zone.start + ((i + 0.5) / count) * (zone.end - zone.start);
+            // Keep the start/finish grid cleanly paved
+            if (frac < 0.035 || frac > 0.965) continue;
+
+            const s = frac * track.length;
+            const lateral = (((i * 7) % 5) - 2) * 3.8 + (Math.random() - 0.5) * 1.4;
+            const radius = 1.75 + (i % 3) * 0.42;
+            const depth = 0.28 + (i % 3) * 0.06; // Real 28–40 cm deep recessed cavity!
+            const seed = i * 2.17 + frac * 19.3;
+            potholes.push({ s, lateral, radius, depth, seed });
+        }
+    });
+
+    // Helper: evaluate exact literal pothole crater depression at any (s, lateral)
+    function samplePotholeDepth(s, lateral) {
+        let maxDepth = 0;
+        for (let p = 0; p < potholes.length; p++) {
+            const ph = potholes[p];
+            let ds = s - ph.s;
+            if (ds > track.length * 0.5) ds -= track.length;
+            if (ds < -track.length * 0.5) ds += track.length;
+            if (Math.abs(ds) > ph.radius * 1.35) continue;
+            const dLat = lateral - ph.lateral;
+            if (Math.abs(dLat) > ph.radius * 1.35) continue;
+
+            const dist = Math.hypot(ds, dLat);
+            const ang = Math.atan2(dLat, ds);
+            const jaggedRad = ph.radius * (1 + 0.16 * Math.sin(ang * 3 + ph.seed) + 0.10 * Math.cos(ang * 5 - ph.seed));
+            if (dist < jaggedRad) {
+                const t = dist / jaggedRad;
+                const d = ph.depth * Math.pow(1 - t * t, 0.72);
+                if (d > maxDepth) maxDepth = d;
+            }
+        }
+        return maxDepth;
+    }
+
+    // High-res Multi-Surface Materials (vivid sRGB textures!)
+    const surfMaterials = {
+        asphalt: new THREE.MeshStandardMaterial({ map: createPotholeAsphaltTexture(), vertexColors: true, roughness: 0.76, metalness: 0.12 }),
+        dirt:    new THREE.MeshStandardMaterial({ map: createDirtTexture(),           roughness: 0.90, metalness: 0.04 }),
+        gravel:  new THREE.MeshStandardMaterial({ map: createGravelTexture(),         roughness: 0.88, metalness: 0.06 }),
+        river:   new THREE.MeshStandardMaterial({ map: createRiverBedTexture(),       roughness: 0.85, metalness: 0.08 })
+    };
+
+    const riverWaterTex = createRiverWaterTexture();
+    const riverWaterMat = new THREE.MeshStandardMaterial({
+        map: riverWaterTex,
+        color: srgb(0x22d3ee),
+        transparent: true,
+        opacity: 0.76,
+        roughness: 0.12,
+        metalness: 0.52
+    });
+
+    const vergeTex = createGrassTexture();
+    const embankmentMat = new THREE.MeshStandardMaterial({ color: srgb(0x5c361a), roughness: 0.94, side: THREE.DoubleSide });
+    const grassVergeMat = new THREE.MeshStandardMaterial({ map: vergeTex, color: srgb(0x22c55e), roughness: 0.88, side: THREE.DoubleSide });
+
+    function buildSectionRibbon(startIdx, endIdx, leftOff, rightOff, yL, yR, uvU, uvVPerSample, mat, receiveShad = true) {
+        const segCount = endIdx - startIdx;
+        if (segCount <= 0) return null;
+
+        const positions = new Float32Array((segCount + 1) * 2 * 3);
+        const uvs = new Float32Array((segCount + 1) * 2 * 2);
+        const indices = [];
+
+        for (let k = 0; k <= segCount; k++) {
+            const idx = (startIdx + k) % TRACK_SAMPLES;
+            const f = track.frames[idx];
+            const pL = f.pos.clone().addScaledVector(f.right, leftOff).addScaledVector(f.up, yL);
+            const pR = f.pos.clone().addScaledVector(f.right, rightOff).addScaledVector(f.up, yR);
+
+            const v = k * 6;
+            positions[v] = pL.x; positions[v + 1] = pL.y; positions[v + 2] = pL.z;
+            positions[v + 3] = pR.x; positions[v + 4] = pR.y; positions[v + 5] = pR.z;
+
+            const u = k * 4;
+            uvs[u] = 0;   uvs[u + 1] = k * uvVPerSample;
+            uvs[u + 2] = uvU; uvs[u + 3] = k * uvVPerSample;
+
+            if (k < segCount) {
+                const a = k * 2, b = a + 1, c = a + 2, d = a + 3;
+                indices.push(a, b, c, b, d, c);
+            }
+        }
+
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+        geo.setIndex(indices);
+        geo.computeVertexNormals();
+
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.receiveShadow = receiveShad;
+        world.add(mesh);
+        return mesh;
+    }
+
+    // Subdivided 3D Asphalt Mesh Builder that physically carves LITERAL SUNKEN POTHOLES into the road geometry!
+    function buildAsphaltGridWithHoles(startIdx, endIdx, mat) {
+        const segCount = endIdx - startIdx;
+        if (segCount <= 0) return null;
+
+        const subLong = 2; // ~1.8m longitudinal resolution for crisp jagged pothole rims
+        const rows = segCount * subLong;
+        const cols = 20;   // 1.2m lateral resolution across the 24m road!
+        const vertCount = (rows + 1) * (cols + 1);
+        const positions = new Float32Array(vertCount * 3);
+        const uvs = new Float32Array(vertCount * 2);
+        const colors = new Float32Array(vertCount * 3);
+        const indices = [];
+
+        let vi = 0;
+        for (let r = 0; r <= rows; r++) {
+            const exactSample = startIdx + r / subLong;
+            const s = ((exactSample / TRACK_SAMPLES) * track.length) % track.length;
+            const f = track.getFrameAt(s);
+            const vCoord = (r / subLong) * 0.16;
+
+            for (let c = 0; c <= cols; c++) {
+                const uFrac = c / cols;
+                const lat = -HALF_ROAD + uFrac * ROAD_WIDTH;
+                const holeD = samplePotholeDepth(s, lat);
+
+                const wp = f.pos.clone()
+                    .addScaledVector(f.right, lat)
+                    .addScaledVector(f.up, -holeD);
+
+                positions[vi * 3]     = wp.x;
+                positions[vi * 3 + 1] = wp.y;
+                positions[vi * 3 + 2] = wp.z;
+
+                uvs[vi * 2]     = uFrac;
+                uvs[vi * 2 + 1] = vCoord;
+
+                // Darken cavity walls & mud interior using vertex colors so each hole pops in 3D relief!
+                if (holeD > 0.01) {
+                    const depthNorm = Math.min(1, holeD / 0.34);
+                    colors[vi * 3]     = THREE.MathUtils.lerp(0.62, 0.16, depthNorm);
+                    colors[vi * 3 + 1] = THREE.MathUtils.lerp(0.55, 0.13, depthNorm);
+                    colors[vi * 3 + 2] = THREE.MathUtils.lerp(0.50, 0.12, depthNorm);
+                } else {
+                    colors[vi * 3]     = 1.0;
+                    colors[vi * 3 + 1] = 1.0;
+                    colors[vi * 3 + 2] = 1.0;
+                }
+                vi++;
+            }
+
+            if (r < rows) {
+                const row0 = r * (cols + 1);
+                const row1 = (r + 1) * (cols + 1);
+                for (let c = 0; c < cols; c++) {
+                    const a = row0 + c, b = a + 1, d0 = row1 + c, d1 = d0 + 1;
+                    indices.push(a, b, d0, b, d1, d0);
+                }
+            }
+        }
+
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+        geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+        geo.setIndex(indices);
+        geo.computeVertexNormals();
+
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.receiveShadow = true;
+        world.add(mesh);
+        return mesh;
+    }
+
+    // Build each terrain zone ribbon cleanly (asphalt gets literal 3D recessed potholes!)
+    SURFACE_ZONES.forEach(zone => {
+        const i0 = Math.floor(zone.start * TRACK_SAMPLES);
+        const i1 = Math.min(TRACK_SAMPLES, Math.ceil(zone.end * TRACK_SAMPLES));
+
+        if (zone.type === 'river') {
+            buildSectionRibbon(i0, i1, -HALF_ROAD - 4, HALF_ROAD + 4, -0.24, -0.24, 1.5, 0.22, surfMaterials.river);
+            buildSectionRibbon(i0, i1, -HALF_ROAD - 42, HALF_ROAD + 42, 0.30, 0.30, 3.5, 0.22, riverWaterMat, false);
+        } else if (zone.type === 'asphalt') {
+            buildAsphaltGridWithHoles(i0, i1, surfMaterials.asphalt);
+        } else {
+            buildSectionRibbon(i0, i1, -HALF_ROAD, HALF_ROAD, 0, 0, 1, 0.16, surfMaterials[zone.type]);
+        }
+    });
+
+    // Continuous gently sloped 5.2m rally shoulder + outer grassy embankment
+    buildSectionRibbon(0, TRACK_SAMPLES, -HALF_ROAD - 5.2, -HALF_ROAD, -0.38, 0.0, 1.2, 0.22, grassVergeMat);
+    buildSectionRibbon(0, TRACK_SAMPLES, HALF_ROAD, HALF_ROAD + 5.2, 0.0, -0.38, 1.2, 0.22, grassVergeMat);
+    buildSectionRibbon(0, TRACK_SAMPLES, -HALF_ROAD - 16, -HALF_ROAD - 5.2, -5.5, -0.38, 2.0, 0.18, grassVergeMat);
+    buildSectionRibbon(0, TRACK_SAMPLES, HALF_ROAD + 5.2, HALF_ROAD + 16, -0.38, -5.5, 2.0, 0.18, grassVergeMat);
+    buildSectionRibbon(0, TRACK_SAMPLES, -HALF_ROAD - 1.2, -HALF_ROAD, -0.082, 0.005, 1, 0.2, embankmentMat);
+    buildSectionRibbon(0, TRACK_SAMPLES, HALF_ROAD, HALF_ROAD + 1.2, 0.005, -0.082, 1, 0.2, embankmentMat);
+
+    // Solid obstacle registry + 2D spatial hash grid
+    const obstacles = [];
+    const obstacleCellSize = 18;
+    const obstacleGrid = new Map();
+    const registerObstacle = (x, z, radius, type) => {
+        const obs = { x, z, radius, type };
+        obstacles.push(obs);
+        const minCX = Math.floor((x - radius) / obstacleCellSize);
+        const maxCX = Math.floor((x + radius) / obstacleCellSize);
+        const minCZ = Math.floor((z - radius) / obstacleCellSize);
+        const maxCZ = Math.floor((z + radius) / obstacleCellSize);
+        for (let cx = minCX; cx <= maxCX; cx++) {
+            for (let cz = minCZ; cz <= maxCZ; cz++) {
+                const key = `${cx},${cz}`;
+                let bucket = obstacleGrid.get(key);
+                if (!bucket) { bucket = []; obstacleGrid.set(key, bucket); }
+                bucket.push(obs);
+            }
+        }
+    };
+
+    const minTrackDistSq = (wx, wz) => {
+        let minD2 = Infinity;
+        for (let k = 0; k < TRACK_SAMPLES; k += 2) {
+            const p = track.frames[k].pos;
+            const dx = wx - p.x;
+            const dz = wz - p.z;
+            const d2 = dx * dx + dz * dz;
+            if (d2 < minD2) minD2 = d2;
+        }
+        return minD2;
+    };
+
+    // D. START / FINISH RALLY ARCH & CHECKERED LINE (EVENING ILLUMINATED)
+    const sf = track.getFrameAt(0);
+    const sfLeft = sf.right.clone().negate();
+    const sfMat4 = new THREE.Matrix4().makeBasis(sfLeft, sf.up, sf.tangent);
+
+    const finishLine = new THREE.Mesh(
+        new THREE.PlaneGeometry(ROAD_WIDTH, 4.2),
+        new THREE.MeshBasicMaterial({ map: createCheckerTexture() })
+    );
+    finishLine.position.copy(sf.pos).addScaledVector(sf.up, 0.09);
+    finishLine.quaternion.setFromRotationMatrix(sfMat4);
+    finishLine.rotateX(-Math.PI / 2);
+    world.add(finishLine);
+
+    const archGroup = new THREE.Group();
+    archGroup.position.copy(sf.pos);
+    archGroup.quaternion.setFromRotationMatrix(sfMat4);
+    const trussMat = new THREE.MeshStandardMaterial({ color: srgb(0x1e293b), metalness: 0.7, roughness: 0.32 });
+    const bannerTex = createBannerTexture('BORNEOTREK', 'SABAH EVENING MATH RALLY');
+    const bannerMat = new THREE.MeshBasicMaterial({ map: bannerTex });
+    const pL = new THREE.Mesh(new THREE.BoxGeometry(1.4, 12.5, 1.4), trussMat);
+    pL.position.set(-HALF_ROAD - 1.8, 6.25, 0);
+    pL.castShadow = true;
+    const pR = pL.clone(); pR.position.x = HALF_ROAD + 1.8;
+    const topBeam = new THREE.Mesh(new THREE.BoxGeometry(ROAD_WIDTH + 5.2, 2.8, 1.4), trussMat);
+    topBeam.position.set(0, 11.8, 0);
+    const bannerFront = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_WIDTH + 4.4, 2.5), bannerMat);
+    bannerFront.position.set(0, 11.8, -0.75);
+    bannerFront.rotation.y = Math.PI;
+    const bannerBack = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_WIDTH + 4.4, 2.5), bannerMat);
+    bannerBack.position.set(0, 11.8, 0.75);
+    archGroup.add(pL, pR, topBeam, bannerFront, bannerBack);
+    world.add(archGroup);
+
+    [-1, 1].forEach(side => {
+        const pw = sf.pos.clone().addScaledVector(sf.right, side * (HALF_ROAD + 1.8));
+        registerObstacle(pw.x, pw.z, 1.0, 'pillar');
+    });
+
+    // E. LITERAL 3D POTHOLE DETAILS (RECESSED RAINWATER PUDDLES + CRUMBLED ASPHALT RIM CHUNKS!)
+    const puddleMat = new THREE.MeshStandardMaterial({
+        color: srgb(0x0c1926),
+        roughness: 0.08,
+        metalness: 0.75,
+        transparent: true,
+        opacity: 0.88
+    });
+    const debrisMat = new THREE.MeshStandardMaterial({
+        color: srgb(0x272a30),
+        roughness: 0.92,
+        flatShading: true
+    });
+    const debrisGeo = new THREE.DodecahedronGeometry(0.18, 0);
+
+    potholes.forEach(ph => {
+        const f = track.getFrameAt(ph.s);
+        const fLeft = f.right.clone().negate();
+        const basis = new THREE.Matrix4().makeBasis(fLeft, f.up, f.tangent);
+        const centerBase = f.pos.clone().addScaledVector(f.right, ph.lateral);
+
+        // Dark glossy rainwater pool resting DOWN inside the recessed hole cavity!
+        const puddle = new THREE.Mesh(new THREE.CircleGeometry(ph.radius * 0.68, 16), puddleMat);
+        puddle.position.copy(centerBase).addScaledVector(f.up, -ph.depth * 0.52);
+        puddle.quaternion.setFromRotationMatrix(basis);
+        puddle.rotateX(-Math.PI / 2);
+        world.add(puddle);
+
+        // 3D crumbled broken-asphalt rim chunks scattered around the jagged cavity lip
+        for (let c = 0; c < 6; c++) {
+            const ang = (c / 6) * Math.PI * 2 + ph.seed;
+            const rChunk = ph.radius * (0.95 + (c % 2) * 0.14);
+            const chunk = new THREE.Mesh(debrisGeo, debrisMat);
+            chunk.position.copy(centerBase)
+                .addScaledVector(f.right, Math.sin(ang) * rChunk)
+                .addScaledVector(f.tangent, Math.cos(ang) * rChunk)
+                .addScaledVector(f.up, 0.04);
+            chunk.scale.set(0.8 + (c % 3) * 0.45, 0.45, 0.7 + ((c + 1) % 3) * 0.4);
+            chunk.rotation.set(c, ang, c * 0.7);
+            world.add(chunk);
+        }
+    });
+
+    // F. VIVID HIGH-DETAIL BORNEO RAINFOREST TREES, MOSSY BOULDERS & GLOWING GUIDE POSTS
+    const makeOrganicSphereGeo = (rad, detail, noiseAmp) => {
+        const geo = new THREE.IcosahedronGeometry(rad, detail);
+        const pos = geo.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+            const vx = pos.getX(i), vy = pos.getY(i), vz = pos.getZ(i);
+            const n = 1 + noiseAmp * (Math.sin(vx * 1.9 + vy * 1.4) * Math.cos(vz * 1.7));
+            pos.setXYZ(i, vx * n, vy * n, vz * n);
+        }
+        geo.computeVertexNormals();
+        return geo;
+    };
+
+    const treeCount = 380;
+    const barkTex = createBarkTexture();
+    const trunkInst = new THREE.InstancedMesh(
+        new THREE.CylinderGeometry(0.42, 0.80, 12.4, 12),
+        new THREE.MeshStandardMaterial({ map: barkTex, color: srgb(0x8c5830), roughness: 0.92 }),
+        treeCount
+    );
+    const canopy1Inst = new THREE.InstancedMesh(
+        makeOrganicSphereGeo(4.8, 2, 0.14),
+        new THREE.MeshStandardMaterial({ color: srgb(0xffffff), roughness: 0.74, metalness: 0.04 }),
+        treeCount
+    );
+    const canopy2Inst = new THREE.InstancedMesh(
+        makeOrganicSphereGeo(3.4, 2, 0.16),
+        new THREE.MeshStandardMaterial({ color: srgb(0xffffff), roughness: 0.70, metalness: 0.04 }),
+        treeCount
+    );
+    trunkInst.castShadow = true;
+    canopy1Inst.castShadow = true;
+
+    const vividTreeGreens1 = [0x15803d, 0x16a34a, 0x059669, 0x166534, 0x1d8a3f];
+    const vividTreeGreens2 = [0x22c55e, 0x4ade80, 0x10b981, 0x34d399, 0x65a30d];
+
+    const dummy = new THREE.Object3D();
+    let tIdx = 0;
+    for (let i = 0; i < TRACK_SAMPLES && tIdx < treeCount; i += 2) {
+        const f = track.frames[i];
+        const side = (i % 4 === 0) ? -1 : 1;
+        const isRiver = f.surface.type === 'river';
+        const extraDist = isRiver ? 24 : (i % 6 === 0 ? 4.4 : 7.5);
+        const dist = HALF_ROAD + extraDist + Math.random() * (isRiver ? 36 : 38);
+        const sc = 0.85 + Math.random() * 1.15;
+        const base = f.pos.clone().addScaledVector(f.right, side * dist);
+
+        const minClear = HALF_ROAD + 3.4 + 0.78 * sc;
+        if (minTrackDistSq(base.x, base.z) < minClear * minClear) continue;
+
+        dummy.position.set(base.x, base.y + 4.8 * sc - 2.5, base.z);
+        dummy.rotation.set(0, Math.random() * Math.PI * 2, (Math.random() - 0.5) * 0.06);
+        dummy.scale.set(sc, sc, sc);
+        dummy.updateMatrix();
+        trunkInst.setMatrixAt(tIdx, dummy.matrix);
+
+        dummy.position.set(base.x, base.y + 11.4 * sc - 2.5, base.z);
+        dummy.updateMatrix();
+        canopy1Inst.setMatrixAt(tIdx, dummy.matrix);
+        canopy1Inst.setColorAt(tIdx, srgb(vividTreeGreens1[tIdx % vividTreeGreens1.length]));
+
+        dummy.position.set(base.x + 1.5 * sc, base.y + 14.2 * sc - 2.5, base.z - 1.2 * sc);
+        dummy.updateMatrix();
+        canopy2Inst.setMatrixAt(tIdx, dummy.matrix);
+        canopy2Inst.setColorAt(tIdx, srgb(vividTreeGreens2[(tIdx * 3) % vividTreeGreens2.length]));
+
+        registerObstacle(base.x, base.z, 0.80 * sc + 0.14, 'tree');
+        tIdx++;
+    }
+    trunkInst.count = tIdx; canopy1Inst.count = tIdx; canopy2Inst.count = tIdx;
+    if (canopy1Inst.instanceColor) canopy1Inst.instanceColor.needsUpdate = true;
+    if (canopy2Inst.instanceColor) canopy2Inst.instanceColor.needsUpdate = true;
+    world.add(trunkInst, canopy1Inst, canopy2Inst);
+
+    // High-Detail Organic Mossy Rainforest Boulders (Instanced + Solid Colliders)
+    const rockCount = 220;
+    const rockTex = createRockTexture();
+    const rockInst = new THREE.InstancedMesh(
+        makeOrganicSphereGeo(1.72, 1, 0.18),
+        new THREE.MeshStandardMaterial({ map: rockTex, color: srgb(0x94a3b8), roughness: 0.86, metalness: 0.08 }),
+        rockCount
+    );
+    rockInst.castShadow = true;
+    rockInst.receiveShadow = true;
+    let rIdx = 0;
+    for (let i = 0; i < TRACK_SAMPLES && rIdx < rockCount; i += 3) {
+        const f = track.frames[i];
+        const side = (rIdx % 2 === 0) ? -1 : 1;
+        const sx = 0.75 + Math.random() * 1.35;
+        const sy = 0.65 + Math.random() * 1.05;
+        const sz = 0.75 + Math.random() * 1.35;
+        const colRad = 1.52 * Math.max(sx, sz);
+
+        const dist = HALF_ROAD + 2.0 + Math.random() * 11.0;
+        const p = f.pos.clone().addScaledVector(f.right, side * dist);
+
+        const minRockClear = HALF_ROAD + 1.1 + colRad * 0.75;
+        if (minTrackDistSq(p.x, p.z) < minRockClear * minRockClear) continue;
+
+        dummy.position.set(p.x, p.y - 0.25, p.z);
+        dummy.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
+        dummy.scale.set(sx, sy, sz);
+        dummy.updateMatrix();
+        rockInst.setMatrixAt(rIdx++, dummy.matrix);
+
+        registerObstacle(p.x, p.z, colRad, 'rock');
+    }
+    rockInst.count = rIdx;
+    world.add(rockInst);
+
+    // Glowing Evening Reflective Orange Rally Guide Posts lining corners
+    const postCount = Math.floor(TRACK_SAMPLES / 10) * 2;
+    const postInst = new THREE.InstancedMesh(
+        new THREE.BoxGeometry(0.28, 1.48, 0.28),
+        new THREE.MeshStandardMaterial({ color: srgb(0xff6b00), emissive: srgb(0xf97316), emissiveIntensity: 0.9, roughness: 0.35 }),
+        postCount
+    );
+    let pIdx = 0;
+    for (let i = 5; i < TRACK_SAMPLES; i += 10) {
+        const f = track.frames[i];
+        [-1, 1].forEach(side => {
+            if (pIdx >= postCount) return;
+            const p = f.pos.clone().addScaledVector(f.right, side * (HALF_ROAD + 1.1));
+            dummy.position.set(p.x, p.y + 0.7, p.z);
+            dummy.rotation.set(0, 0, 0);
+            dummy.scale.set(1, 1, 1);
+            dummy.updateMatrix();
+            postInst.setMatrixAt(pIdx++, dummy.matrix);
+        });
+    }
+    postInst.count = pIdx;
+    world.add(postInst);
+
+    // G. BONUS FLOATING REPAIR WRENCHES, NITRO CANISTERS & COLLECTIBLE FUEL BOTTLES
+    const nitroPickups = [];
+    const bottleGeo = new THREE.OctahedronGeometry(0.95, 0);
+    const nitroMat = new THREE.MeshStandardMaterial({ color: srgb(0x06b6d4), emissive: srgb(0x06b6d4), emissiveIntensity: 0.75, roughness: 0.18 });
+    const repairMat = new THREE.MeshStandardMaterial({ color: srgb(0x22c55e), emissive: srgb(0x22c55e), emissiveIntensity: 0.75, roughness: 0.18 });
+
+    for (let i = 0; i < 16; i++) {
+        const s = ((i + 0.4) / 16) * track.length;
+        const isRepair = (i % 4 === 0);
+        const lateral = ((i % 3) - 1) * 6.5;
+        const f = track.getFrameAt(s);
+
+        const mesh = new THREE.Mesh(bottleGeo, isRepair ? repairMat : nitroMat);
+        mesh.scale.set(0.8, 1.35, 0.8);
+        mesh.position.copy(f.pos).addScaledVector(f.right, lateral).addScaledVector(f.up, 1.5);
+        world.add(mesh);
+
+        nitroPickups.push({
+            s,
+            lateral,
+            isRepair,
+            mesh,
+            basePos: mesh.position.clone(),
+            up: f.up.clone(),
+            cooldown: 0
+        });
+    }
+
+    // Dedicated 3D Red/Yellow Fuel Bottles (Jerrycans) placed along the BorneoTrek circuit
+    const fuelPickups = [];
+    const fuelCount = 14;
+    for (let i = 0; i < fuelCount; i++) {
+        const s = ((i + 0.75) / fuelCount) * track.length;
+        const lateral = (((i + 1) % 3) - 1) * 6.8;
+        const f = track.getFrameAt(s);
+
+        const mesh = createFuelBottleMesh();
+        mesh.position.copy(f.pos).addScaledVector(f.right, lateral).addScaledVector(f.up, 1.45);
+        world.add(mesh);
+
+        fuelPickups.push({
+            s,
+            lateral,
+            mesh,
+            basePos: mesh.position.clone(),
+            up: f.up.clone(),
+            cooldown: 0
+        });
+    }
+
+    return { potholes, samplePotholeDepth, nitroPickups, fuelPickups, riverWaterTex, obstacles, obstacleGrid, obstacleCellSize };
+}
+
+/* =====================================================================
+   7. DYNAMIC 1-DIGIT + 1-DIGIT MATH ANSWER GATE SYSTEM (SEALED EXTERIOR WINGS!)
+   ===================================================================== */
+export class MathGateSystem {
+    constructor(scene, track, hooks = {}) {
+        this.hooks = hooks;
+        this.scene = scene;
+        this.track = track;
+        this.active = false;
+        this.cooldown = 2.0;
+
+        this.a = 5;
+        this.b = 5;
+        this.answer = 10;
+        this.options = [10, 11, 9];
+        this.spawnDistance = 0;
+        this.gateDistance = 0;
+        this.resolved = false;
+        this.pillarObstacles = [];
+
+        // Build Reusable 3D Rally Math Gate Structure (Left, Center, Right Lanes + Impassable Wing Barriers)
+        this.group = new THREE.Group();
+        this.group.visible = false;
+        scene.add(this.group);
+
+        const pillarMat = new THREE.MeshStandardMaterial({ color: srgb(0x1e293b), metalness: 0.65, roughness: 0.32 });
+        const beamMat = new THREE.MeshStandardMaterial({ color: srgb(0x0f172a), metalness: 0.7, roughness: 0.28 });
+        const chevronTex = createChevronBarrierTexture();
+        chevronTex.repeat.set(2.5, 1);
+        const wingBarrierMat = new THREE.MeshStandardMaterial({
+            map: chevronTex,
+            emissive: srgb(0xea580c),
+            emissiveIntensity: 0.32,
+            roughness: 0.4
+        });
+        const beaconMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
+
+        // Outer & divider pillars separating the 3 answer lanes
+        const pillarXs = [-HALF_ROAD - 0.8, -ROAD_WIDTH / 6, ROAD_WIDTH / 6, HALF_ROAD + 0.8];
+        pillarXs.forEach((px, idx) => {
+            const isOuter = (idx === 0 || idx === 3);
+            const p = new THREE.Mesh(
+                new THREE.BoxGeometry(isOuter ? 1.1 : 0.45, 9.6, isOuter ? 1.1 : 0.45),
+                pillarMat
+            );
+            p.position.set(px, 4.8, 0);
+            p.castShadow = true;
+            this.group.add(p);
+        });
+
+        // SOLID EXTERIOR CHEVRON BARRIER WINGS extending across the ENTIRE verge (+-12.8m to +-21.5m)
+        // Physically & visually seals the outside of the gate so bypassing is impossible!
+        [-1, 1].forEach(side => {
+            const wingLen = 9.0;
+            const wing = new THREE.Mesh(new THREE.BoxGeometry(wingLen, 2.35, 0.95), wingBarrierMat);
+            wing.position.set(side * (HALF_ROAD + 0.8 + wingLen * 0.5), 1.05, -0.9);
+            wing.rotation.y = side * -0.18; // Slight funnel angle guiding cars cleanly inside!
+            wing.castShadow = true;
+            this.group.add(wing);
+
+            // Top glowing amber warning strip along exterior barrier
+            const strip = new THREE.Mesh(new THREE.BoxGeometry(wingLen, 0.22, 1.02), beaconMat);
+            strip.position.set(side * (HALF_ROAD + 0.8 + wingLen * 0.5), 2.30, -0.9);
+            strip.rotation.y = side * -0.18;
+            this.group.add(strip);
+        });
+
+        // Overhead steel truss bar
+        const topBar = new THREE.Mesh(new THREE.BoxGeometry(ROAD_WIDTH + 3.2, 1.0, 1.0), beamMat);
+        topBar.position.set(0, 9.4, 0);
+        this.group.add(topBar);
+
+        // 3 Huge Crisp Neon-Backlit Number Signboards + Translucent Lane Hologram Curtains
+        const laneCenters = [-ROAD_WIDTH / 3, 0, ROAD_WIDTH / 3];
+        this.signMeshes = [];
+        this.curtainMats = [];
+
+        laneCenters.forEach(lx => {
+            const signMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+            const sign = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 4.4), signMat);
+            sign.position.set(lx, 6.7, -0.58);
+            sign.rotation.y = Math.PI;
+            this.group.add(sign);
+
+            const back = new THREE.Mesh(
+                new THREE.BoxGeometry(5.8, 4.6, 0.35),
+                new THREE.MeshStandardMaterial({ color: srgb(0x1e293b), roughness: 0.4 })
+            );
+            back.position.set(lx, 6.7, -0.35);
+            this.group.add(back);
+
+            const curtMat = new THREE.MeshBasicMaterial({
+                color: 0xfbbf24,
+                transparent: true,
+                opacity: 0.16,
+                side: THREE.DoubleSide,
+                depthWrite: false
+            });
+            const curtain = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_WIDTH / 3 - 0.6, 4.5), curtMat);
+            curtain.position.set(lx, 2.25, 0);
+            this.group.add(curtain);
+
+            const strip = new THREE.Mesh(
+                new THREE.PlaneGeometry(ROAD_WIDTH / 3 - 1.2, 6.0),
+                curtMat
+            );
+            strip.rotation.x = -Math.PI / 2;
+            strip.position.set(lx, 0.14, -3.0);
+            this.group.add(strip);
+
+            this.signMeshes.push(sign);
+            this.curtainMats.push(curtMat);
+        });
+    }
+
+    reset() {
+        this.active = false;
+        this.resolved = false;
+        this.cooldown = 2.0;
+        this.group.visible = false;
+        this.pillarObstacles = [];
+        ui.hideMathPopup();
+    }
+
+    spawnNext(player, totalRaceDist) {
+        if (totalRaceDist - player.totalDistance < 145) return;
+
+        this.a = 1 + Math.floor(Math.random() * 9);
+        this.b = 1 + Math.floor(Math.random() * 9);
+        this.answer = this.a + this.b;
+
+        const wrongSet = new Set();
+        const deltas = [-3, -2, -1, 1, 2, 3];
+        while (wrongSet.size < 2) {
+            const candidate = this.answer + deltas[Math.floor(Math.random() * deltas.length)];
+            if (candidate >= 2 && candidate <= 19 && candidate !== this.answer) {
+                wrongSet.add(candidate);
+            }
+        }
+        const opts = [this.answer, ...Array.from(wrongSet)];
+
+        for (let i = opts.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [opts[i], opts[j]] = [opts[j], opts[i]];
+        }
+        this.options = opts;
+
+        const leadDist = THREE.MathUtils.clamp(Math.max(player.speed, 28) * 3.8, 105, 220);
+        this.spawnDistance = player.totalDistance;
+        this.gateDistance = player.totalDistance + leadDist;
+
+        const f = this.track.getFrameAt(this.gateDistance);
+        const leftAxis = f.right.clone().negate();
+        const basis = new THREE.Matrix4().makeBasis(leftAxis, f.up, f.tangent);
+        this.group.position.copy(f.pos);
+        this.group.quaternion.setFromRotationMatrix(basis);
+
+        // Solid pillar & sealed exterior barrier wing colliders across the entire shoulder!
+        const colSpecs = [
+            { lat: -ROAD_WIDTH / 6, rad: 0.28, type: 'divider' },
+            { lat:  ROAD_WIDTH / 6, rad: 0.28, type: 'divider' }
+        ];
+        [-1, 1].forEach(side => {
+            colSpecs.push({ lat: side * (HALF_ROAD + 0.8), rad: 0.82, type: 'pillar' });
+            for (let w = 2.0; w <= 9.0; w += 1.4) {
+                colSpecs.push({ lat: side * (HALF_ROAD + w), rad: 0.95, type: 'pillar', backOff: -w * 0.16 });
+            }
+        });
+        this.pillarObstacles = colSpecs.map(p => {
+            const wp = f.pos.clone()
+                .addScaledVector(f.right, p.lat)
+                .addScaledVector(f.tangent, p.backOff || 0);
+            return { x: wp.x, z: wp.z, radius: p.rad, type: p.type };
+        });
+
+        const laneColors = ['#06b6d4', '#f59e0b', '#c026d3'];
+        const visualIndexForLane = [2, 1, 0];
+        for (let lane = 0; lane < 3; lane++) {
+            const vIdx = visualIndexForLane[lane];
+            const sign = this.signMeshes[vIdx];
+            if (sign.material.map) sign.material.map.dispose();
+            sign.material.map = createMathSignTexture(this.options[lane], '#090d24', laneColors[lane]);
+            sign.material.needsUpdate = true;
+
+            this.curtainMats[vIdx].color.copy(srgb(laneColors[lane]));
+            this.curtainMats[vIdx].opacity = 0.22;
+        }
+
+        this.group.visible = true;
+        this.active = true;
+        this.resolved = false;
+
+        ui.showMathPopup(`${this.a} + ${this.b} = ?`);
+    }
+
+    update(dt, player, particles, totalRaceDist) {
+        if (!this.active) {
+            this.cooldown -= dt;
+            if (this.cooldown <= 0 && player.speed > 15 && !player.finished) {
+                this.spawnNext(player, totalRaceDist);
+            }
+            return;
+        }
+
+        const distRemaining = this.gateDistance - player.totalDistance;
+        const totalSpan = Math.max(1, this.gateDistance - this.spawnDistance);
+        const progressRatio = THREE.MathUtils.clamp(distRemaining / totalSpan, 0, 1);
+
+        if (!this.resolved) {
+            ui.updateMathApproachBar(progressRatio);
+
+            // Check when player crosses the gate plane!
+            if (distRemaining <= 1.2) {
+                this.resolved = true;
+                ui.hideMathPopup();
+
+                let chosenLane = 1;
+                if (player.lateral < -ROAD_WIDTH / 6) chosenLane = 0;
+                else if (player.lateral > ROAD_WIDTH / 6) chosenLane = 2;
+
+                const chosenVal = this.options[chosenLane];
+                const visualIndexForLane = [2, 1, 0];
+                const hitVisIdx = visualIndexForLane[chosenLane];
+                const carPos = this.track.toWorld(player.s, player.lateral, player.y + 1.4);
+
+                if (chosenVal === this.answer) {
+                    // CORRECT ANSWER -> NITRO BOOST!
+                    player.mathCorrect++;
+                    player.mathStreak++;
+                    if (player.mathStreak > player.bestStreak) player.bestStreak = player.mathStreak;
+
+                    player.nitro = Math.min(100, player.nitro + 55);
+                    player.nitroState = (player.nitro >= 98) ? 2 : 1;
+
+                    this.curtainMats[hitVisIdx].color.copy(srgb(0x22c55e));
+                    this.curtainMats[hitVisIdx].opacity = 0.58;
+
+                    particles.burst(carPos, 0x22c55e, 24);
+                    particles.burst(carPos, 0x38bdf8, 16);
+                    audio.playMathCorrect();
+                    ui.triggerImpactFlash('rgba(16, 185, 129, 0.38)');
+                    this.hooks.triggerCameraShake && this.hooks.triggerCameraShake(0.35);
+
+                    const boostLabel = player.nitroState === 2 ? 'SHOCKWAVE NITRO!' : 'NITRO BOOST!';
+                    ui.showEventBanner(`CORRECT! ${this.a}+${this.b}=${this.answer} • ${boostLabel}`, 'text-emerald-300', 'border-emerald-400');
+                } else {
+                    // WRONG ANSWER -> HEALTH DECREASES!
+                    player.mathWrong++;
+                    player.mathStreak = 0;
+                    player.health = Math.max(0, player.health - 22);
+                    player.speed *= 0.62;
+                    player.nitroState = 0;
+
+                    this.curtainMats[hitVisIdx].color.copy(srgb(0xef4444));
+                    this.curtainMats[hitVisIdx].opacity = 0.58;
+
+                    particles.burst(carPos, 0xef4444, 24);
+                    particles.burst(carPos, 0xf97316, 16);
+                    audio.playMathWrong();
+                    ui.triggerImpactFlash('rgba(239, 68, 68, 0.52)');
+                    this.hooks.triggerCameraShake && this.hooks.triggerCameraShake(0.75);
+
+                    ui.showEventBanner(`WRONG! ${this.a}+${this.b}=${this.answer} • -22 HP`, 'text-rose-300', 'border-rose-500');
+
+                    if (player.health <= 0) {
+                        this.hooks.onPlayerWrecked && this.hooks.onPlayerWrecked();
+                    }
+                }
+            }
+        } else {
+            // Cleanly hide the gate once well behind the camera
+            if (distRemaining < -28) {
+                this.active = false;
+                this.group.visible = false;
+                this.pillarObstacles = [];
+                this.cooldown = 2.4;
+            }
+        }
+    }
+}
+
+/* =====================================================================
+   8. POOLED 3D PARTICLE SYSTEM (MUD, DUST, RIVER SPLASH, SPARKS)
+   ===================================================================== */
+export class ParticleSystem {
+    constructor(scene, maxCount = 320) {
+        this.particles = [];
+        this.cursor = 0;
+        const geo = new THREE.DodecahedronGeometry(0.28, 0);
+
+        for (let i = 0; i < maxCount; i++) {
+            const mat = new THREE.MeshBasicMaterial({
+                color: 0xffffff,
+                transparent: true,
+                opacity: 0
+            });
+            const mesh = new THREE.Mesh(geo, mat);
+            mesh.visible = false;
+            scene.add(mesh);
+            this.particles.push({
+                mesh,
+                vel: new THREE.Vector3(),
+                life: 0,
+                maxLife: 1,
+                grow: 1,
+                gravity: 0
+            });
+        }
+    }
+
+    spawn(pos, vel, colorHex, size, life, grow = 1.6, gravity = 0) {
+        const p = this.particles[this.cursor];
+        this.cursor = (this.cursor + 1) % this.particles.length;
+
+        p.mesh.position.copy(pos);
+        p.mesh.scale.setScalar(size);
+        p.mesh.material.color.copy(srgb(colorHex));
+        p.mesh.material.opacity = 0.88;
+        p.mesh.visible = true;
+        p.vel.copy(vel);
+        p.life = life;
+        p.maxLife = life;
+        p.grow = grow;
+        p.gravity = gravity;
+    }
+
+    burst(pos, colorHex, count = 18) {
+        for (let i = 0; i < count; i++) {
+            const v = new THREE.Vector3(
+                (Math.random() - 0.5) * 26,
+                5 + Math.random() * 16,
+                (Math.random() - 0.5) * 26
+            );
+            this.spawn(pos, v, colorHex, 0.7 + Math.random() * 0.7, 0.45 + Math.random() * 0.35, 0.5, 26);
+        }
+    }
+
+    update(dt) {
+        for (let i = 0; i < this.particles.length; i++) {
+            const p = this.particles[i];
+            if (p.life <= 0) continue;
+            p.life -= dt;
+            if (p.life <= 0) {
+                p.mesh.visible = false;
+                continue;
+            }
+            p.vel.y -= p.gravity * dt;
+            p.mesh.position.addScaledVector(p.vel, dt);
+            p.mesh.rotation.x += dt * 4;
+            p.mesh.rotation.y += dt * 3;
+            const t = p.life / p.maxLife;
+            p.mesh.material.opacity = t * 0.82;
+            if (p.grow !== 1) p.mesh.scale.multiplyScalar(1 + (p.grow - 1) * dt * 2.2);
+        }
+    }
+}
+
+/* =====================================================================
