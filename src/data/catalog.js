@@ -8,18 +8,18 @@ export const GRAVITY = 44;
 
 // Surface terrain definitions around the extended Borneo Rally loop (12 varied terrain sectors, 0..1)
 export const SURFACE_ZONES = [
-    { start: 0.00, end: 0.11, type: 'asphalt', label: 'KK COASTAL ASPHALT',   color: '#94a3b8', dot: '#fbbf24' },
-    { start: 0.11, end: 0.21, type: 'dirt',    label: 'SABAH RED DIRT',       color: '#b45309', dot: '#f97316' },
-    { start: 0.21, end: 0.27, type: 'river',   label: 'KIULU RIVER FORD',     color: '#06b6d4', dot: '#22d3ee' },
-    { start: 0.27, end: 0.37, type: 'gravel',  label: 'CROCKER SCREE GRAVEL', color: '#a8a29e', dot: '#d6d3d1' },
-    { start: 0.37, end: 0.47, type: 'asphalt', label: 'TAMPARULI SWITCHBACK', color: '#64748b', dot: '#facc15' },
-    { start: 0.47, end: 0.57, type: 'dirt',    label: 'RAINFOREST CLAY',      color: '#9a3412', dot: '#fb923c' },
-    { start: 0.57, end: 0.63, type: 'river',   label: 'KUNDASANG RAPIDS',     color: '#0284c7', dot: '#38bdf8' },
-    { start: 0.63, end: 0.74, type: 'gravel',  label: 'KINABALU HIGHLANDS',   color: '#9ca3af', dot: '#e5e7eb' },
-    { start: 0.74, end: 0.82, type: 'dirt',    label: 'RANAU LATERITE TRAIL', color: '#b45309', dot: '#f97316' },
-    { start: 0.82, end: 0.87, type: 'river',   label: 'DEEP RIVER CROSSING',  color: '#0284c7', dot: '#38bdf8' },
-    { start: 0.87, end: 0.93, type: 'gravel',  label: 'VALLEY GRAVEL SWEEP',  color: '#a8a29e', dot: '#d6d3d1' },
-    { start: 0.93, end: 1.00, type: 'asphalt', label: 'POTHOLE HIGHWAY',      color: '#94a3b8', dot: '#fbbf24' }
+    { start: 0.00, end: 0.11, type: 'asphalt', label: 'KK COASTAL ASPHALT',   color: '#94a3b8', dot: '#fbbf24', mudFactor: 0.00 },
+    { start: 0.11, end: 0.21, type: 'dirt',    label: 'SABAH RED DIRT',       color: '#b45309', dot: '#f97316', mudFactor: 0.35 },
+    { start: 0.21, end: 0.27, type: 'river',   label: 'KIULU RIVER FORD',     color: '#06b6d4', dot: '#22d3ee', mudFactor: 0.60 },
+    { start: 0.27, end: 0.37, type: 'gravel',  label: 'CROCKER SCREE GRAVEL', color: '#a8a29e', dot: '#d6d3d1', mudFactor: 0.08 },
+    { start: 0.37, end: 0.47, type: 'asphalt', label: 'TAMPARULI SWITCHBACK', color: '#64748b', dot: '#facc15', mudFactor: 0.00 },
+    { start: 0.47, end: 0.57, type: 'dirt',    label: 'RAINFOREST CLAY',      color: '#9a3412', dot: '#fb923c', mudFactor: 0.85 },
+    { start: 0.57, end: 0.63, type: 'river',   label: 'KUNDASANG RAPIDS',     color: '#0284c7', dot: '#38bdf8', mudFactor: 0.60 },
+    { start: 0.63, end: 0.74, type: 'gravel',  label: 'KINABALU HIGHLANDS',   color: '#9ca3af', dot: '#e5e7eb', mudFactor: 0.08 },
+    { start: 0.74, end: 0.82, type: 'dirt',    label: 'RANAU LATERITE TRAIL', color: '#b45309', dot: '#f97316', mudFactor: 0.35 },
+    { start: 0.82, end: 0.87, type: 'river',   label: 'DEEP RIVER CROSSING',  color: '#0284c7', dot: '#38bdf8', mudFactor: 0.60 },
+    { start: 0.87, end: 0.93, type: 'gravel',  label: 'VALLEY GRAVEL SWEEP',  color: '#a8a29e', dot: '#d6d3d1', mudFactor: 0.08 },
+    { start: 0.93, end: 1.00, type: 'asphalt', label: 'POTHOLE HIGHWAY',      color: '#94a3b8', dot: '#fbbf24', mudFactor: 0.00 }
 ];
 
 export function getSurfaceAtFraction(frac) {
@@ -51,7 +51,7 @@ export const VEHICLE_CATALOG = [
         dimensionsMm: { length: 5325, width: 1900, height: 1815, wheelbase: 3085 },
         tyreWidthMm: 265, cog: 'high',
         traits: ['strong_low_end_grunt', 'rear_lsd_traction', 'stiff_leaf_rear', 'offroad_grip'],
-        fuelL100: 8.5, tankL: 80, turboLag: 0.40, isTurbo: true, isHybrid: false, isEV: false,
+        fuelL100: 8.5, tankL: 80, turboLag: 0.40, isTurbo: true, turboType: 'diesel', isHybrid: false, isEV: false,
         suspTravel: 0.28, suspStiff: 50, suspDamp: 8.6,
         dirtMult: 0.96, gravelMult: 0.97, riverMult: 0.85, potholeResist: 0.92, maxHealth: 120,
         uiRoad: 58, uiOffroad: 100, uiFuel: 52
@@ -70,7 +70,7 @@ export const VEHICLE_CATALOG = [
         dimensionsMm: { length: 5270, width: 1870, height: 1785, wheelbase: 3125 },
         tyreWidthMm: 265, cog: 'high',
         traits: ['lightest_diesel_truck', 'broad_torque_band', 'offroad_grip'],
-        fuelL100: 8.0, tankL: 76, turboLag: 0.44, isTurbo: true, isHybrid: false, isEV: false,
+        fuelL100: 8.0, tankL: 76, turboLag: 0.44, isTurbo: true, turboType: 'diesel', isHybrid: false, isEV: false,
         suspTravel: 0.27, suspStiff: 44, suspDamp: 8.9,
         dirtMult: 0.96, gravelMult: 0.97, riverMult: 0.85, potholeResist: 0.91, maxHealth: 120,
         uiRoad: 60, uiOffroad: 100, uiFuel: 56
@@ -89,7 +89,7 @@ export const VEHICLE_CATALOG = [
         dimensionsMm: { length: 5360, width: 1930, height: 1815, wheelbase: 3130 },
         tyreWidthMm: 265, cog: 'high',
         traits: ['tarmac_awd_cornering_advantage', 'active_yaw_control', 'offroad_grip'],
-        fuelL100: 8.3, tankL: 75, turboLag: 0.26, isTurbo: true, isHybrid: false, isEV: false,
+        fuelL100: 8.3, tankL: 75, turboLag: 0.26, isTurbo: true, turboType: 'diesel', isHybrid: false, isEV: false,
         suspTravel: 0.27, suspStiff: 52, suspDamp: 9.2,
         dirtMult: 0.93, gravelMult: 0.93, riverMult: 0.77, potholeResist: 0.90, maxHealth: 118,
         uiRoad: 65, uiOffroad: 95, uiFuel: 54
@@ -108,7 +108,7 @@ export const VEHICLE_CATALOG = [
         dimensionsMm: { length: 5457, width: 1971, height: 1925, wheelbase: 3260 },
         tyreWidthMm: 265, cog: 'high',
         traits: ['instant_ev_launch', 'heavy_braking_inertia', 'coil_rear_compliance', 'low_top_speed_cap'],
-        fuelL100: 7.5, tankL: 60, turboLag: 0.02, isTurbo: true, isHybrid: true, isEV: false,
+        fuelL100: 7.5, tankL: 60, turboLag: 0.02, isTurbo: true, turboType: 'petrol', isHybrid: true, isEV: false,
         suspTravel: 0.29, suspStiff: 42, suspDamp: 9.8,
         dirtMult: 0.92, gravelMult: 0.94, riverMult: 0.76, potholeResist: 0.91, maxHealth: 120,
         uiRoad: 64, uiOffroad: 92, uiFuel: 64
@@ -127,7 +127,7 @@ export const VEHICLE_CATALOG = [
         dimensionsMm: { length: 5370, width: 1918, height: 1884, wheelbase: 3270 },
         tyreWidthMm: 255, cog: 'high',
         traits: ['long_wheelbase_stability', 'high_torque_climb', 'leaf_spring_rear_bounce', 'offroad_grip'],
-        fuelL100: 8.0, tankL: 80, turboLag: 0.24, isTurbo: true, isHybrid: false, isEV: false,
+        fuelL100: 8.0, tankL: 80, turboLag: 0.24, isTurbo: true, turboType: 'diesel', isHybrid: false, isEV: false,
         suspTravel: 0.29, suspStiff: 45, suspDamp: 9.4,
         dirtMult: 0.91, gravelMult: 0.93, riverMult: 0.79, potholeResist: 0.94, maxHealth: 120,
         uiRoad: 61, uiOffroad: 95, uiFuel: 58
@@ -146,7 +146,7 @@ export const VEHICLE_CATALOG = [
         dimensionsMm: { length: 5381, width: 2028, height: 1922, wheelbase: 3270 },
         tyreWidthMm: 285, cog: 'high',
         traits: ['fox_live_valve_jump_soak', 'wide_track_desert_stability', 'baja_anti_lag_response', 'high_torque_climb', 'offroad_grip'],
-        fuelL100: 11.5, tankL: 80, turboLag: 0.14, isTurbo: true, isHybrid: false, isEV: false,
+        fuelL100: 11.5, tankL: 80, turboLag: 0.14, isTurbo: true, turboType: 'petrol', isHybrid: false, isEV: false,
         suspTravel: 0.34, suspStiff: 40, suspDamp: 10.2,
         dirtMult: 0.95, gravelMult: 0.96, riverMult: 0.83, potholeResist: 0.97, maxHealth: 130,
         uiRoad: 56, uiOffroad: 98, uiFuel: 44
@@ -165,7 +165,7 @@ export const VEHICLE_CATALOG = [
         dimensionsMm: { length: 5457, width: 1985, height: 1925, wheelbase: 3260 },
         tyreWidthMm: 275, cog: 'high',
         traits: ['explosive_dual_motor_launch', 'torque_vectoring_mud_mode', 'heavy_braking_inertia', 'high_torque_climb', 'offroad_grip'],
-        fuelL100: 8.2, tankL: 60, turboLag: 0.02, isTurbo: true, isHybrid: true, isEV: false,
+        fuelL100: 8.2, tankL: 60, turboLag: 0.02, isTurbo: true, turboType: 'petrol', isHybrid: true, isEV: false,
         suspTravel: 0.30, suspStiff: 44, suspDamp: 10.0,
         dirtMult: 0.94, gravelMult: 0.95, riverMult: 0.79, potholeResist: 0.93, maxHealth: 125,
         uiRoad: 66, uiOffroad: 96, uiFuel: 60
@@ -184,7 +184,7 @@ export const VEHICLE_CATALOG = [
         dimensionsMm: { length: 5325, width: 2020, height: 1865, wheelbase: 3085 },
         tyreWidthMm: 265, cog: 'high',
         traits: ['monotube_gr_dampers', 'wide_track_gravel_attack', 'strong_low_end_grunt', 'high_torque_climb', 'offroad_grip'],
-        fuelL100: 8.8, tankL: 80, turboLag: 0.28, isTurbo: true, isHybrid: false, isEV: false,
+        fuelL100: 8.8, tankL: 80, turboLag: 0.28, isTurbo: true, turboType: 'diesel', isHybrid: false, isEV: false,
         suspTravel: 0.31, suspStiff: 48, suspDamp: 9.6,
         dirtMult: 0.97, gravelMult: 0.98, riverMult: 0.85, potholeResist: 0.95, maxHealth: 124,
         uiRoad: 64, uiOffroad: 100, uiFuel: 50
@@ -203,7 +203,7 @@ export const VEHICLE_CATALOG = [
         dimensionsMm: { length: 3985, width: 1645, height: 1720, wheelbase: 2590 },
         tyreWidthMm: 195, cog: 'high',
         traits: ['unbeatable_tight_trail_agility', 'featherweight_mud_crawler', 'narrow_body_line_choice', 'offroad_grip'],
-        fuelL100: 6.8, tankL: 40, turboLag: 0.05, isTurbo: false, isHybrid: false, isEV: false,
+        fuelL100: 6.8, tankL: 40, turboLag: 0.05, isTurbo: false, turboType: 'none', isHybrid: false, isEV: false,
         suspTravel: 0.28, suspStiff: 44, suspDamp: 8.2,
         dirtMult: 0.95, gravelMult: 0.94, riverMult: 0.83, potholeResist: 0.92, maxHealth: 112,
         uiRoad: 54, uiOffroad: 97, uiFuel: 70
@@ -222,7 +222,7 @@ export const VEHICLE_CATALOG = [
         dimensionsMm: { length: 4760, width: 1930, height: 1903, wheelbase: 2750 },
         tyreWidthMm: 265, cog: 'high',
         traits: ['twin_diff_lock_traction', 'hybrid_rock_crawl_torque', 'boxy_aero_drag', 'high_torque_climb', 'offroad_grip'],
-        fuelL100: 8.4, tankL: 75, turboLag: 0.08, isTurbo: true, isHybrid: true, isEV: false,
+        fuelL100: 8.4, tankL: 75, turboLag: 0.08, isTurbo: true, turboType: 'petrol', isHybrid: true, isEV: false,
         suspTravel: 0.30, suspStiff: 46, suspDamp: 9.2,
         dirtMult: 0.95, gravelMult: 0.95, riverMult: 0.82, potholeResist: 0.94, maxHealth: 126,
         uiRoad: 58, uiOffroad: 98, uiFuel: 56
@@ -241,7 +241,7 @@ export const VEHICLE_CATALOG = [
         dimensionsMm: { length: 4380, width: 1795, height: 1609, wheelbase: 2600 },
         tyreWidthMm: 215, cog: 'medium',
         traits: ['fast_dct_shifts', 'strong_power_to_weight', 'moderate_body_roll', 'front_wheel_slip_on_launch'],
-        fuelL100: 6.4, tankL: 45, turboLag: 0.34, isTurbo: true, isHybrid: false, isEV: false,
+        fuelL100: 6.4, tankL: 45, turboLag: 0.34, isTurbo: true, turboType: 'petrol', isHybrid: false, isEV: false,
         suspTravel: 0.17, suspStiff: 68, suspDamp: 7.4,
         dirtMult: 0.76, gravelMult: 0.80, riverMult: 0.62, potholeResist: 0.66, maxHealth: 100,
         uiRoad: 88, uiOffroad: 68, uiFuel: 72
@@ -260,7 +260,7 @@ export const VEHICLE_CATALOG = [
         dimensionsMm: { length: 4532, width: 1831, height: 1694, wheelbase: 2670 },
         tyreWidthMm: 225, cog: 'medium_high',
         traits: ['high_speed_stability', 'multilink_rear_grip', 'noticeable_corner_roll'],
-        fuelL100: 7.4, tankL: 60, turboLag: 0.38, isTurbo: true, isHybrid: false, isEV: false,
+        fuelL100: 7.4, tankL: 60, turboLag: 0.38, isTurbo: true, turboType: 'petrol', isHybrid: false, isEV: false,
         suspTravel: 0.21, suspStiff: 54, suspDamp: 8.6,
         dirtMult: 0.80, gravelMult: 0.84, riverMult: 0.68, potholeResist: 0.76, maxHealth: 105,
         uiRoad: 84, uiOffroad: 74, uiFuel: 64
@@ -279,7 +279,7 @@ export const VEHICLE_CATALOG = [
         dimensionsMm: { length: 4775, width: 1920, height: 1671, wheelbase: 2800 },
         tyreWidthMm: 245, cog: 'medium',
         traits: ['cdc_adaptive_damping', 'tri_motor_awd_launch', 'high_speed_aero_poise'],
-        fuelL100: 5.4, tankL: 70, turboLag: 0.04, isTurbo: true, isHybrid: true, isEV: false,
+        fuelL100: 5.4, tankL: 70, turboLag: 0.04, isTurbo: true, turboType: 'petrol', isHybrid: true, isEV: false,
         suspTravel: 0.21, suspStiff: 58, suspDamp: 9.0,
         dirtMult: 0.86, gravelMult: 0.89, riverMult: 0.72, potholeResist: 0.82, maxHealth: 112,
         uiRoad: 91, uiOffroad: 82, uiFuel: 82
@@ -298,7 +298,7 @@ export const VEHICLE_CATALOG = [
         dimensionsMm: { length: 4830, width: 1925, height: 1620, wheelbase: 2930 },
         tyreWidthMm: 255, cog: 'low',
         traits: ['cell_to_body_chassis_rigidity', 'instant_690nm_catapult', 'itac_torque_control'],
-        fuelL100: 4.2, tankL: 82, turboLag: 0.0, isTurbo: false, isHybrid: false, isEV: true,
+        fuelL100: 4.2, tankL: 82, turboLag: 0.0, isTurbo: false, turboType: 'none', isHybrid: false, isEV: true,
         suspTravel: 0.19, suspStiff: 64, suspDamp: 9.2,
         dirtMult: 0.85, gravelMult: 0.88, riverMult: 0.70, potholeResist: 0.78, maxHealth: 110,
         uiRoad: 94, uiOffroad: 80, uiFuel: 95
@@ -317,7 +317,7 @@ export const VEHICLE_CATALOG = [
         dimensionsMm: { length: 4065, width: 1710, height: 1635, wheelbase: 2525 },
         tyreWidthMm: 205, cog: 'medium',
         traits: ['early_turbo_midrange_punch', 'wider_tyre_patch', 'higher_ride_height_roll'],
-        fuelL100: 5.3, tankL: 36, turboLag: 0.25, isTurbo: true, isHybrid: false, isEV: false,
+        fuelL100: 5.3, tankL: 36, turboLag: 0.25, isTurbo: true, turboType: 'petrol', isHybrid: false, isEV: false,
         suspTravel: 0.19, suspStiff: 60, suspDamp: 7.8,
         dirtMult: 0.78, gravelMult: 0.82, riverMult: 0.64, potholeResist: 0.72, maxHealth: 98,
         uiRoad: 79, uiOffroad: 74, uiFuel: 86
@@ -336,7 +336,7 @@ export const VEHICLE_CATALOG = [
         dimensionsMm: { length: 3895, width: 1735, height: 1515, wheelbase: 2500 },
         tyreWidthMm: 185, cog: 'low',
         traits: ['agile_turn_in', 'lightweight_braking', 'high_rpm_na_powerband'],
-        fuelL100: 5.6, tankL: 36, turboLag: 0.06, isTurbo: false, isHybrid: false, isEV: false,
+        fuelL100: 5.6, tankL: 36, turboLag: 0.06, isTurbo: false, turboType: 'none', isHybrid: false, isEV: false,
         suspTravel: 0.12, suspStiff: 76, suspDamp: 6.8,
         dirtMult: 0.65, gravelMult: 0.70, riverMult: 0.46, potholeResist: 0.36, maxHealth: 90,
         uiRoad: 88, uiOffroad: 42, uiFuel: 84
@@ -355,7 +355,7 @@ export const VEHICLE_CATALOG = [
         dimensionsMm: { length: 3760, width: 1665, height: 1505, wheelbase: 2525 },
         tyreWidthMm: 175, cog: 'low',
         traits: ['ultra_light_momentum', 'tight_turning_circle', 'narrow_tyre_grip_limit', 'slow_straight_acceleration'],
-        fuelL100: 3.95, tankL: 36, turboLag: 0.05, isTurbo: false, isHybrid: false, isEV: false,
+        fuelL100: 3.95, tankL: 36, turboLag: 0.05, isTurbo: false, turboType: 'none', isHybrid: false, isEV: false,
         suspTravel: 0.11, suspStiff: 72, suspDamp: 6.4,
         dirtMult: 0.62, gravelMult: 0.66, riverMult: 0.42, potholeResist: 0.30, maxHealth: 85,
         uiRoad: 80, uiOffroad: 36, uiFuel: 99
@@ -374,7 +374,7 @@ export const VEHICLE_CATALOG = [
         dimensionsMm: { length: 4310, width: 1770, height: 1655, wheelbase: 2620 },
         tyreWidthMm: 215, cog: 'medium',
         traits: ['dnga_platform_composure', 'nimble_hillclimb_balance', 'high_fuel_efficiency'],
-        fuelL100: 5.0, tankL: 42, turboLag: 0.06, isTurbo: false, isHybrid: false, isEV: false,
+        fuelL100: 5.0, tankL: 42, turboLag: 0.06, isTurbo: false, turboType: 'none', isHybrid: false, isEV: false,
         suspTravel: 0.18, suspStiff: 60, suspDamp: 7.9,
         dirtMult: 0.77, gravelMult: 0.81, riverMult: 0.63, potholeResist: 0.72, maxHealth: 98,
         uiRoad: 81, uiOffroad: 72, uiFuel: 88
@@ -393,7 +393,7 @@ export const VEHICLE_CATALOG = [
         dimensionsMm: { length: 4390, width: 1690, height: 1525, wheelbase: 2465 },
         tyreWidthMm: 185, cog: 'low',
         traits: ['sharp_chassis_balance', 'low_aero_drag', 'predictable_fwd_understeer'],
-        fuelL100: 4.9, tankL: 40, turboLag: 0.07, isTurbo: false, isHybrid: false, isEV: false,
+        fuelL100: 4.9, tankL: 40, turboLag: 0.07, isTurbo: false, turboType: 'none', isHybrid: false, isEV: false,
         suspTravel: 0.14, suspStiff: 62, suspDamp: 7.8,
         dirtMult: 0.66, gravelMult: 0.70, riverMult: 0.47, potholeResist: 0.40, maxHealth: 95,
         uiRoad: 86, uiOffroad: 42, uiFuel: 90
@@ -412,7 +412,7 @@ export const VEHICLE_CATALOG = [
         dimensionsMm: { length: 4602, width: 1809, height: 1466, wheelbase: 2627 },
         tyreWidthMm: 215, cog: 'low',
         traits: ['fastback_aero_stability', 'crisp_7dct_downshifts', 'planted_high_speed_cornering'],
-        fuelL100: 6.2, tankL: 50, turboLag: 0.24, isTurbo: true, isHybrid: false, isEV: false,
+        fuelL100: 6.2, tankL: 50, turboLag: 0.24, isTurbo: true, turboType: 'petrol', isHybrid: false, isEV: false,
         suspTravel: 0.14, suspStiff: 72, suspDamp: 8.2,
         dirtMult: 0.68, gravelMult: 0.73, riverMult: 0.48, potholeResist: 0.46, maxHealth: 98,
         uiRoad: 94, uiOffroad: 46, uiFuel: 76
@@ -431,7 +431,7 @@ export const VEHICLE_CATALOG = [
         dimensionsMm: { length: 4678, width: 1802, height: 1415, wheelbase: 2735 },
         tyreWidthMm: 235, cog: 'low',
         traits: ['razor_sharp_turn_in', 'instant_315nm_corner_exit', 'wide_235_tarmac_grip'],
-        fuelL100: 4.0, tankL: 40, turboLag: 0.02, isTurbo: false, isHybrid: true, isEV: false,
+        fuelL100: 4.0, tankL: 40, turboLag: 0.02, isTurbo: false, turboType: 'none', isHybrid: true, isEV: false,
         suspTravel: 0.13, suspStiff: 74, suspDamp: 8.5,
         dirtMult: 0.69, gravelMult: 0.74, riverMult: 0.48, potholeResist: 0.46, maxHealth: 98,
         uiRoad: 98, uiOffroad: 48, uiFuel: 96

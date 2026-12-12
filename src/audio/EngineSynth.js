@@ -28,8 +28,27 @@ function createProfile(id, label, cfg) {
     const lpIdleHz = lpRange[0];
     const lpMaxHz = lpRange[1];
     const turboSpoolHz = cfg.turbo_spool_hz || 0;
-    const turboMinHz = turboSpoolHz > 0 ? Math.round(turboSpoolHz * 0.72) : 2400;
-    const turboMaxHz = turboSpoolHz > 0 ? Math.round(turboSpoolHz * 1.78) : 5800;
+    const hasTurbo = !isEV && (cfg.turbo_whistle_gain || 0) > 0.001 && turboSpoolHz > 0;
+    let turboMinHz = 0;
+    let turboMaxHz = 0;
+    let turboBandpassQ = 4.0;
+    let turboLowpassHz = 3000;
+    let turboMixScale = 0.0;
+    if (hasTurbo) {
+        if (isDiesel) {
+            turboMinHz = Math.max(1580, Math.min(1850, Math.round(turboSpoolHz * 0.68)));
+            turboMaxHz = Math.max(2450, Math.min(2800, Math.round(turboSpoolHz * 1.02)));
+            turboBandpassQ = 4.6;
+            turboLowpassHz = 2950;
+            turboMixScale = 0.52;
+        } else {
+            turboMinHz = Math.max(2150, Math.min(2450, Math.round(turboSpoolHz * 0.68)));
+            turboMaxHz = Math.max(3750, Math.min(4200, Math.round(turboSpoolHz * 1.15)));
+            turboBandpassQ = 7.8;
+            turboLowpassHz = 4800;
+            turboMixScale = 1.0;
+        }
+    }
 
     return {
         id,
@@ -70,12 +89,16 @@ function createProfile(id, label, cfg) {
         clatterHz: cfg.clatterHz || 2320,
         clatterGain: cfg.diesel_clatter_gain,
         pulseHardness: cfg.pulse_hardness,
-        turboWhistleGain: cfg.turbo_whistle_gain,
+        turboWhistleGain: hasTurbo ? cfg.turbo_whistle_gain : 0.0,
+        hasTurbo,
         turboMinHz,
         turboMaxHz,
-        blowoffChirp: Boolean(cfg.blowoff_chirp),
-        bovStyle: cfg.bovStyle || (cfg.blowoff_chirp ? 'bov_hiss' : 'none'),
-        bovGain: cfg.blowoff_chirp ? (cfg.bovGain || 0.46) : 0.0,
+        turboBandpassQ,
+        turboLowpassHz,
+        turboMixScale,
+        blowoffChirp: hasTurbo && Boolean(cfg.blowoff_chirp),
+        bovStyle: hasTurbo && cfg.blowoff_chirp ? (cfg.bovStyle || 'bov_hiss') : 'none',
+        bovGain: hasTurbo && cfg.blowoff_chirp ? (cfg.bovGain || 0.46) : 0.0,
         evWhineGain: cfg.ev_whine_gain || 0.0,
         evInverterBaseHz: cfg.ev_inverter_base_hz || 380,
         evHarmonicRatio: cfg.ev_harmonic_ratio || 3.0,
@@ -847,6 +870,8 @@ export class EngineSynth {
         this.shiftCutTotal = 0.068;
         this.shiftCutDepth = 0.84;
         this.prevThrottle = 0;
+        this.boostPressure = 0;
+        this.boostHoldTimer = 0;
         this.peakBoostHeld = 0;
         this.peakRpmRatioHeld = 0;
         this.bovCooldown = 0;
@@ -861,6 +886,22 @@ export class EngineSynth {
         this.lastAirborneTime = 0;
         this.landingCatchTimer = 0;
         this.landingCatchDuration = 0.26;
+
+        // Impact debounce & telemetry debug state
+        this._lastImpactTime = -1;
+        this._impactDebounceSec = 0.095;
+        this.surfaceDebugState = {
+            wheelSurface: 'asphalt',
+            boostPressure: 0,
+            turboHz: 0,
+            bovCount: 0,
+            lastImpactType: null,
+            tarmacHumGain: 0,
+            tarmacScreechGain: 0,
+            gravelCrunchGain: 0,
+            mudSquelchGain: 0,
+            mudSprayGain: 0
+        };
 
         // Core Web Audio DSP nodes
         this.pulseWorkletNode = null;
@@ -877,11 +918,46 @@ export class EngineSynth {
 
         // Forced-induction & EV traction-inverter nodes
         this.sharedNoiseBuffer = null;
+        this.whiteNoiseBuffer = null;
+        this.granularNoiseBuffer = null;
+        this.impactDriveCurve = null;
+
         this.turboNoiseSource = null;
         this.turboBandpass = null;
+        this.turboLowpass = null;
         this.turboNoiseGain = null;
         this.turboWhineOsc = null;
         this.turboWhineGain = null;
+
+        // Surface-aware tire, gravel & mud continuous buses
+        this.tarmacHumSource = null;
+        this.tarmacHumBandpass = null;
+        this.tarmacHumLowpass = null;
+        this.tarmacHumGain = null;
+
+        this.tarmacScreechSource = null;
+        this.tarmacScreechBp1 = null;
+        this.tarmacScreechBp2 = null;
+        this.tarmacScreechOsc = null;
+        this.tarmacScreechOscGain = null;
+        this.tarmacScreechGain = null;
+
+        this.gravelCrunchSource = null;
+        this.gravelSubSource = null;
+        this.gravelCrunchBp = null;
+        this.gravelCrunchLp = null;
+        this.gravelSubBp = null;
+        this.gravelCrunchGain = null;
+
+        this.mudSquelchSource = null;
+        this.mudSquelchBp = null;
+        this.mudSquelchLfo = null;
+        this.mudSquelchLfoDepth = null;
+        this.mudSquelchGain = null;
+
+        this.mudSpraySource = null;
+        this.mudSprayBp = null;
+        this.mudSprayGain = null;
 
         this.evOscPrimary = null;
         this.evOscHarmonic = null;
@@ -988,6 +1064,68 @@ export class EngineSynth {
         return buf;
     }
 
+    static createWhiteNoiseBuffer(ctx, seconds = 1.6) {
+        const sr = ctx.sampleRate;
+        const len = Math.floor(sr * seconds);
+        const buf = ctx.createBuffer(1, len, sr);
+        const data = buf.getChannelData(0);
+        let seed = 0x3a91c5d7;
+        for (let i = 0; i < len; i++) {
+            seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5;
+            data[i] = (seed / 2147483648.0) * 0.92;
+        }
+        return buf;
+    }
+
+    static createGranularCrunchBuffer(ctx, seconds = 2.4) {
+        const sr = ctx.sampleRate;
+        const len = Math.floor(sr * seconds);
+        const buf = ctx.createBuffer(1, len, sr);
+        const data = buf.getChannelData(0);
+        let seed = 0x6c8e9b13;
+        const nextRand = () => {
+            seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5;
+            return seed / 2147483648.0;
+        };
+
+        // Base fine grit texture
+        let prev = 0;
+        for (let i = 0; i < len; i++) {
+            const w = nextRand();
+            const hp = w - prev * 0.55;
+            prev = w;
+            data[i] = hp * 0.22;
+        }
+
+        // High-density randomized 1-3ms stone & pebble micro-impulses
+        const impulseCount = Math.floor(seconds * 145);
+        for (let p = 0; p < impulseCount; p++) {
+            const start = Math.floor(Math.abs(nextRand()) * (len - Math.floor(sr * 0.005)));
+            const grainLen = Math.max(24, Math.floor((0.001 + Math.abs(nextRand()) * 0.0022) * sr));
+            const amp = 0.35 + Math.abs(nextRand()) * 0.55;
+            const ringHz = 650 + Math.abs(nextRand()) * 1150;
+            const omega = (6.2831853 * ringHz) / sr;
+            for (let k = 0; k < grainLen && (start + k) < len; k++) {
+                const env = Math.exp(-k / (grainLen * 0.32));
+                const ping = Math.sin(omega * k) * 0.55 + nextRand() * 0.45;
+                data[start + k] = Math.max(-0.98, Math.min(0.98, data[start + k] + ping * env * amp));
+            }
+        }
+        return buf;
+    }
+
+    static createImpactDriveCurve(drive = 4.2) {
+        const samples = 1024;
+        const curve = new Float32Array(samples);
+        const norm = Math.tanh(drive);
+        for (let i = 0; i < samples; i++) {
+            const x = (i * 2) / (samples - 1) - 1;
+            const asym = x >= 0 ? x * drive : x * drive * 0.86;
+            curve[i] = Math.tanh(asym) / norm;
+        }
+        return curve;
+    }
+
     dispose() {
         const stopAndDisconnect = (node) => {
             if (!node) return;
@@ -1001,6 +1139,14 @@ export class EngineSynth {
         stopAndDisconnect(this.pulseWorkletNode);
         stopAndDisconnect(this.turboNoiseSource);
         stopAndDisconnect(this.turboWhineOsc);
+        stopAndDisconnect(this.tarmacHumSource);
+        stopAndDisconnect(this.tarmacScreechSource);
+        stopAndDisconnect(this.tarmacScreechOsc);
+        stopAndDisconnect(this.gravelCrunchSource);
+        stopAndDisconnect(this.gravelSubSource);
+        stopAndDisconnect(this.mudSquelchSource);
+        stopAndDisconnect(this.mudSquelchLfo);
+        stopAndDisconnect(this.mudSpraySource);
         stopAndDisconnect(this.evOscPrimary);
         stopAndDisconnect(this.evOscHarmonic);
         stopAndDisconnect(this.evSubOsc);
@@ -1012,8 +1158,25 @@ export class EngineSynth {
         stopAndDisconnect(this.wetGain);
         stopAndDisconnect(this.engineBusGain);
         stopAndDisconnect(this.turboBandpass);
+        stopAndDisconnect(this.turboLowpass);
         stopAndDisconnect(this.turboNoiseGain);
         stopAndDisconnect(this.turboWhineGain);
+        stopAndDisconnect(this.tarmacHumBandpass);
+        stopAndDisconnect(this.tarmacHumLowpass);
+        stopAndDisconnect(this.tarmacHumGain);
+        stopAndDisconnect(this.tarmacScreechBp1);
+        stopAndDisconnect(this.tarmacScreechBp2);
+        stopAndDisconnect(this.tarmacScreechOscGain);
+        stopAndDisconnect(this.tarmacScreechGain);
+        stopAndDisconnect(this.gravelCrunchBp);
+        stopAndDisconnect(this.gravelCrunchLp);
+        stopAndDisconnect(this.gravelSubBp);
+        stopAndDisconnect(this.gravelCrunchGain);
+        stopAndDisconnect(this.mudSquelchBp);
+        stopAndDisconnect(this.mudSquelchLfoDepth);
+        stopAndDisconnect(this.mudSquelchGain);
+        stopAndDisconnect(this.mudSprayBp);
+        stopAndDisconnect(this.mudSprayGain);
         stopAndDisconnect(this.evFilter);
         stopAndDisconnect(this.evGain);
         stopAndDisconnect(this.evSubGain);
@@ -1023,7 +1186,16 @@ export class EngineSynth {
         this.fallbackScriptNode = null;
         this.fallbackKernel = null;
         this.turboNoiseSource = null;
+        this.turboLowpass = null;
         this.turboWhineOsc = null;
+        this.tarmacHumSource = null;
+        this.tarmacScreechSource = null;
+        this.tarmacScreechOsc = null;
+        this.gravelCrunchSource = null;
+        this.gravelSubSource = null;
+        this.mudSquelchSource = null;
+        this.mudSquelchLfo = null;
+        this.mudSpraySource = null;
         this.evOscPrimary = null;
         this.evOscHarmonic = null;
         this.evSubOsc = null;
@@ -1054,6 +1226,9 @@ export class EngineSynth {
         this.ctx = ctx;
         this.destination = destination;
         this.sharedNoiseBuffer = sharedNoiseBuffer || EngineSynth.createNoiseBuffer(ctx, 2.2);
+        this.whiteNoiseBuffer = EngineSynth.createWhiteNoiseBuffer(ctx, 1.6);
+        this.granularNoiseBuffer = EngineSynth.createGranularCrunchBuffer(ctx, 2.4);
+        this.impactDriveCurve = EngineSynth.createImpactDriveCurve(4.2);
 
         // Master output for EngineSynth
         this.outputGain = ctx.createGain();
@@ -1100,11 +1275,16 @@ export class EngineSynth {
         this.wetGain.connect(this.engineBusGain);
         this.engineBusGain.connect(this.outputGain);
 
-        // 5. Procedural Turbocharger Spool Whistle (High-Q airflow bandpass + turbine vane sine)
+        // 5. Procedural Turbocharger Spool Whistle (High-Q airflow bandpass + soft lowpass + turbine vane sine)
         this.turboBandpass = ctx.createBiquadFilter();
         this.turboBandpass.type = 'bandpass';
-        this.turboBandpass.frequency.value = 2600;
-        this.turboBandpass.Q.value = 11.5;
+        this.turboBandpass.frequency.value = this.profile.hasTurbo ? this.profile.turboMinHz : 2400;
+        this.turboBandpass.Q.value = this.profile.turboBandpassQ || 6.0;
+
+        this.turboLowpass = ctx.createBiquadFilter();
+        this.turboLowpass.type = 'lowpass';
+        this.turboLowpass.frequency.value = this.profile.turboLowpassHz || 3600;
+        this.turboLowpass.Q.value = 0.7;
 
         this.turboNoiseGain = ctx.createGain();
         this.turboNoiseGain.gain.value = 0.0;
@@ -1113,18 +1293,153 @@ export class EngineSynth {
         this.turboNoiseSource.buffer = this.sharedNoiseBuffer;
         this.turboNoiseSource.loop = true;
         this.turboNoiseSource.connect(this.turboBandpass);
-        this.turboBandpass.connect(this.turboNoiseGain);
+        this.turboBandpass.connect(this.turboLowpass);
+        this.turboLowpass.connect(this.turboNoiseGain);
         this.turboNoiseGain.connect(this.outputGain);
         this.turboNoiseSource.start();
 
         this.turboWhineOsc = ctx.createOscillator();
         this.turboWhineOsc.type = 'sine';
-        this.turboWhineOsc.frequency.value = 2500;
+        this.turboWhineOsc.frequency.value = this.profile.hasTurbo ? this.profile.turboMinHz : 2400;
         this.turboWhineGain = ctx.createGain();
         this.turboWhineGain.gain.value = 0.0;
         this.turboWhineOsc.connect(this.turboWhineGain);
         this.turboWhineGain.connect(this.outputGain);
         this.turboWhineOsc.start();
+
+        // 5b. Surface-Aware Tire, Gravel, Dirt, Mud & River Synthesis Buses
+        // (a) Tarmac Rolling Tire Hum (140-380 Hz)
+        this.tarmacHumBandpass = ctx.createBiquadFilter();
+        this.tarmacHumBandpass.type = 'bandpass';
+        this.tarmacHumBandpass.frequency.value = 185;
+        this.tarmacHumBandpass.Q.value = 1.1;
+
+        this.tarmacHumLowpass = ctx.createBiquadFilter();
+        this.tarmacHumLowpass.type = 'lowpass';
+        this.tarmacHumLowpass.frequency.value = 520;
+
+        this.tarmacHumGain = ctx.createGain();
+        this.tarmacHumGain.gain.value = 0.0;
+
+        this.tarmacHumSource = ctx.createBufferSource();
+        this.tarmacHumSource.buffer = this.sharedNoiseBuffer;
+        this.tarmacHumSource.loop = true;
+        this.tarmacHumSource.connect(this.tarmacHumBandpass);
+        this.tarmacHumBandpass.connect(this.tarmacHumLowpass);
+        this.tarmacHumLowpass.connect(this.tarmacHumGain);
+        this.tarmacHumGain.connect(this.outputGain);
+        this.tarmacHumSource.start();
+
+        // (b) Tarmac Rubber Tire-Screech Harmonic (750-1,150 Hz, slip-gated)
+        this.tarmacScreechBp1 = ctx.createBiquadFilter();
+        this.tarmacScreechBp1.type = 'bandpass';
+        this.tarmacScreechBp1.frequency.value = 880;
+        this.tarmacScreechBp1.Q.value = 9.0;
+
+        this.tarmacScreechBp2 = ctx.createBiquadFilter();
+        this.tarmacScreechBp2.type = 'bandpass';
+        this.tarmacScreechBp2.frequency.value = 1040;
+        this.tarmacScreechBp2.Q.value = 10.5;
+
+        this.tarmacScreechGain = ctx.createGain();
+        this.tarmacScreechGain.gain.value = 0.0;
+
+        this.tarmacScreechSource = ctx.createBufferSource();
+        this.tarmacScreechSource.buffer = this.whiteNoiseBuffer;
+        this.tarmacScreechSource.loop = true;
+        this.tarmacScreechSource.connect(this.tarmacScreechBp1);
+        this.tarmacScreechSource.connect(this.tarmacScreechBp2);
+        this.tarmacScreechBp1.connect(this.tarmacScreechGain);
+        this.tarmacScreechBp2.connect(this.tarmacScreechGain);
+
+        this.tarmacScreechOsc = ctx.createOscillator();
+        this.tarmacScreechOsc.type = 'sine';
+        this.tarmacScreechOsc.frequency.value = 940;
+        this.tarmacScreechOscGain = ctx.createGain();
+        this.tarmacScreechOscGain.gain.value = 0.14;
+        this.tarmacScreechOsc.connect(this.tarmacScreechOscGain);
+        this.tarmacScreechOscGain.connect(this.tarmacScreechGain);
+
+        this.tarmacScreechGain.connect(this.outputGain);
+        this.tarmacScreechSource.start();
+        this.tarmacScreechOsc.start();
+
+        // (c) Gravel, Dirt & Shoulder Granular Stone Crunch (450-1,400 Hz)
+        this.gravelCrunchBp = ctx.createBiquadFilter();
+        this.gravelCrunchBp.type = 'bandpass';
+        this.gravelCrunchBp.frequency.value = 820;
+        this.gravelCrunchBp.Q.value = 1.55;
+
+        this.gravelCrunchLp = ctx.createBiquadFilter();
+        this.gravelCrunchLp.type = 'lowpass';
+        this.gravelCrunchLp.frequency.value = 3600;
+
+        this.gravelSubBp = ctx.createBiquadFilter();
+        this.gravelSubBp.type = 'bandpass';
+        this.gravelSubBp.frequency.value = 680;
+        this.gravelSubBp.Q.value = 1.2;
+
+        this.gravelCrunchGain = ctx.createGain();
+        this.gravelCrunchGain.gain.value = 0.0;
+
+        this.gravelCrunchSource = ctx.createBufferSource();
+        this.gravelCrunchSource.buffer = this.granularNoiseBuffer;
+        this.gravelCrunchSource.loop = true;
+        this.gravelCrunchSource.connect(this.gravelCrunchBp);
+        this.gravelCrunchBp.connect(this.gravelCrunchLp);
+        this.gravelCrunchLp.connect(this.gravelCrunchGain);
+
+        this.gravelSubSource = ctx.createBufferSource();
+        this.gravelSubSource.buffer = this.sharedNoiseBuffer;
+        this.gravelSubSource.loop = true;
+        this.gravelSubSource.connect(this.gravelSubBp);
+        this.gravelSubBp.connect(this.gravelCrunchGain);
+
+        this.gravelCrunchGain.connect(this.outputGain);
+        this.gravelCrunchSource.start();
+        this.gravelSubSource.start();
+
+        // (d) Wet Mud Squelch / Spray & River Ford Churn
+        this.mudSquelchBp = ctx.createBiquadFilter();
+        this.mudSquelchBp.type = 'bandpass';
+        this.mudSquelchBp.frequency.value = 340;
+        this.mudSquelchBp.Q.value = 2.4;
+
+        this.mudSquelchGain = ctx.createGain();
+        this.mudSquelchGain.gain.value = 0.0;
+
+        this.mudSquelchSource = ctx.createBufferSource();
+        this.mudSquelchSource.buffer = this.sharedNoiseBuffer;
+        this.mudSquelchSource.loop = true;
+        this.mudSquelchSource.connect(this.mudSquelchBp);
+        this.mudSquelchBp.connect(this.mudSquelchGain);
+        this.mudSquelchGain.connect(this.outputGain);
+        this.mudSquelchSource.start();
+
+        this.mudSquelchLfo = ctx.createOscillator();
+        this.mudSquelchLfo.type = 'sine';
+        this.mudSquelchLfo.frequency.value = 8.5;
+        this.mudSquelchLfoDepth = ctx.createGain();
+        this.mudSquelchLfoDepth.gain.value = 0.0;
+        this.mudSquelchLfo.connect(this.mudSquelchLfoDepth);
+        this.mudSquelchLfoDepth.connect(this.mudSquelchBp.frequency);
+        this.mudSquelchLfo.start();
+
+        this.mudSprayBp = ctx.createBiquadFilter();
+        this.mudSprayBp.type = 'bandpass';
+        this.mudSprayBp.frequency.value = 1280;
+        this.mudSprayBp.Q.value = 1.25;
+
+        this.mudSprayGain = ctx.createGain();
+        this.mudSprayGain.gain.value = 0.0;
+
+        this.mudSpraySource = ctx.createBufferSource();
+        this.mudSpraySource.buffer = this.whiteNoiseBuffer;
+        this.mudSpraySource.loop = true;
+        this.mudSpraySource.connect(this.mudSprayBp);
+        this.mudSprayBp.connect(this.mudSprayGain);
+        this.mudSprayGain.connect(this.outputGain);
+        this.mudSpraySource.start();
 
         // 6. Pure EV / PHEV / HEV Traction-Inverter & Transfer-Case Harmonic Whine Bus
         this.evFilter = ctx.createBiquadFilter();
@@ -1370,6 +1685,8 @@ export class EngineSynth {
         this.currentGear = 1;
         this.shiftCutTimer = 0;
         this.prevThrottle = 0;
+        this.boostPressure = 0;
+        this.boostHoldTimer = 0;
         this.peakBoostHeld = 0;
         this.peakRpmRatioHeld = 0;
         this.bovCooldown = 0;
@@ -1386,9 +1703,13 @@ export class EngineSynth {
         this.waveShaper.curve = EngineSynth.createExhaustSaturationCurve(this.profile.driveCurve);
         this.wetGain.gain.setTargetAtTime(this.profile.convolverWet, now, 0.05);
         this.dryGain.gain.setTargetAtTime(1.0 - this.profile.convolverWet * 0.65, now, 0.05);
-        if (this.profile.turboWhistleGain <= 0.001) {
-            this.turboNoiseGain.gain.setTargetAtTime(0, now, 0.03);
-            this.turboWhineGain.gain.setTargetAtTime(0, now, 0.03);
+        if (this.turboBandpass && this.turboLowpass) {
+            this.turboBandpass.Q.setTargetAtTime(this.profile.turboBandpassQ || 6.0, now, 0.04);
+            this.turboLowpass.frequency.setTargetAtTime(this.profile.turboLowpassHz || 3600, now, 0.04);
+        }
+        if (!this.profile.hasTurbo || this.profile.turboWhistleGain <= 0.001) {
+            this.turboNoiseGain.gain.setTargetAtTime(0, now, 0.025);
+            this.turboWhineGain.gain.setTargetAtTime(0, now, 0.025);
         }
         if (this.profile.evWhineGain <= 0.001) {
             this.evGain.gain.setTargetAtTime(0, now, 0.03);
@@ -1398,14 +1719,25 @@ export class EngineSynth {
             this.engineBusGain.gain.setTargetAtTime(0, now, 0.03);
             this._pushPulseParams(0);
         }
+        this.surfaceDebugState.boostPressure = 0;
+        this.surfaceDebugState.turboHz = 0;
     }
 
     mute() {
         if (!this.ready || !this.ctx) return;
         const now = this.ctx.currentTime;
+        this.boostPressure = 0;
+        this.boostHoldTimer = 0;
+        this.peakBoostHeld = 0;
         this.engineBusGain.gain.setTargetAtTime(0, now, 0.045);
         this.turboNoiseGain.gain.setTargetAtTime(0, now, 0.045);
         this.turboWhineGain.gain.setTargetAtTime(0, now, 0.045);
+        this.tarmacHumGain.gain.setTargetAtTime(0, now, 0.045);
+        this.tarmacScreechGain.gain.setTargetAtTime(0, now, 0.045);
+        this.gravelCrunchGain.gain.setTargetAtTime(0, now, 0.045);
+        this.mudSquelchGain.gain.setTargetAtTime(0, now, 0.045);
+        this.mudSquelchLfoDepth.gain.setTargetAtTime(0, now, 0.045);
+        this.mudSprayGain.gain.setTargetAtTime(0, now, 0.045);
         this.evGain.gain.setTargetAtTime(0, now, 0.045);
         this.evSubGain.gain.setTargetAtTime(0, now, 0.045);
         this._pushPulseParams(0);
@@ -1473,7 +1805,15 @@ export class EngineSynth {
         const airborneTime = Math.max(0, Number.isFinite(rawAirTime) ? rawAirTime : 0);
         const rawBoostVal = telemetry.boostLevel !== undefined ? Number(telemetry.boostLevel) : (throttle * 0.85);
         const rawBoost = Number.isFinite(rawBoostVal) ? rawBoostVal : 0;
+        const rawBoostNorm = Math.max(0, Math.min(1, rawBoost));
         const boost = Math.max(0, Math.min(1.2, rawBoost + (nitroState === 2 ? 0.22 : (nitroState === 1 ? 0.12 : 0))));
+        const isCountdown = Boolean(telemetry.countdown);
+        const surfRaw = telemetry.wheelSurface || telemetry.surfaceType || 'asphalt';
+        const onVerge = Boolean(telemetry.onVerge);
+        const wheelSurface = onVerge ? 'shoulder' : surfRaw;
+        const mudFactor = Math.max(0, Math.min(1, Number(telemetry.mudFactor) || (wheelSurface === 'mud' ? 0.85 : (wheelSurface === 'dirt' ? 0.35 : (wheelSurface === 'river' ? 0.60 : 0)))));
+        const rawSlip = Number(telemetry.lateralSlip);
+        const lateralSlip = Math.max(0, Math.min(1, Number.isFinite(rawSlip) ? rawSlip : (isDrifting ? 0.72 : 0)));
 
         if (this.bovCooldown > 0) this.bovCooldown -= dt;
         if (this.crackleCooldown > 0) this.crackleCooldown -= dt;
@@ -1558,6 +1898,13 @@ export class EngineSynth {
                 this.currentGear = desiredGear;
 
                 if (isUpshift && throttle > 0.25 && speedRatio > 0.08 && this.iceBlend > 0.25) {
+                    if (p.hasTurbo && p.blowoffChirp && !p.isEV && this.bovCooldown <= 0 && throttle > 0.32 && speedRatio > 0.10 && this.boostPressure >= 0.54) {
+                        const shiftBovInt = Math.max(0.38, Math.min(0.85, this.boostPressure * 0.78));
+                        this._triggerBlowOffOrChirp(shiftBovInt, true);
+                        this.bovCooldown = 0.55;
+                        this.boostPressure *= 0.50;
+                        this.peakBoostHeld = 0.20;
+                    }
                     if (p.transType === 'dct7' || p.transType === 'linear_shift_hev') {
                         // Crisp 50-75ms 7DCT / 3DHT / e:HEV Linear Shift torque-cut dip + subtle exhaust pop
                         const cutSec = Math.max(0.045, (p.shiftCutMs || 65) * 0.001);
@@ -1637,22 +1984,56 @@ export class EngineSynth {
             : Math.max(0, Math.min(1, (this.rpm - baseIdleRpm) / Math.max(200, rpmSpan)));
         this.firingHz = p.cylinders > 0 ? (this.rpm / 60) * (p.cylinders / 2) : 0;
 
-        // --- 3. THROTTLE-LIFT BLOW-OFF VALVE CHIRP & BAJA OVERRUN CRACKLE DETECTOR ---
+        // --- 3. BOOST PRESSURE BUILD-UP, THROTTLE-LIFT BOV & OVERRUN CRACKLE DETECTOR ---
+        if (!p.hasTurbo || p.isEV) {
+            this.boostPressure = 0;
+            this.boostHoldTimer = 0;
+            this.peakBoostHeld = 0;
+        } else {
+            const isDieselTurbo = p.fuelType === 'diesel_turbo';
+            let targetBoost = 0;
+            if (throttle > 0.12) {
+                if (isDieselTurbo) {
+                    const rpmFactor = Math.max(0, Math.min(1, (rpmRatio - 0.08) / 0.60));
+                    targetBoost = (0.28 + 0.72 * rpmFactor) * (0.45 + 0.55 * throttle) * (0.55 + 0.45 * rawBoostNorm) + (nitroState > 0 ? 0.15 : 0);
+                } else {
+                    const rpmFactor = Math.max(0, Math.min(1, (rpmRatio - 0.12) / 0.66));
+                    targetBoost = (0.22 + 0.78 * rpmFactor) * (0.40 + 0.60 * throttle) * (0.50 + 0.50 * rawBoostNorm) + (nitroState > 0 ? 0.18 : 0);
+                }
+                targetBoost = Math.max(0, Math.min(1, targetBoost)) * this.iceBlend;
+            }
+            const upRate = isDieselTurbo ? 2.3 : (p.id === 'ford_ranger_raptor_v6' ? 4.6 : 3.6);
+            const downRate = isDieselTurbo ? 3.2 : 4.5;
+            const spoolSmooth = targetBoost >= this.boostPressure ? upRate : downRate;
+            this.boostPressure += (targetBoost - this.boostPressure) * Math.min(1, dt * spoolSmooth);
+            this.boostPressure = Math.max(0, Math.min(1, this.boostPressure));
+        }
+
         if (throttle > 0.42) {
-            this.peakBoostHeld = Math.max(this.peakBoostHeld * 0.96, boost);
+            if (p.hasTurbo) {
+                this.peakBoostHeld = Math.max(this.peakBoostHeld * (1 - dt * 0.8), this.boostPressure);
+                if (this.boostPressure > 0.45) {
+                    this.boostHoldTimer += dt;
+                } else {
+                    this.boostHoldTimer = Math.max(0, this.boostHoldTimer - dt * 1.5);
+                }
+            }
             this.peakRpmRatioHeld = Math.max(this.peakRpmRatioHeld * 0.96, rpmRatio);
         } else {
-            this.peakBoostHeld *= Math.max(0, 1 - dt * 1.4);
+            this.peakBoostHeld = Math.max(0, this.peakBoostHeld * Math.max(0, 1 - dt * 1.6));
+            this.boostHoldTimer = Math.max(0, this.boostHoldTimer - dt * 2.2);
             this.peakRpmRatioHeld *= Math.max(0, 1 - dt * 1.4);
         }
 
         const liftedOffThrottle = (this.prevThrottle > 0.42 && throttle < 0.16) || (this.prevThrottle > 0.35 && brake > 0.45 && throttle < 0.2);
-        if (liftedOffThrottle && !p.isEV && this.iceBlend > 0.2) {
-            if (p.blowoffChirp && this.bovCooldown <= 0 && (this.peakBoostHeld > 0.38 || this.peakRpmRatioHeld > 0.42)) {
-                const intensity = Math.max(0.35, Math.min(1.0, 0.55 * this.peakBoostHeld + 0.45 * this.peakRpmRatioHeld));
-                this._triggerBlowOffOrChirp(intensity);
-                this.bovCooldown = 0.36;
-                this.peakBoostHeld = 0.2;
+        if (liftedOffThrottle && !p.isEV && this.iceBlend > 0.25) {
+            if (p.hasTurbo && p.blowoffChirp && this.bovCooldown <= 0 && this.peakBoostHeld >= 0.56 && this.boostHoldTimer >= 0.18) {
+                const intensity = Math.max(0.45, Math.min(1.0, 0.72 * this.peakBoostHeld + 0.28 * this.peakRpmRatioHeld));
+                this._triggerBlowOffOrChirp(intensity, false);
+                this.bovCooldown = 0.55;
+                this.boostPressure *= 0.35;
+                this.peakBoostHeld = 0.15;
+                this.boostHoldTimer = 0;
             }
             if (p.overrunCrackle >= 0.30 && this.crackleCooldown <= 0 && this.peakRpmRatioHeld > 0.42) {
                 this._triggerOverrunCrackleBurst(p.overrunCrackle * this.peakRpmRatioHeld);
@@ -1715,21 +2096,133 @@ export class EngineSynth {
             this.engineBusGain.gain.setTargetAtTime(busVol, now, 0.035);
         }
 
-        // --- 6. TURBOCHARGER SPOOL WHISTLE (pitch-tracking turbo_spool_hz & boostLevel) ---
-        if (p.turboWhistleGain > 0.001 && this.iceBlend > 0.05) {
-            const spoolTrack = Math.max(0, Math.min(1, (boost - 0.14) / 0.88));
-            const spoolHz = p.turboMinHz + (p.turboMaxHz - p.turboMinHz) * (0.72 * spoolTrack + 0.28 * rpmRatio);
-            const spoolActive = throttle > 0.14 ? (spoolTrack * (0.35 + 0.65 * throttle)) : (spoolTrack * 0.15);
-            const airAmp = p.turboWhistleGain * spoolActive * 0.24 * shiftCutGain * this.iceBlend;
-            const vaneAmp = p.turboWhistleGain * Math.pow(spoolActive, 1.25) * 0.048 * shiftCutGain * this.iceBlend;
+        // --- 6. TURBOCHARGER SPOOL WHISTLE (NA & pure EV strictly silent; diesel subtle 1.6-2.8kHz; petrol crisp 2.2-4.2kHz) ---
+        if (p.hasTurbo && !p.isEV && p.turboWhistleGain > 0.001 && this.iceBlend > 0.05) {
+            const isDieselTurbo = p.fuelType === 'diesel_turbo';
+            const spoolHz = p.turboMinHz + (p.turboMaxHz - p.turboMinHz) * (0.76 * this.boostPressure + 0.24 * rpmRatio);
+            let airAmp = 0;
+            let vaneAmp = 0;
+            if (isDieselTurbo) {
+                airAmp = p.turboWhistleGain * p.turboMixScale * Math.pow(this.boostPressure, 1.25) * (0.25 + 0.75 * throttle) * 0.22 * shiftCutGain;
+                vaneAmp = p.turboWhistleGain * p.turboMixScale * Math.pow(this.boostPressure, 1.45) * 0.032 * shiftCutGain;
+            } else {
+                airAmp = p.turboWhistleGain * Math.pow(this.boostPressure, 1.1) * (0.30 + 0.70 * throttle) * 0.23 * shiftCutGain;
+                vaneAmp = p.turboWhistleGain * Math.pow(this.boostPressure, 1.25) * 0.052 * shiftCutGain;
+            }
 
             this.turboBandpass.frequency.setTargetAtTime(spoolHz, now, 0.035);
             this.turboNoiseGain.gain.setTargetAtTime(airAmp, now, 0.04);
             this.turboWhineOsc.frequency.setTargetAtTime(spoolHz, now, 0.035);
             this.turboWhineGain.gain.setTargetAtTime(vaneAmp, now, 0.04);
+            this.surfaceDebugState.boostPressure = this.boostPressure;
+            this.surfaceDebugState.turboHz = spoolHz;
         } else {
-            this.turboNoiseGain.gain.setTargetAtTime(0, now, 0.04);
-            this.turboWhineGain.gain.setTargetAtTime(0, now, 0.04);
+            this.turboNoiseGain.gain.setTargetAtTime(0, now, 0.025);
+            this.turboWhineGain.gain.setTargetAtTime(0, now, 0.025);
+            this.surfaceDebugState.boostPressure = 0;
+            this.surfaceDebugState.turboHz = 0;
+        }
+
+        // --- 6b. SURFACE-AWARE TIRE, GRAVEL, MUD & RIVER SYNTHESIS ---
+        this.surfaceDebugState.wheelSurface = wheelSurface;
+        if (isAirborne || isCountdown || speedRatio <= 0.03) {
+            this.tarmacHumGain.gain.setTargetAtTime(0, now, 0.04);
+            this.tarmacScreechGain.gain.setTargetAtTime(0, now, 0.035);
+            this.gravelCrunchGain.gain.setTargetAtTime(0, now, 0.04);
+            this.mudSquelchGain.gain.setTargetAtTime(0, now, 0.04);
+            this.mudSquelchLfoDepth.gain.setTargetAtTime(0, now, 0.04);
+            this.mudSprayGain.gain.setTargetAtTime(0, now, 0.04);
+            this.surfaceDebugState.tarmacHumGain = 0;
+            this.surfaceDebugState.tarmacScreechGain = 0;
+            this.surfaceDebugState.gravelCrunchGain = 0;
+            this.surfaceDebugState.mudSquelchGain = 0;
+            this.surfaceDebugState.mudSprayGain = 0;
+        } else {
+            const vNorm = Math.min(1.2, speedRatio);
+            const isAsphalt = wheelSurface === 'asphalt';
+            const isGravel = wheelSurface === 'gravel';
+            const isDirt = wheelSurface === 'dirt';
+            const isMud = wheelSurface === 'mud';
+            const isShoulder = wheelSurface === 'shoulder';
+            const isRiver = wheelSurface === 'river';
+
+            // (1) Tarmac rolling tire hum (140-380 Hz)
+            const humWeight = isAsphalt ? 1.0 : (isShoulder ? 0.18 : 0.0);
+            const humHz = Math.min(380, 142 + vNorm * 215);
+            const humVol = humWeight * (0.018 + 0.068 * Math.pow(Math.min(1, vNorm), 0.85));
+            this.tarmacHumBandpass.frequency.setTargetAtTime(humHz, now, 0.05);
+            this.tarmacHumGain.gain.setTargetAtTime(humVol, now, 0.055);
+
+            // (2) Tarmac rubber tire-screech harmonic (750-1,150 Hz) ONLY when slip exceeds threshold on asphalt
+            let screechVol = 0.0;
+            if (isAsphalt && speedRatio > 0.16 && (lateralSlip > 0.18 || isDrifting)) {
+                const slipIntensity = Math.min(1, Math.max(isDrifting ? 0.48 : 0, (lateralSlip - 0.16) / 0.68));
+                const speedScale = Math.min(1, (speedRatio - 0.14) / 0.45);
+                const bp1Hz = Math.min(1020, 780 + slipIntensity * 145 + vNorm * 75);
+                const bp2Hz = Math.min(1150, 960 + slipIntensity * 120 + vNorm * 55);
+                const oscHz = Math.min(1100, 860 + slipIntensity * 150 + vNorm * 70);
+                screechVol = 0.115 * slipIntensity * speedScale;
+                this.tarmacScreechBp1.frequency.setTargetAtTime(bp1Hz, now, 0.035);
+                this.tarmacScreechBp2.frequency.setTargetAtTime(bp2Hz, now, 0.035);
+                this.tarmacScreechOsc.frequency.setTargetAtTime(oscHz, now, 0.035);
+            }
+            this.tarmacScreechGain.gain.setTargetAtTime(screechVol, now, 0.04);
+
+            // (3) Gravel, Dirt & Shoulder granular stone crunch (450-1,400 Hz + playback-rate stone impulses)
+            const gravelWeight = isGravel ? 1.0 : (isDirt ? 0.82 : (isShoulder ? 0.72 : (isMud ? 0.48 : 0.0)));
+            const slipBoost = 1.0 + lateralSlip * 0.90;
+            const gravelHz = isGravel
+                ? Math.min(1400, 680 + vNorm * 460 + lateralSlip * 210)
+                : (isShoulder ? Math.min(1200, 520 + vNorm * 360 + lateralSlip * 160) : Math.min(1300, 560 + vNorm * 400 + lateralSlip * 180));
+            const subGritHz = Math.min(1100, 520 + vNorm * 340 + lateralSlip * 140);
+            const crunchRate = Math.max(0.55, Math.min(2.1, 0.68 + vNorm * 0.92 + lateralSlip * 0.28));
+            const gravelVol = gravelWeight * (0.032 + 0.095 * Math.min(1, vNorm * 1.1)) * slipBoost;
+            this.gravelCrunchSource.playbackRate.setTargetAtTime(crunchRate, now, 0.06);
+            this.gravelCrunchBp.frequency.setTargetAtTime(gravelHz, now, 0.05);
+            this.gravelSubBp.frequency.setTargetAtTime(subGritHz, now, 0.05);
+            this.gravelCrunchGain.gain.setTargetAtTime(gravelVol, now, 0.055);
+
+            // (4) Wet Mud Squelch / Spray & River Ford Churn
+            let squelchVol = 0.0;
+            let squelchHz = 320;
+            let lfoRate = 8.5;
+            let lfoDepth = 0.0;
+            let sprayVol = 0.0;
+            let sprayHz = 1240;
+
+            if (isRiver) {
+                const riverIntensity = Math.min(1.0, vNorm * 1.35);
+                squelchHz = Math.min(980, 620 + vNorm * 280);
+                lfoRate = 6.8 + vNorm * 4.5;
+                lfoDepth = 125 * riverIntensity;
+                squelchVol = 0.16 * riverIntensity;
+                sprayHz = Math.min(1950, 1180 + vNorm * 480);
+                sprayVol = 0.145 * riverIntensity * (1.0 + lateralSlip * 0.35);
+                this.mudSquelchBp.Q.setTargetAtTime(1.25, now, 0.05);
+            } else if (isMud || (isDirt && mudFactor > 0.05)) {
+                const mudWeight = isMud ? Math.max(0.75, mudFactor) : mudFactor * 0.42;
+                const speedScale = Math.min(1.0, vNorm * 1.15);
+                squelchHz = Math.min(580, 240 + vNorm * 220 + lateralSlip * 80);
+                lfoRate = 7.2 + vNorm * 7.2;
+                lfoDepth = 95 * mudWeight * speedScale;
+                squelchVol = 0.115 * mudWeight * speedScale * (1.0 + lateralSlip * 0.45);
+                sprayHz = Math.min(1850, 960 + vNorm * 520 + lateralSlip * 220);
+                sprayVol = 0.075 * mudWeight * speedScale * (1.0 + lateralSlip * 0.65);
+                this.mudSquelchBp.Q.setTargetAtTime(2.4, now, 0.05);
+            }
+
+            this.mudSquelchBp.frequency.setTargetAtTime(squelchHz, now, 0.05);
+            this.mudSquelchLfo.frequency.setTargetAtTime(lfoRate, now, 0.06);
+            this.mudSquelchLfoDepth.gain.setTargetAtTime(lfoDepth, now, 0.05);
+            this.mudSquelchGain.gain.setTargetAtTime(squelchVol, now, 0.055);
+            this.mudSprayBp.frequency.setTargetAtTime(sprayHz, now, 0.05);
+            this.mudSprayGain.gain.setTargetAtTime(sprayVol, now, 0.055);
+
+            this.surfaceDebugState.tarmacHumGain = humVol;
+            this.surfaceDebugState.tarmacScreechGain = screechVol;
+            this.surfaceDebugState.gravelCrunchGain = gravelVol;
+            this.surfaceDebugState.mudSquelchGain = squelchVol;
+            this.surfaceDebugState.mudSprayGain = sprayVol;
         }
 
         // --- 7. PURE EV / PHEV / HEV TRACTION-INVERTER & TRANSFER-CASE HARMONIC WHINE ---
@@ -1891,58 +2384,74 @@ export class EngineSynth {
         noise.start(now, offset, 0.095);
     }
 
-    _triggerBlowOffOrChirp(intensity) {
-        if (!this.ready || !this.ctx || !this.sharedNoiseBuffer) return;
+    _triggerBlowOffOrChirp(intensity, isUpshift = false) {
+        if (!this.ready || !this.ctx || !this.outputGain) return;
         const p = this.profile;
-        if (!p.bovGain || p.bovGain <= 0.001) return;
+        if (!p.hasTurbo || !p.bovGain || p.bovGain <= 0.001) return;
 
         const ctx = this.ctx;
         const now = ctx.currentTime;
         const style = p.bovStyle || 'bov_hiss';
-        const amp = p.bovGain * intensity;
+        const amp = p.bovGain * Math.max(0.25, Math.min(1.0, intensity));
+        const noiseBuf = this.whiteNoiseBuffer || this.sharedNoiseBuffer;
+        if (!noiseBuf) return;
+
+        this.surfaceDebugState.bovCount = (this.surfaceDebugState.bovCount || 0) + 1;
 
         if (style === 'flutter_chirp' || style === 'sport_chirp') {
-            // Raptor V6 / Ativa / S70 RS turbo compressor flutter-chirp
-            const dur = style === 'flutter_chirp' ? 0.24 : 0.16;
-            const pulses = style === 'flutter_chirp' ? 4 : 2;
+            // High-boost turbo wastegate flutter + 1.8-2.5 kHz air-release chirp
+            const dur = isUpshift ? 0.17 : (style === 'flutter_chirp' ? 0.25 : 0.18);
+            const pulses = isUpshift ? 3 : (style === 'flutter_chirp' ? 4 : 3);
 
             const noise = ctx.createBufferSource();
-            noise.buffer = this.sharedNoiseBuffer;
+            noise.buffer = noiseBuf;
             noise.loop = true;
+
+            const hp = ctx.createBiquadFilter();
+            hp.type = 'highpass';
+            hp.frequency.value = 1150;
 
             const bp = ctx.createBiquadFilter();
             bp.type = 'bandpass';
-            bp.Q.value = style === 'flutter_chirp' ? 9.5 : 7.5;
-            bp.frequency.setValueAtTime(style === 'flutter_chirp' ? 4600 : 3900, now);
-            bp.frequency.exponentialRampToValueAtTime(2100, now + dur);
+            bp.Q.value = style === 'flutter_chirp' ? 6.2 : 5.2;
+            bp.frequency.setValueAtTime(3600, now);
+            bp.frequency.exponentialRampToValueAtTime(1700, now + dur);
 
             const env = ctx.createGain();
             env.gain.setValueAtTime(0.001, now);
             const step = dur / pulses;
             for (let i = 0; i < pulses; i++) {
                 const t0 = now + i * step;
-                const pulsePeak = amp * 0.32 * Math.pow(0.72, i);
-                env.gain.linearRampToValueAtTime(Math.max(0.002, pulsePeak), t0 + step * 0.24);
-                env.gain.exponentialRampToValueAtTime(Math.max(0.001, pulsePeak * 0.22), t0 + step * 0.94);
+                const pulsePeak = amp * 0.29 * Math.pow(0.72, i);
+                env.gain.linearRampToValueAtTime(Math.max(0.002, pulsePeak), t0 + step * 0.22);
+                env.gain.exponentialRampToValueAtTime(Math.max(0.001, pulsePeak * 0.22), t0 + step * 0.92);
             }
             env.gain.exponentialRampToValueAtTime(0.0008, now + dur + 0.02);
 
-            // High-Q pneumatic chirp harmonic
+            // Brief 1.8-2.5 kHz pneumatic air-release chirp
+            const chirpDur = Math.min(0.14, dur * 0.68);
             const chirpOsc = ctx.createOscillator();
             chirpOsc.type = 'sine';
-            chirpOsc.frequency.setValueAtTime(style === 'flutter_chirp' ? 4250 : 3450, now);
-            chirpOsc.frequency.exponentialRampToValueAtTime(1950, now + dur * 0.85);
+            chirpOsc.frequency.setValueAtTime(2480, now);
+            chirpOsc.frequency.exponentialRampToValueAtTime(1820, now + chirpDur);
 
             const chirpGain = ctx.createGain();
             chirpGain.gain.setValueAtTime(0.0008, now);
-            chirpGain.gain.linearRampToValueAtTime(amp * 0.065, now + 0.012);
-            chirpGain.gain.exponentialRampToValueAtTime(0.0008, now + dur * 0.85);
+            const chirpPulses = Math.min(3, pulses);
+            const cStep = chirpDur / chirpPulses;
+            for (let i = 0; i < chirpPulses; i++) {
+                const ct = now + i * cStep;
+                const cp = amp * 0.055 * Math.pow(0.70, i);
+                chirpGain.gain.linearRampToValueAtTime(Math.max(0.001, cp), ct + cStep * 0.22);
+                chirpGain.gain.exponentialRampToValueAtTime(0.0009, ct + cStep * 0.94);
+            }
 
-            noise.connect(bp);
+            noise.connect(hp);
+            hp.connect(bp);
             bp.connect(env);
             env.connect(this.outputGain);
             noise.onended = () => {
-                try { noise.disconnect(); bp.disconnect(); env.disconnect(); } catch (_) {}
+                try { noise.disconnect(); hp.disconnect(); bp.disconnect(); env.disconnect(); } catch (_) {}
             };
 
             chirpOsc.connect(chirpGain);
@@ -1951,34 +2460,392 @@ export class EngineSynth {
                 try { chirpOsc.disconnect(); chirpGain.disconnect(); } catch (_) {}
             };
 
-            noise.start(now, (now * 0.53) % 1.2, dur + 0.04);
+            noise.start(now, (now * 0.53) % 1.1, dur + 0.04);
             chirpOsc.start(now);
-            chirpOsc.stop(now + dur);
+            chirpOsc.stop(now + chirpDur + 0.015);
         } else if (style === 'bov_hiss') {
-            // Proton X50 / X70 / Shark 6 Perf / Omoda C9 / Tank 300 pressurized BOV relief hiss
-            const dur = 0.27;
+            // Crisp BOV 'psshh' filtered white-noise burst + brief 1.8-2.5 kHz air-release chirp
+            const dur = isUpshift ? 0.16 : 0.24;
             const noise = ctx.createBufferSource();
-            noise.buffer = this.sharedNoiseBuffer;
+            noise.buffer = noiseBuf;
             noise.loop = true;
+
+            const hp = ctx.createBiquadFilter();
+            hp.type = 'highpass';
+            hp.frequency.value = 1100;
 
             const bp = ctx.createBiquadFilter();
             bp.type = 'bandpass';
-            bp.Q.value = 5.2;
-            bp.frequency.setValueAtTime(5200, now);
-            bp.frequency.exponentialRampToValueAtTime(1950, now + dur);
+            bp.Q.value = 3.2;
+            bp.frequency.setValueAtTime(3900, now);
+            bp.frequency.exponentialRampToValueAtTime(1650, now + dur);
 
             const env = ctx.createGain();
             env.gain.setValueAtTime(0.001, now);
-            env.gain.linearRampToValueAtTime(amp * 0.34, now + 0.014);
+            env.gain.linearRampToValueAtTime(amp * 0.30, now + 0.012);
             env.gain.exponentialRampToValueAtTime(0.001, now + dur);
 
-            noise.connect(bp);
+            const chirpDur = 0.11;
+            const chirpOsc = ctx.createOscillator();
+            chirpOsc.type = 'sine';
+            chirpOsc.frequency.setValueAtTime(2450, now);
+            chirpOsc.frequency.exponentialRampToValueAtTime(1820, now + chirpDur);
+
+            const chirpGain = ctx.createGain();
+            chirpGain.gain.setValueAtTime(0.0008, now);
+            chirpGain.gain.linearRampToValueAtTime(amp * 0.052, now + 0.010);
+            chirpGain.gain.exponentialRampToValueAtTime(0.0008, now + chirpDur);
+
+            noise.connect(hp);
+            hp.connect(bp);
             bp.connect(env);
             env.connect(this.outputGain);
             noise.onended = () => {
-                try { noise.disconnect(); bp.disconnect(); env.disconnect(); } catch (_) {}
+                try { noise.disconnect(); hp.disconnect(); bp.disconnect(); env.disconnect(); } catch (_) {}
             };
-            noise.start(now, (now * 0.41) % 1.2, dur + 0.03);
+
+            chirpOsc.connect(chirpGain);
+            chirpGain.connect(this.outputGain);
+            chirpOsc.onended = () => {
+                try { chirpOsc.disconnect(); chirpGain.disconnect(); } catch (_) {}
+            };
+
+            noise.start(now, (now * 0.41) % 1.1, dur + 0.03);
+            chirpOsc.start(now);
+            chirpOsc.stop(now + chirpDur + 0.015);
+        }
+    }
+
+    playImpact(intensity = 0.6, surfaceOrObjectType = 'rock') {
+        if (!this.ready || !this.ctx || !this.outputGain) return;
+        const ctx = this.ctx;
+        const now = ctx.currentTime;
+        if (this._lastImpactTime >= 0 && (now - this._lastImpactTime) < this._impactDebounceSec) {
+            return;
+        }
+        this._lastImpactTime = now;
+
+        const rawInt = Number(intensity);
+        const amp = Math.max(0.12, Math.min(1.0, Number.isFinite(rawInt) ? rawInt : 0.6));
+        const type = String(surfaceOrObjectType || 'rock').toLowerCase();
+        this.surfaceDebugState.lastImpactType = type;
+
+        const whiteBuf = this.whiteNoiseBuffer || this.sharedNoiseBuffer;
+        const granBuf = this.granularNoiseBuffer || whiteBuf;
+
+        const isPotholeLike = type === 'pothole' || type === 'rut' || type === 'suspension' || type === 'bottomout';
+        if (isPotholeLike) {
+            // Deep punchy low-end thud (45-95 Hz pitch-dropping sine/triangle)
+            const thudDur = 0.15 + amp * 0.06;
+            const sineOsc = ctx.createOscillator();
+            sineOsc.type = 'sine';
+            sineOsc.frequency.setValueAtTime(78 + amp * 17, now);
+            sineOsc.frequency.exponentialRampToValueAtTime(45, now + thudDur);
+
+            const sineGain = ctx.createGain();
+            sineGain.gain.setValueAtTime(0.001, now);
+            sineGain.gain.linearRampToValueAtTime(0.24 + amp * 0.24, now + 0.008);
+            sineGain.gain.exponentialRampToValueAtTime(0.001, now + thudDur);
+
+            sineOsc.connect(sineGain);
+            sineGain.connect(this.outputGain);
+            sineOsc.onended = () => {
+                try { sineOsc.disconnect(); sineGain.disconnect(); } catch (_) {}
+            };
+            sineOsc.start(now);
+            sineOsc.stop(now + thudDur + 0.015);
+
+            const triDur = 0.11 + amp * 0.04;
+            const triOsc = ctx.createOscillator();
+            triOsc.type = 'triangle';
+            triOsc.frequency.setValueAtTime(68 + amp * 12, now);
+            triOsc.frequency.exponentialRampToValueAtTime(42, now + triDur);
+
+            const triGain = ctx.createGain();
+            triGain.gain.setValueAtTime(0.001, now);
+            triGain.gain.linearRampToValueAtTime(0.12 + amp * 0.14, now + 0.006);
+            triGain.gain.exponentialRampToValueAtTime(0.001, now + triDur);
+
+            triOsc.connect(triGain);
+            triGain.connect(this.outputGain);
+            triOsc.onended = () => {
+                try { triOsc.disconnect(); triGain.disconnect(); } catch (_) {}
+            };
+            triOsc.start(now);
+            triOsc.stop(now + triDur + 0.015);
+
+            // Brief suspension spring / chassis rattle
+            if (whiteBuf) {
+                const rattleDur = 0.09 + amp * 0.04;
+                const rattle = ctx.createBufferSource();
+                rattle.buffer = whiteBuf;
+                rattle.loop = true;
+
+                const bp = ctx.createBiquadFilter();
+                bp.type = 'bandpass';
+                bp.frequency.setValueAtTime(360 + amp * 180, now);
+                bp.frequency.exponentialRampToValueAtTime(190, now + rattleDur);
+                bp.Q.value = 2.5;
+
+                const rGain = ctx.createGain();
+                rGain.gain.setValueAtTime(0.001, now);
+                rGain.gain.linearRampToValueAtTime(0.09 + amp * 0.10, now + 0.006);
+                rGain.gain.exponentialRampToValueAtTime(0.001, now + rattleDur);
+
+                rattle.connect(bp);
+                bp.connect(rGain);
+                rGain.connect(this.outputGain);
+                rattle.onended = () => {
+                    try { rattle.disconnect(); bp.disconnect(); rGain.disconnect(); } catch (_) {}
+                };
+                rattle.start(now, (now * 0.61) % 1.1, rattleDur + 0.02);
+
+                // Two short staggered damped spring clacks
+                const clackOffsets = [0.020, 0.054];
+                for (let c = 0; c < clackOffsets.length; c++) {
+                    const ct = now + clackOffsets[c];
+                    const clackOsc = ctx.createOscillator();
+                    clackOsc.type = 'triangle';
+                    clackOsc.frequency.setValueAtTime(c === 0 ? 410 : 295, ct);
+                    clackOsc.frequency.exponentialRampToValueAtTime(160, ct + 0.032);
+
+                    const clackGain = ctx.createGain();
+                    clackGain.gain.setValueAtTime(0.001, ct);
+                    clackGain.gain.linearRampToValueAtTime((c === 0 ? 0.075 : 0.048) * amp, ct + 0.003);
+                    clackGain.gain.exponentialRampToValueAtTime(0.001, ct + 0.036);
+
+                    clackOsc.connect(clackGain);
+                    clackGain.connect(this.outputGain);
+                    clackOsc.onended = () => {
+                        try { clackOsc.disconnect(); clackGain.disconnect(); } catch (_) {}
+                    };
+                    clackOsc.start(ct);
+                    clackOsc.stop(ct + 0.042);
+                }
+
+                // Short puddle splash ONLY on pothole craters
+                if (type === 'pothole') {
+                    const splash = ctx.createBufferSource();
+                    splash.buffer = whiteBuf;
+                    splash.loop = true;
+
+                    const sBp = ctx.createBiquadFilter();
+                    sBp.type = 'bandpass';
+                    sBp.frequency.setValueAtTime(920, now);
+                    sBp.frequency.exponentialRampToValueAtTime(540, now + 0.055);
+                    sBp.Q.value = 1.4;
+
+                    const sGain = ctx.createGain();
+                    sGain.gain.setValueAtTime(0.001, now);
+                    sGain.gain.linearRampToValueAtTime(0.06 + amp * 0.07, now + 0.008);
+                    sGain.gain.exponentialRampToValueAtTime(0.001, now + 0.060);
+
+                    splash.connect(sBp);
+                    sBp.connect(sGain);
+                    sGain.connect(this.outputGain);
+                    splash.onended = () => {
+                        try { splash.disconnect(); sBp.disconnect(); sGain.disconnect(); } catch (_) {}
+                    };
+                    splash.start(now, (now * 0.29) % 1.1, 0.065);
+                }
+            }
+            return;
+        }
+
+        // Hard obstacles: rock, barrier, pillar, divider, tree, prop, car
+        const isTree = type === 'tree' || type === 'prop';
+        const isMetal = type === 'barrier' || type === 'pillar' || type === 'divider' || type === 'car';
+
+        if (amp < 0.38) {
+            // Soft bump: dull knock + muted scrape
+            const knockDur = 0.09;
+            const knockOsc = ctx.createOscillator();
+            knockOsc.type = 'triangle';
+            knockOsc.frequency.setValueAtTime(isTree ? 145 : (isMetal ? 205 : 175), now);
+            knockOsc.frequency.exponentialRampToValueAtTime(68, now + knockDur);
+
+            const knockGain = ctx.createGain();
+            knockGain.gain.setValueAtTime(0.001, now);
+            knockGain.gain.linearRampToValueAtTime(0.16 * (0.65 + amp), now + 0.006);
+            knockGain.gain.exponentialRampToValueAtTime(0.001, now + knockDur);
+
+            knockOsc.connect(knockGain);
+            knockGain.connect(this.outputGain);
+            knockOsc.onended = () => {
+                try { knockOsc.disconnect(); knockGain.disconnect(); } catch (_) {}
+            };
+            knockOsc.start(now);
+            knockOsc.stop(now + knockDur + 0.015);
+
+            if (whiteBuf) {
+                const scrape = ctx.createBufferSource();
+                scrape.buffer = whiteBuf;
+                scrape.loop = true;
+
+                const bp = ctx.createBiquadFilter();
+                bp.type = 'bandpass';
+                bp.frequency.setValueAtTime(isMetal ? 1120 : 780, now);
+                bp.frequency.exponentialRampToValueAtTime(600, now + 0.06);
+                bp.Q.value = isMetal ? 2.6 : 1.7;
+
+                const sGain = ctx.createGain();
+                sGain.gain.setValueAtTime(0.001, now);
+                sGain.gain.linearRampToValueAtTime(0.075 * (0.6 + amp), now + 0.005);
+                sGain.gain.exponentialRampToValueAtTime(0.001, now + 0.062);
+
+                scrape.connect(bp);
+                bp.connect(sGain);
+                sGain.connect(this.outputGain);
+                scrape.onended = () => {
+                    try { scrape.disconnect(); bp.disconnect(); sGain.disconnect(); } catch (_) {}
+                };
+                scrape.start(now, (now * 0.43) % 1.1, 0.07);
+            }
+            return;
+        }
+
+        // Medium & heavy collision: distorted low-mid chassis crunch (110-320 Hz) + metallic/gravel scrape burst (600-2,200 Hz)
+        const crunchDur = 0.14 + amp * 0.09;
+        const punchOsc = ctx.createOscillator();
+        punchOsc.type = isMetal ? 'sawtooth' : 'triangle';
+        const punchStartHz = isTree ? 220 : (isMetal ? 315 : 260);
+        const punchEndHz = isTree ? 110 : 112;
+        punchOsc.frequency.setValueAtTime(punchStartHz, now);
+        punchOsc.frequency.exponentialRampToValueAtTime(punchEndHz, now + crunchDur);
+
+        const punchGain = ctx.createGain();
+        punchGain.gain.setValueAtTime(0.001, now);
+        punchGain.gain.linearRampToValueAtTime(0.22 + amp * 0.22, now + 0.006);
+        punchGain.gain.exponentialRampToValueAtTime(0.001, now + crunchDur);
+
+        const shaper = ctx.createWaveShaper();
+        shaper.curve = this.impactDriveCurve || EngineSynth.createImpactDriveCurve(2.2 + amp * 3.5);
+        shaper.oversample = '2x';
+
+        const crunchLp = ctx.createBiquadFilter();
+        crunchLp.type = 'lowpass';
+        crunchLp.frequency.setValueAtTime(460, now);
+
+        const crunchOut = ctx.createGain();
+        crunchOut.gain.value = 0.72;
+
+        punchOsc.connect(punchGain);
+        punchGain.connect(shaper);
+        shaper.connect(crunchLp);
+        crunchLp.connect(crunchOut);
+        crunchOut.connect(this.outputGain);
+        punchOsc.onended = () => {
+            try { punchOsc.disconnect(); punchGain.disconnect(); shaper.disconnect(); crunchLp.disconnect(); crunchOut.disconnect(); } catch (_) {}
+        };
+        punchOsc.start(now);
+        punchOsc.stop(now + crunchDur + 0.02);
+
+        if (whiteBuf) {
+            // Low-mid noise transient into the same distorted crunch stage
+            const transient = ctx.createBufferSource();
+            transient.buffer = whiteBuf;
+            transient.loop = true;
+
+            const tBp = ctx.createBiquadFilter();
+            tBp.type = 'bandpass';
+            tBp.frequency.setValueAtTime(240, now);
+            tBp.Q.value = 1.4;
+
+            const tGain = ctx.createGain();
+            tGain.gain.setValueAtTime(0.001, now);
+            tGain.gain.linearRampToValueAtTime(0.18 * amp, now + 0.004);
+            tGain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+
+            transient.connect(tBp);
+            tBp.connect(tGain);
+            tGain.connect(shaper);
+            transient.onended = () => {
+                try { transient.disconnect(); tBp.disconnect(); tGain.disconnect(); } catch (_) {}
+            };
+            transient.start(now, (now * 0.37) % 1.1, 0.10);
+
+            // Metallic / gravel scrape noise burst (600-2,200 Hz)
+            const scrapeDur = 0.11 + amp * 0.11;
+            const scrape = ctx.createBufferSource();
+            scrape.buffer = whiteBuf;
+            scrape.loop = true;
+
+            const sBp = ctx.createBiquadFilter();
+            sBp.type = 'bandpass';
+            sBp.Q.value = isMetal ? 3.4 : 1.9;
+            const scrapeHi = isTree ? 1450 : (isMetal ? 2180 : 1920);
+            const scrapeLo = isTree ? 650 : (isMetal ? 850 : 700);
+            sBp.frequency.setValueAtTime(scrapeHi, now);
+            sBp.frequency.exponentialRampToValueAtTime(scrapeLo, now + scrapeDur);
+
+            const sGain = ctx.createGain();
+            sGain.gain.setValueAtTime(0.001, now);
+            sGain.gain.linearRampToValueAtTime(0.16 + amp * 0.16, now + 0.007);
+            sGain.gain.exponentialRampToValueAtTime(0.001, now + scrapeDur);
+
+            scrape.connect(sBp);
+            sBp.connect(sGain);
+            sGain.connect(this.outputGain);
+            scrape.onended = () => {
+                try { scrape.disconnect(); sBp.disconnect(); sGain.disconnect(); } catch (_) {}
+            };
+            scrape.start(now, (now * 0.59) % 1.1, scrapeDur + 0.02);
+
+            // High-speed crashes: brief skid hiss + 3-5 staggered debris scatter clicks
+            if (amp >= 0.58) {
+                const skidStart = now + 0.020;
+                const skidDur = 0.14 + (amp - 0.58) * 0.18;
+                const skid = ctx.createBufferSource();
+                skid.buffer = whiteBuf;
+                skid.loop = true;
+
+                const skidBp = ctx.createBiquadFilter();
+                skidBp.type = 'bandpass';
+                skidBp.frequency.setValueAtTime(1080, skidStart);
+                skidBp.frequency.exponentialRampToValueAtTime(840, skidStart + skidDur);
+                skidBp.Q.value = 4.2;
+
+                const skidGain = ctx.createGain();
+                skidGain.gain.setValueAtTime(0.001, skidStart);
+                skidGain.gain.linearRampToValueAtTime(0.075 * amp, skidStart + 0.014);
+                skidGain.gain.exponentialRampToValueAtTime(0.001, skidStart + skidDur);
+
+                skid.connect(skidBp);
+                skidBp.connect(skidGain);
+                skidGain.connect(this.outputGain);
+                skid.onended = () => {
+                    try { skid.disconnect(); skidBp.disconnect(); skidGain.disconnect(); } catch (_) {}
+                };
+                skid.start(skidStart, (now * 0.71) % 1.1, skidDur + 0.02);
+
+                if (granBuf) {
+                    const debrisCount = amp >= 0.80 ? 5 : 3;
+                    for (let d = 0; d < debrisCount; d++) {
+                        const dt0 = now + 0.045 + d * 0.042;
+                        const dSrc = ctx.createBufferSource();
+                        dSrc.buffer = granBuf;
+                        dSrc.loop = true;
+
+                        const dBp = ctx.createBiquadFilter();
+                        dBp.type = 'bandpass';
+                        dBp.frequency.setValueAtTime(1250 + ((d * 310) % 1050), dt0);
+                        dBp.Q.value = 3.2;
+
+                        const dGain = ctx.createGain();
+                        dGain.gain.setValueAtTime(0.001, dt0);
+                        dGain.gain.linearRampToValueAtTime((0.055 + 0.025 * (debrisCount - d) / debrisCount) * amp, dt0 + 0.004);
+                        dGain.gain.exponentialRampToValueAtTime(0.001, dt0 + 0.036);
+
+                        dSrc.connect(dBp);
+                        dBp.connect(dGain);
+                        dGain.connect(this.outputGain);
+                        dSrc.onended = () => {
+                            try { dSrc.disconnect(); dBp.disconnect(); dGain.disconnect(); } catch (_) {}
+                        };
+                        dSrc.start(dt0, ((now + d * 0.19) * 0.83) % 1.4, 0.042);
+                    }
+                }
+            }
         }
     }
 }

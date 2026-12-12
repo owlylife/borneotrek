@@ -16,22 +16,13 @@ export class BorneoAudio {
 
         this.ctx = null;
         this.compressor = null;
+        this.limiter = null;
         this.masterGain = null;
         this.noiseBuffer = null;
 
         // Discrete cylinder firing combustion synthesizer
         this.engineSynth = new EngineSynth();
         this.currentSpec = null;
-
-        // Continuous procedural terrain / drift nodes
-        this.surfaceSource = null;
-        this.surfaceBandpass = null;
-        this.surfaceLowpass = null;
-        this.surfaceGain = null;
-        this.riverChurnLfo = null;
-        this.riverChurnDepth = null;
-        this.driftToneOsc = null;
-        this.driftToneGain = null;
 
         // Continuous procedural nitro afterburner nodes
         this.nitroSource = null;
@@ -62,62 +53,28 @@ export class BorneoAudio {
             const ctx = this.ctx;
             this.compressor = ctx.createDynamicsCompressor();
             this.compressor.threshold.value = -12;
-            this.compressor.knee.value = 14;
+            this.compressor.knee.value = 12;
             this.compressor.ratio.value = 4.5;
             this.compressor.attack.value = 0.004;
             this.compressor.release.value = 0.16;
+
+            this.limiter = ctx.createDynamicsCompressor();
+            this.limiter.threshold.value = -2.0;
+            this.limiter.knee.value = 2;
+            this.limiter.ratio.value = 20;
+            this.limiter.attack.value = 0.001;
+            this.limiter.release.value = 0.06;
 
             this.masterGain = ctx.createGain();
             this.masterGain.gain.value = this.enabled ? 0.72 : 0.0;
 
             this.masterGain.connect(this.compressor);
-            this.compressor.connect(ctx.destination);
+            this.compressor.connect(this.limiter);
+            this.limiter.connect(ctx.destination);
 
             this.noiseBuffer = EngineSynth.createNoiseBuffer(ctx, 2.4);
 
-            // --- 1. PROCEDURAL TERRAIN / RIVER SPLASH / GRAVEL / DRIFT BUS ---
-            this.surfaceBandpass = ctx.createBiquadFilter();
-            this.surfaceBandpass.type = 'bandpass';
-            this.surfaceBandpass.frequency.value = 950;
-            this.surfaceBandpass.Q.value = 1.5;
-
-            this.surfaceLowpass = ctx.createBiquadFilter();
-            this.surfaceLowpass.type = 'lowpass';
-            this.surfaceLowpass.frequency.value = 3600;
-
-            this.surfaceGain = ctx.createGain();
-            this.surfaceGain.gain.value = 0.0;
-
-            this.surfaceSource = ctx.createBufferSource();
-            this.surfaceSource.buffer = this.noiseBuffer;
-            this.surfaceSource.loop = true;
-            this.surfaceSource.connect(this.surfaceBandpass);
-            this.surfaceBandpass.connect(this.surfaceLowpass);
-            this.surfaceLowpass.connect(this.surfaceGain);
-            this.surfaceGain.connect(this.masterGain);
-            this.surfaceSource.start();
-
-            // River ford water-churn turbulence modulation
-            this.riverChurnLfo = ctx.createOscillator();
-            this.riverChurnLfo.type = 'sine';
-            this.riverChurnLfo.frequency.value = 6.2;
-            this.riverChurnDepth = ctx.createGain();
-            this.riverChurnDepth.gain.value = 0.0;
-            this.riverChurnLfo.connect(this.riverChurnDepth);
-            this.riverChurnDepth.connect(this.surfaceBandpass.frequency);
-            this.riverChurnLfo.start();
-
-            // Subtle asphalt drift tire-slip harmonic
-            this.driftToneOsc = ctx.createOscillator();
-            this.driftToneOsc.type = 'sine';
-            this.driftToneOsc.frequency.value = 1460;
-            this.driftToneGain = ctx.createGain();
-            this.driftToneGain.gain.value = 0.0;
-            this.driftToneOsc.connect(this.driftToneGain);
-            this.driftToneGain.connect(this.masterGain);
-            this.driftToneOsc.start();
-
-            // --- 2. PROCEDURAL NITRO AFTERBURNER & SHOCKWAVE WHOOSH BUS ---
+            // --- PROCEDURAL NITRO AFTERBURNER & SHOCKWAVE WHOOSH BUS ---
             this.nitroBandpass = ctx.createBiquadFilter();
             this.nitroBandpass.type = 'bandpass';
             this.nitroBandpass.frequency.value = 620;
@@ -239,9 +196,6 @@ export class BorneoAudio {
         try {
             const now = this.ctx.currentTime;
             this.engineSynth.mute();
-            this.surfaceGain.gain.setTargetAtTime(0.0, now, 0.045);
-            this.riverChurnDepth.gain.setTargetAtTime(0.0, now, 0.045);
-            this.driftToneGain.gain.setTargetAtTime(0.0, now, 0.045);
             this.nitroGain.gain.setTargetAtTime(0.0, now, 0.045);
             this.nitroSubGain.gain.setTargetAtTime(0.0, now, 0.045);
         } catch (_) {}
@@ -253,6 +207,7 @@ export class BorneoAudio {
             telemetry = telemetryOrSpeedRatio;
         } else {
             const sr = Number(telemetryOrSpeedRatio) || 0;
+            const st = surfaceType || 'asphalt';
             telemetry = {
                 speedRatio: sr,
                 throttleInput: sr > 0.03 ? 0.9 : 0,
@@ -260,7 +215,11 @@ export class BorneoAudio {
                 boostLevel: sr > 0.03 ? Math.min(1, 0.35 + sr * 0.65) : 0.15,
                 isDrifting: Boolean(isDrifting),
                 nitroState: nitroState || 0,
-                surfaceType: surfaceType || 'asphalt',
+                surfaceType: st,
+                wheelSurface: st,
+                onVerge: false,
+                lateralSlip: isDrifting ? 0.72 : 0,
+                mudFactor: st === 'mud' ? 0.85 : (st === 'dirt' ? 0.35 : (st === 'river' ? 0.60 : 0)),
                 isAirborne: false,
                 airborneTime: 0,
                 spec: this.currentSpec || (isDiesel ? { id: 'toyota_hilux_rogue' } : { id: 'proton_x50' }),
@@ -279,62 +238,19 @@ export class BorneoAudio {
             const now = this.ctx.currentTime;
             const rawSpeedRatio = Number(telemetry.speedRatio);
             const speedRatio = Math.max(0, Math.min(1.35, Number.isFinite(rawSpeedRatio) ? rawSpeedRatio : 0));
-            const surf = telemetry.surfaceType || 'asphalt';
-            const drifting = Boolean(telemetry.isDrifting);
-            const isAirborne = Boolean(telemetry.isAirborne);
             const nitro = telemetry.nitroState || 0;
 
-            // 1. Update discrete cylinder combustion / hybrid / EV EngineSynth (includes airborne RPM flare & landing catch)
+            // 1. Update discrete cylinder combustion / hybrid / EV + turbo + surface-aware EngineSynth
             this.engineSynth.update(telemetry);
 
-            // During 3-2-1 grid countdown, keep engine idle hum active while muting road/nitro buses
+            // During 3-2-1 grid countdown, keep engine idle hum active while muting nitro bus
             if (telemetry.countdown) {
-                this.surfaceGain.gain.setTargetAtTime(0.0, now, 0.04);
-                this.riverChurnDepth.gain.setTargetAtTime(0.0, now, 0.04);
-                this.driftToneGain.gain.setTargetAtTime(0.0, now, 0.04);
                 this.nitroGain.gain.setTargetAtTime(0.0, now, 0.04);
                 this.nitroSubGain.gain.setTargetAtTime(0.0, now, 0.04);
                 return;
             }
 
-            // 2. Dynamic Borneo terrain surface audio (silenced cleanly while airborne)
-            if (isAirborne) {
-                this.surfaceGain.gain.setTargetAtTime(0.0, now, 0.035);
-                this.riverChurnDepth.gain.setTargetAtTime(0.0, now, 0.035);
-                this.driftToneGain.gain.setTargetAtTime(0.0, now, 0.035);
-            } else if (surf === 'river' && speedRatio > 0.08) {
-                const intensity = Math.min(1, speedRatio * 1.55);
-                this.surfaceBandpass.frequency.setTargetAtTime(640 + speedRatio * 260, now, 0.04);
-                this.surfaceBandpass.Q.setTargetAtTime(1.15, now, 0.05);
-                this.surfaceLowpass.frequency.setTargetAtTime(2400, now, 0.05);
-                this.riverChurnDepth.gain.setTargetAtTime(135 * intensity, now, 0.05);
-                this.surfaceGain.gain.setTargetAtTime(0.22 * intensity, now, 0.045);
-                this.driftToneGain.gain.setTargetAtTime(0.0, now, 0.05);
-            } else if ((surf === 'gravel' || surf === 'dirt') && speedRatio > 0.12) {
-                const crunchFreq = drifting ? 1520 : (surf === 'gravel' ? 1240 : 1020);
-                const crunchVol = (drifting ? 0.16 : 0.085) * Math.min(1, speedRatio * 1.4);
-                this.surfaceBandpass.frequency.setTargetAtTime(crunchFreq, now, 0.04);
-                this.surfaceBandpass.Q.setTargetAtTime(1.65, now, 0.05);
-                this.surfaceLowpass.frequency.setTargetAtTime(4200, now, 0.05);
-                this.riverChurnDepth.gain.setTargetAtTime(0.0, now, 0.05);
-                this.surfaceGain.gain.setTargetAtTime(crunchVol, now, 0.045);
-                this.driftToneGain.gain.setTargetAtTime(0.0, now, 0.05);
-            } else if (drifting && speedRatio > 0.22) {
-                const slip = Math.min(1, (speedRatio - 0.20) * 1.5);
-                this.surfaceBandpass.frequency.setTargetAtTime(1780, now, 0.04);
-                this.surfaceBandpass.Q.setTargetAtTime(3.2, now, 0.05);
-                this.surfaceLowpass.frequency.setTargetAtTime(4800, now, 0.05);
-                this.riverChurnDepth.gain.setTargetAtTime(0.0, now, 0.05);
-                this.surfaceGain.gain.setTargetAtTime(0.12 * slip, now, 0.045);
-                this.driftToneOsc.frequency.setTargetAtTime(1380 + speedRatio * 240, now, 0.04);
-                this.driftToneGain.gain.setTargetAtTime(0.022 * slip, now, 0.05);
-            } else {
-                this.surfaceGain.gain.setTargetAtTime(0.0, now, 0.06);
-                this.riverChurnDepth.gain.setTargetAtTime(0.0, now, 0.06);
-                this.driftToneGain.gain.setTargetAtTime(0.0, now, 0.05);
-            }
-
-            // 3. Nitro Boost & Shockwave Afterburner
+            // 2. Nitro Boost & Shockwave Afterburner
             if (nitro === 2) {
                 this.nitroBandpass.frequency.setTargetAtTime(860, now, 0.04);
                 this.nitroGain.gain.setTargetAtTime(0.24, now, 0.05);
@@ -432,41 +348,16 @@ export class BorneoAudio {
         } catch (_) {}
     }
 
-    playPothole() {
+    playImpact(intensity = 0.6, surfaceOrObjectType = 'rock') {
         if (!this.initialized || !this.enabled || !this.ctx) return;
         try {
             this.resume();
-            // Suspension bottom-out membrane thump + short chassis/gravel crunch burst
-            this._triggerVoice(152.0, 0.16, 'sine', 0.26, 0, 40.0);
-            this._triggerVoice(92.0, 0.12, 'triangle', 0.12, 0, 34.0);
-
-            if (this.noiseBuffer) {
-                const ctx = this.ctx;
-                const now = ctx.currentTime;
-                const src = ctx.createBufferSource();
-                src.buffer = this.noiseBuffer;
-                src.loop = true;
-
-                const bp = ctx.createBiquadFilter();
-                bp.type = 'bandpass';
-                bp.frequency.setValueAtTime(520, now);
-                bp.frequency.exponentialRampToValueAtTime(210, now + 0.075);
-                bp.Q.value = 1.9;
-
-                const gain = ctx.createGain();
-                gain.gain.setValueAtTime(0.001, now);
-                gain.gain.linearRampToValueAtTime(0.18, now + 0.005);
-                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
-
-                src.connect(bp);
-                bp.connect(gain);
-                gain.connect(this.masterGain);
-                src.onended = () => {
-                    try { src.disconnect(); bp.disconnect(); gain.disconnect(); } catch (_) {}
-                };
-                src.start(now, (now * 0.61) % 1.4, 0.085);
-            }
+            this.engineSynth.playImpact(intensity, surfaceOrObjectType);
         } catch (_) {}
+    }
+
+    playPothole(intensity = 0.72) {
+        this.playImpact(intensity, 'pothole');
     }
 
     playPickup() {

@@ -1208,7 +1208,7 @@ export class MathGateSystem {
         [-1, 1].forEach(side => {
             colSpecs.push({ lat: side * (HALF_ROAD + 0.8), rad: 0.82, type: 'pillar' });
             for (let w = 2.0; w <= 9.0; w += 1.4) {
-                colSpecs.push({ lat: side * (HALF_ROAD + w), rad: 0.95, type: 'pillar', backOff: -w * 0.16 });
+                colSpecs.push({ lat: side * (HALF_ROAD + w), rad: 0.95, type: 'barrier', backOff: -w * 0.16 });
             }
         });
         this.pillarObstacles = colSpecs.map(p => {

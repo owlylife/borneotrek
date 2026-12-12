@@ -96,9 +96,13 @@ export class Racer {
 
         this.potholeCooldown = 0;
         this.potholeDip = 0;
+        this.prevPotholeDip = 0;
         this.obstacleCooldown = 0;
         this.suspensionBounce = 0;
         this.currentSurface = SURFACE_ZONES[0];
+        this.onVerge = false;
+        this.wheelSurface = 'asphalt';
+        this.lateralSlip = 0;
 
         this.finished = false;
         this.finishTime = 0;
@@ -180,6 +184,10 @@ export class Racer {
         this.currentSurface = frame.surface;
         const surfType = frame.surface.type;
         const onVerge = Math.abs(this.lateral) > HALF_ROAD;
+        this.onVerge = onVerge;
+        this.wheelSurface = onVerge
+            ? 'shoulder'
+            : ((surfType === 'dirt' && (frame.surface.mudFactor || 0) >= 0.5) ? 'mud' : surfType);
 
         let throttle = 0, brake = 0, steer = 0, wantDrift = false;
         if (this.isPlayer && !this.finished) {
@@ -452,9 +460,18 @@ export class Racer {
 
         this.lateral += this.lateralVel * dt;
 
+        const speedAbs = Math.abs(this.speed);
+        const latRatio = speedAbs > 4 ? Math.abs(this.lateralVel) / Math.max(8, speedAbs * 0.45) : 0;
+        const driftSlip = this.isDrifting ? Math.min(1, Math.abs(this.driftAngle) / 0.34 + 0.35) : 0;
+        const gripThreshold = 0.42 * surfaceGripMult * this.tyreGripFactor;
+        this.lateralSlip = THREE.MathUtils.clamp(Math.max(driftSlip, Math.max(0, latRatio - gripThreshold) * 1.65), 0, 1);
+
         // Allow driving onto the 5m grassy rally shoulder (so cars can physically meet & bounce off roadside boulders/trees!)
         const maxVergeLat = HALF_ROAD + 4.8 - this.halfWidth;
         if (Math.abs(this.lateral) > maxVergeLat) {
+            if (this.isPlayer && Math.abs(this.lateralVel) > 2.2) {
+                audio.playImpact(THREE.MathUtils.clamp((Math.abs(this.lateralVel) - 1.5) / 14, 0.18, 0.72), 'barrier');
+            }
             this.lateral = Math.sign(this.lateral) * maxVergeLat;
             this.lateralVel *= -0.35;
             this.speed *= 0.96;
@@ -535,7 +552,11 @@ export class Racer {
         }
         const springAccel = -this.spec.suspStiff * this.suspOffset - this.spec.suspDamp * this.suspVel + bumpForce;
         this.suspVel += springAccel * dt;
-        this.suspOffset = THREE.MathUtils.clamp(this.suspOffset + this.suspVel * dt, -this.spec.suspTravel, this.spec.suspTravel);
+        const rawNextSusp = this.suspOffset + this.suspVel * dt;
+        if (this.isPlayer && rawNextSusp <= -this.spec.suspTravel * 0.94 && this.suspVel < -2.6 && this.speed > 8) {
+            audio.playImpact(THREE.MathUtils.clamp((-this.suspVel - 2.2) / 9.0, 0.20, 0.88), 'suspension');
+        }
+        this.suspOffset = THREE.MathUtils.clamp(rawNextSusp, -this.spec.suspTravel, this.spec.suspTravel);
         this.suspensionBounce = this.suspOffset;
 
         const longAccel = (this.speed - prevSpeed) / Math.max(0.001, dt);
@@ -593,6 +614,10 @@ export class Racer {
             ? features.samplePotholeDepth(this.s, this.lateral)
             : 0;
         this.potholeDip = THREE.MathUtils.lerp(this.potholeDip, rawHole * 0.78, Math.min(1, dt * 22));
+        if (this.isPlayer && this.speed > 6 && this.speed <= 12 && rawHole > 0.14 && this.prevPotholeDip < 0.08) {
+            audio.playImpact(0.26, 'pothole');
+        }
+        this.prevPotholeDip = rawHole;
 
         if (surfType === 'asphalt' && !onVerge && this.potholeCooldown <= 0 && this.speed > 12) {
             const curS = this.s;
@@ -620,7 +645,8 @@ export class Racer {
 
                     if (this.isPlayer) {
                         this.health = Math.max(0, this.health - dmg);
-                        audio.playPothole();
+                        const potholeIntensity = THREE.MathUtils.clamp(((this.speed - 8) / 34) * (0.65 + 0.55 * impact), 0.24, 1.0);
+                        audio.playImpact(potholeIntensity, 'pothole');
                         this.hooks.triggerCameraShake && this.hooks.triggerCameraShake(0.18 + impact * 0.42 + Math.min(0.25, speedDmgFactor * 0.14));
                         ui.triggerImpactFlash('rgba(245, 158, 11, 0.36)');
                         ui.showEventBanner(dmg >= 10 ? `HEAVY POTHOLE! -${dmg} HP` : `POTHOLE HIT! -${dmg} HP`, 'text-amber-300', 'border-amber-500');
@@ -800,7 +826,7 @@ export class Racer {
                     if (this.lateralVel * sgn > 0) this.lateralVel *= -0.35;
                     this.speed *= 0.90;
                     if (!hitType) {
-                        hitType = 'pillar';
+                        hitType = 'barrier';
                         maxImpactSpeed = Math.max(maxImpactSpeed, 7.5);
                         const gf = this.track.getFrameAt(this.s);
                         hitWorldPos = gf.pos.clone()
@@ -818,7 +844,13 @@ export class Racer {
             this.lateralVel *= -0.25;
         }
 
-        // Trigger tactile impact feedback (sound, sparks/bark particles, shake & crash HP on hard hits!)
+        // Audio impact hook (built-in ~95ms debounce prevents clipping on sustained scraping)
+        if (this.isPlayer && hitType && maxImpactSpeed > 1.6) {
+            const impactIntensity = THREE.MathUtils.clamp((maxImpactSpeed - 1.4) / 24, 0.15, 1.0);
+            audio.playImpact(impactIntensity, hitType);
+        }
+
+        // Trigger tactile impact feedback (sparks/bark particles, shake & crash HP on hard hits!)
         if (hitType && maxImpactSpeed > 3.5 && this.obstacleCooldown <= 0) {
             this.obstacleCooldown = 0.55;
             this.suspVel -= Math.min(8, maxImpactSpeed * 0.35);
@@ -827,7 +859,6 @@ export class Racer {
             if (hitWorldPos) particles.burst(hitWorldPos, pColor, Math.min(20, Math.round(maxImpactSpeed * 0.9)));
 
             if (this.isPlayer) {
-                audio.playPothole();
                 this.hooks.triggerCameraShake && this.hooks.triggerCameraShake(THREE.MathUtils.clamp(maxImpactSpeed * 0.032, 0.20, 0.85));
 
                 if (maxImpactSpeed > 11 && hitType !== 'divider') {
@@ -835,7 +866,9 @@ export class Racer {
                     const dmg = Math.min(14, Math.max(4, Math.round(maxImpactSpeed * 0.35 * dmgScale)));
                     this.health = Math.max(0, this.health - dmg);
                     ui.triggerImpactFlash('rgba(249, 115, 22, 0.42)');
-                    const label = hitType === 'tree' ? `TREE IMPACT! -${dmg} HP` : (hitType === 'rock' ? `ROCK IMPACT! -${dmg} HP` : `PILLAR HIT! -${dmg} HP`);
+                    const label = hitType === 'tree' ? `TREE IMPACT! -${dmg} HP`
+                        : (hitType === 'rock' ? `ROCK IMPACT! -${dmg} HP`
+                            : (hitType === 'barrier' ? `BARRIER HIT! -${dmg} HP` : `PILLAR HIT! -${dmg} HP`));
                     ui.showEventBanner(label, 'text-orange-300', 'border-orange-500');
                     if (this.health <= 0) this.hooks.onPlayerWrecked && this.hooks.onPlayerWrecked();
                 }

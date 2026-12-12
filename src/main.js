@@ -230,7 +230,8 @@ function resolveCarCollisions() {
                 b.lateralVel -= push * 9 * shareB;
 
                 if (a.isPlayer || b.isPlayer) {
-                    audio.playPothole();
+                    const relSpeed = Math.hypot(a.speed - b.speed, a.lateralVel - b.lateralVel);
+                    audio.playImpact(THREE.MathUtils.clamp(0.22 + relSpeed / 22, 0.22, 0.92), 'car');
                     triggerCameraShake(0.24);
                 }
             }
@@ -627,6 +628,10 @@ function animate(now) {
             isDrifting: false,
             nitroState: 0,
             surfaceType: playerRacer ? playerRacer.currentSurface.type : 'asphalt',
+            wheelSurface: playerRacer ? playerRacer.wheelSurface : 'asphalt',
+            onVerge: playerRacer ? playerRacer.onVerge : false,
+            lateralSlip: playerRacer ? playerRacer.lateralSlip : 0,
+            mudFactor: playerRacer && playerRacer.currentSurface ? (playerRacer.currentSurface.mudFactor || 0) : 0,
             isAirborne: false,
             airborneTime: 0,
             spec: playerRacer ? playerRacer.spec : VEHICLE_CATALOG[0],
@@ -661,6 +666,10 @@ function animate(now) {
             isDrifting: playerRacer.isDrifting,
             nitroState: playerRacer.nitroState,
             surfaceType: playerRacer.currentSurface.type,
+            wheelSurface: playerRacer.wheelSurface,
+            onVerge: playerRacer.onVerge,
+            lateralSlip: playerRacer.lateralSlip,
+            mudFactor: playerRacer.currentSurface.mudFactor || 0,
             isAirborne: false,
             airborneTime: 0,
             spec: playerRacer.spec,
