@@ -1,6 +1,6 @@
 import { TRACK_SAMPLES, VEHICLE_CATALOG } from '../data/catalog.js';
 import { ICONS, getUITemplate } from './templates.js';
-import { leaderboardStore, createEphemeralAIPaceBenchmarks, sanitizeDriverTag } from './leaderboard.js';
+import { leaderboardStore, createCurrentRaceMockupRivals, sanitizeDriverTag } from './leaderboard.js';
 
 export function formatTime(sec) {
     const safe = Number.isFinite(sec) && sec > 0 ? sec : 0;
@@ -45,6 +45,7 @@ class BorneoUI {
         this._lastTrackLength = 0;
         this._lastPlayerRank = 1;
         this._pendingFinishRun = null;
+        this._currentRaceRivals = [];
         this._submittedCurrentRun = false;
         this._submittedEntryId = null;
 
@@ -157,9 +158,6 @@ class BorneoUI {
         }
         this._unsubLeaderboard = leaderboardStore.subscribe(() => {
             this.renderLeaderboard();
-            if (this.els['finish-overlay'] && !this.els['finish-overlay'].classList.contains('hidden')) {
-                this.renderFinishLeaderboard();
-            }
         });
         this.renderLeaderboard();
         leaderboardStore.syncFromCloud();
@@ -451,7 +449,6 @@ class BorneoUI {
 
     _updateLeaderboardSyncBadge() {
         this._applySyncPill(this.els['lb-sync-status']);
-        this._applySyncPill(this.els['finish-sync-status']);
     }
 
     renderLeaderboard() {
@@ -652,6 +649,7 @@ class BorneoUI {
 
         if (mode === 'MENU' || mode === 'COUNTDOWN') {
             this._pendingFinishRun = null;
+            this._currentRaceRivals = [];
             this._submittedCurrentRun = false;
             this._submittedEntryId = null;
             this._resetTransientHudState();
@@ -847,6 +845,8 @@ class BorneoUI {
         const finishInput = this.els['finish-driver-input'];
         const rankEl = this.els['stat-lb-rank'];
 
+        this._currentRaceRivals = createCurrentRaceMockupRivals(laps, spec.id);
+
         if (playerRacer && playerRacer.finished) {
             const bestSec = bestLapSec !== null ? bestLapSec : (finalTime / Math.max(1, laps));
             const totalTimeMs = Math.round(finalTime * 1000);
@@ -884,7 +884,7 @@ class BorneoUI {
             if (submitBtn) {
                 submitBtn.disabled = false;
                 const inner = submitBtn.firstElementChild;
-                if (inner) inner.innerHTML = `${ICONS.trophy}<span>SUBMIT / SAVE SCORE</span>`;
+                if (inner) inner.innerHTML = `${ICONS.trophy}<span>SUBMIT SCORE TO GLOBAL LEADERBOARD</span>`;
             }
             if (rankEl) {
                 rankEl.classList.remove('text-rose-400', 'text-[#00e5ff]', 'text-emerald-400');
@@ -911,7 +911,6 @@ class BorneoUI {
             }
         }
 
-        leaderboardStore.syncFromCloud();
         this.renderFinishLeaderboard();
     }
 
@@ -936,7 +935,7 @@ class BorneoUI {
 
         const committedTag = leaderboardStore.setDriverTag(cleanedPreview, true);
         if (finishInput) finishInput.value = committedTag;
-        if (this.els['driver-tag-input']) this.els['driver-tag-input'].value = committedTag;
+        this._syncDriverInputs(committedTag, 'finish-driver-input');
 
         if (submitBtn) {
             submitBtn.disabled = true;
@@ -946,7 +945,7 @@ class BorneoUI {
         if (rankEl) {
             rankEl.classList.remove('text-rose-400', 'text-[#ffb300]');
             rankEl.classList.add('text-[#00e5ff]');
-            rankEl.textContent = 'SAVING SCORE...';
+            rankEl.textContent = 'SUBMITTING TO GLOBAL...';
         }
 
         const recorded = leaderboardStore.recordRun({
@@ -959,7 +958,7 @@ class BorneoUI {
             if (submitBtn) {
                 submitBtn.disabled = false;
                 const inner = submitBtn.firstElementChild;
-                if (inner) inner.innerHTML = `${ICONS.trophy}<span>SUBMIT / SAVE SCORE</span>`;
+                if (inner) inner.innerHTML = `${ICONS.trophy}<span>SUBMIT SCORE TO GLOBAL LEADERBOARD</span>`;
             }
             if (rankEl) {
                 rankEl.classList.remove('text-[#00e5ff]', 'text-[#ffb300]');
@@ -981,8 +980,8 @@ class BorneoUI {
         if (rankEl) {
             rankEl.classList.remove('text-rose-400', 'text-[#ffb300]');
             rankEl.classList.add('text-[#00e5ff]');
-            rankEl.textContent = recorded.lapRank
-                ? `#${recorded.lapRank} / ${recorded.lapTotal} (${laps}L) · SAVED`
+            rankEl.textContent = recorded.overallRank
+                ? `GLOBAL RANK #${recorded.overallRank} · SAVED`
                 : 'SAVED LOCALLY';
         }
 
@@ -993,66 +992,53 @@ class BorneoUI {
         if (recorded.cloudPromise && typeof recorded.cloudPromise.then === 'function') {
             recorded.cloudPromise.then(res => {
                 if (!this._submittedCurrentRun || this._submittedEntryId !== runId) return;
-                const updatedList = leaderboardStore.getSortedEntries(laps);
+                const updatedList = leaderboardStore.getSortedEntries('all');
                 const idx = updatedList.findIndex(e => e.id === runId || (recorded.entry.firestoreId && e.firestoreId === recorded.entry.firestoreId));
-                const rankLabel = idx >= 0
-                    ? `#${idx + 1} / ${updatedList.length} (${laps}L)`
-                    : `#${recorded.lapRank || 1} / ${recorded.lapTotal || 1} (${laps}L)`;
+                const globalLabel = idx >= 0
+                    ? `GLOBAL RANK #${idx + 1}`
+                    : `GLOBAL RANK #${recorded.overallRank || 1}`;
                 if (submitBtn) {
                     const inner = submitBtn.firstElementChild;
-                    if (inner) inner.innerHTML = `${ICONS.trophy}<span>${res && res.ok ? 'SAVED TO CLOUD ✓' : 'SAVED LOCALLY ✓'}</span>`;
+                    if (inner) inner.innerHTML = `${ICONS.trophy}<span>${res && res.ok ? 'SUBMITTED TO GLOBAL ✓' : 'SAVED LOCALLY ✓'}</span>`;
                 }
                 if (rankEl) {
                     rankEl.classList.remove('text-rose-400', 'text-[#ffb300]');
                     rankEl.classList.add(res && res.ok ? 'text-emerald-400' : 'text-[#00e5ff]');
                     rankEl.textContent = res && res.ok
-                        ? `${rankLabel} · CLOUD SYNCED`
-                        : `${rankLabel} · SAVED (LOCAL)`;
+                        ? `${globalLabel} · CLOUD SYNCED`
+                        : `${globalLabel} · SAVED LOCALLY (OFFLINE)`;
                 }
-                this.renderFinishLeaderboard();
             }).catch(() => {});
         }
     }
 
     renderFinishLeaderboard() {
-        this._updateLeaderboardSyncBadge();
         const listEl = this.els['finish-leaderboard-list'];
         const lapBadgeEl = this.els['finish-lb-lap-badge'];
         if (!listEl) return;
 
         const laps = this._pendingFinishRun ? this._pendingFinishRun.laps : (this._lastTotalLaps || 3);
-        if (lapBadgeEl) lapBadgeEl.textContent = `${laps}L STAGE`;
+        if (lapBadgeEl) lapBadgeEl.textContent = `${laps}L RACE`;
 
-        const realEntries = leaderboardStore.getSortedEntries(laps);
-        const aiEntries = createEphemeralAIPaceBenchmarks(laps);
-
-        const rows = realEntries.map(e => ({
-            ...e,
-            isYou: Boolean(this._submittedCurrentRun && e.id === this._submittedEntryId),
-            isAIPace: false
-        }));
-
-        for (let i = 0; i < aiEntries.length; i++) {
-            rows.push(aiEntries[i]);
+        // Current-race-only participants: 7 mockup AI rivals + the player (zero Firestore / past runs!)
+        if (!this._currentRaceRivals || this._currentRaceRivals.length === 0) {
+            const specId = this._pendingFinishRun ? this._pendingFinishRun.carId : null;
+            this._currentRaceRivals = createCurrentRaceMockupRivals(laps, specId);
         }
 
-        let playerTimeMs = null;
-        if (this._pendingFinishRun && !this._submittedCurrentRun) {
+        const rows = this._currentRaceRivals.map(r => ({ ...r, isYou: false, isAIPace: true }));
+
+        if (this._pendingFinishRun) {
             const typedTag = this.els['finish-driver-input']
                 ? sanitizeDriverTag(this.els['finish-driver-input'].value, leaderboardStore.getDriverTag())
                 : leaderboardStore.getDriverTag();
-            playerTimeMs = this._pendingFinishRun.totalTimeMs;
             rows.push({
                 ...this._pendingFinishRun,
-                id: 'pending_player_run',
+                id: 'current_race_player',
                 driverTag: typedTag,
                 isYou: true,
-                isAIPace: false,
-                isPreview: true,
-                timestamp: Date.now()
+                isAIPace: false
             });
-        } else if (this._submittedCurrentRun && this._pendingFinishRun) {
-            playerTimeMs = this._pendingFinishRun.totalTimeMs;
         }
 
         rows.sort((a, b) => {
@@ -1060,24 +1046,23 @@ class BorneoUI {
             return (a.bestLapMs || 0) - (b.bestLapMs || 0);
         });
 
-        const fastestOtherReal = realEntries.find(e => !this._submittedCurrentRun || e.id !== this._submittedEntryId);
-        const isNewRecord = playerTimeMs !== null && (!fastestOtherReal || playerTimeMs < fastestOtherReal.totalTimeMs);
+        const playerIdx = rows.findIndex(r => r.isYou);
+        if (playerIdx >= 0 && this.els['finish-rank-title']) {
+            this.els['finish-rank-title'].textContent = `${ordinalRank(playerIdx + 1)}!`;
+        }
 
         const frag = document.createDocumentFragment();
         rows.forEach((row, idx) => {
             const rank = idx + 1;
             const rankClass = rank === 1 ? 'lb-rank-1' : (rank === 2 ? 'lb-rank-2' : (rank === 3 ? 'lb-rank-3' : 'lb-rank-n'));
             const carNum = String(row.carRosterIndex || 1).padStart(2, '0');
-            const rowClass = row.isYou ? 'finish-lb-row-you' : (row.isAIPace ? 'finish-lb-row-ai' : 'finish-lb-row');
+            const rowClass = row.isYou ? 'finish-lb-row-you' : 'finish-lb-row-ai';
 
             let badgeHtml = '';
             if (row.isYou) {
-                badgeHtml += '<span class="badge-you shrink-0">YOU</span>';
-                if (isNewRecord) {
-                    badgeHtml += '<span class="badge-record shrink-0">NEW RECORD</span>';
-                }
+                badgeHtml = '<span class="badge-you shrink-0">YOU</span>';
             } else if (row.isAIPace) {
-                badgeHtml += '<span class="badge-ai-pace shrink-0">AI PACE</span>';
+                badgeHtml = '<span class="badge-ai-pace shrink-0">AI</span>';
             }
 
             const el = document.createElement('div');
@@ -1089,7 +1074,7 @@ class BorneoUI {
                     </span>
                 </div>
                 <div class="flex items-center gap-1 min-w-0">
-                    <span class="font-mono-tech font-extrabold ${row.isYou ? 'text-[#ffd54f]' : (row.isAIPace ? 'text-slate-300' : 'text-white')} truncate">${escapeUIHtml(row.driverTag)}</span>
+                    <span class="font-mono-tech font-extrabold ${row.isYou ? 'text-[#ffd54f]' : 'text-slate-200'} truncate">${escapeUIHtml(row.driverTag)}</span>
                     ${badgeHtml}
                 </div>
                 <div class="hidden sm:flex items-center gap-1 min-w-0">

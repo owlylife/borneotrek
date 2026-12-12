@@ -559,7 +559,6 @@ export function getUITemplate() {
                 </div>
                 <div class="flex flex-col items-end gap-1 shrink-0">
                     <div class="flex items-center gap-1.5">
-                        <span id="finish-sync-status" class="lb-status-pill lb-status-syncing font-mono-tech text-[8px] font-extrabold px-1.5 py-0.5 uppercase">SYNC</span>
                         <span id="finish-car-pill" class="a8-skew bg-white/5 border border-white/15 px-2 py-0.5 font-mono-tech text-[9px] sm:text-[10px] font-bold text-slate-200 uppercase">
                             <span class="a8-unskew inline-block">[01] VEHICLE · 4WD</span>
                         </span>
@@ -602,16 +601,16 @@ export function getUITemplate() {
                 </div>
             </div>
 
-            <!-- RACE COMPLETE LEADERBOARD -->
+            <!-- CURRENT RACE STANDINGS (PLAYER VS CURRENT-RACE AI RIVALS ONLY) -->
             <div id="finish-leaderboard-section" class="bg-[#0b0e14]/75 border border-white/10 p-2.5 sm:p-3 flex flex-col gap-2">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <div class="flex items-center gap-1.5">
                         <span class="text-[#ffb300]">${ICONS.trophy}</span>
-                        <h3 class="font-display italic text-xs sm:text-sm font-black tracking-wider text-white uppercase">RACE COMPLETE LEADERBOARD</h3>
+                        <h3 class="font-display italic text-xs sm:text-sm font-black tracking-wider text-white uppercase">CURRENT RACE STANDINGS</h3>
                         <span id="finish-lb-lap-badge" class="font-mono-tech text-[9px] font-extrabold text-[#00e5ff] bg-[#00e5ff]/10 border border-[#00e5ff]/35 px-1.5 py-0.5">3L</span>
                     </div>
                     <span class="font-mono-tech text-[9px] text-[#8b9bb4]">
-                        <span class="text-slate-300 font-bold">AI PACE</span> = EPHEMERAL BENCHMARK
+                        SINGLE-RACE STANDINGS · <span class="text-slate-300 font-bold">PLAYER VS AI RIVALS</span>
                     </span>
                 </div>
 
@@ -625,13 +624,13 @@ export function getUITemplate() {
                     <span class="text-right hidden sm:block">TOP</span>
                 </div>
 
-                <!-- Scrollable Leaderboard Rows -->
-                <div id="finish-leaderboard-list" class="max-h-[220px] overflow-y-auto lb-scroll flex flex-col gap-1 pr-1">
+                <!-- Scrollable Current-Race Rows -->
+                <div id="finish-leaderboard-list" class="max-h-[240px] overflow-y-auto lb-scroll flex flex-col gap-1 pr-1">
                     <!-- Populated dynamically by src/ui/index.js -->
                 </div>
             </div>
 
-            <!-- Inline Driver Name + Submit Status Bar -->
+            <!-- Inline Driver Name + Global Submit Status Bar -->
             <div id="finish-submit-bar" class="bg-[#0b0e14]/85 border border-[#00e5ff]/35 px-2.5 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div class="flex items-center gap-2 flex-1 min-w-0">
                     <span class="text-[#00e5ff] shrink-0">${ICONS.tag}</span>
@@ -642,14 +641,14 @@ export function getUITemplate() {
             </div>
 
             <!-- Post-Stage Actions -->
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-0.5">
-                <button id="btn-submit-score" class="a8-btn-submit py-2.5 text-xs sm:text-sm">
-                    <span class="a8-unskew flex items-center justify-center gap-1.5">${ICONS.trophy}<span>SUBMIT / SAVE SCORE</span></span>
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 pt-0.5">
+                <button id="btn-submit-score" class="a8-btn-submit sm:col-span-6 py-2.5 px-2 text-[10px] sm:text-[11px] leading-tight">
+                    <span class="a8-unskew flex items-center justify-center gap-1.5">${ICONS.trophy}<span>SUBMIT SCORE TO GLOBAL LEADERBOARD</span></span>
                 </button>
-                <button id="btn-restart-finish" class="a8-btn-race py-2.5 text-xs sm:text-sm">
+                <button id="btn-restart-finish" class="a8-btn-race sm:col-span-3 py-2.5 text-xs sm:text-sm">
                     <span class="a8-unskew flex items-center justify-center gap-1.5">RETRY &#9654;</span>
                 </button>
-                <button id="btn-garage-finish" class="a8-btn-secondary py-2.5 text-xs sm:text-sm">
+                <button id="btn-garage-finish" class="a8-btn-secondary sm:col-span-3 py-2.5 text-xs sm:text-sm">
                     <span class="a8-unskew">MAIN GARAGE</span>
                 </button>
             </div>

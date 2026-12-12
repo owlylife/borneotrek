@@ -660,7 +660,8 @@ html, body {
     font-family: 'Orbitron', sans-serif;
     font-weight: 900;
     font-style: italic;
-    letter-spacing: 0.08em;
+    letter-spacing: 0.05em;
+    text-align: center;
     text-transform: uppercase;
     cursor: pointer;
     box-shadow: 0 4px 18px rgba(0, 229, 255, 0.34);

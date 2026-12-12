@@ -168,24 +168,30 @@ function normalizeLeaderboardEntry(raw) {
     };
 }
 
-export function createEphemeralAIPaceBenchmarks(laps = 3) {
+export function createCurrentRaceMockupRivals(laps = 3, excludeCarId = null) {
     const safeLaps = Math.max(1, Math.min(20, Math.round(Number(laps) || 3)));
-    const tiers = [
-        { id: 'ai_pace_pro', driverTag: 'PRO AI · KINABALU', carId: 'omoda_c9_phev', lapMs: 112400, topSpeedKmh: 210 },
-        { id: 'ai_pace_rally', driverTag: 'RALLY AI · CROCKER', carId: 'ford_ranger_raptor_v6', lapMs: 121800, topSpeedKmh: 194 },
-        { id: 'ai_pace_club', driverTag: 'CLUB AI · SABAH', carId: 'proton_x50', lapMs: 134500, topSpeedKmh: 186 },
-        { id: 'ai_pace_rookie', driverTag: 'ROOKIE AI · KIULU', carId: 'perodua_myvi_av', lapMs: 148200, topSpeedKmh: 168 }
+    const rivalDefs = [
+        { id: 'rival_kinabalu', driverTag: 'KINABALU_RACER', carId: 'omoda_c9_phev', fallbackCarId: 'honda_civic_rs', lapMs: 112600, topSpeedKmh: 211 },
+        { id: 'rival_borneo',   driverTag: 'BORNEO_DUST',    carId: 'ford_ranger_raptor_v6', fallbackCarId: 'toyota_hilux_rogue', lapMs: 118400, topSpeedKmh: 196 },
+        { id: 'rival_tawau',    driverTag: 'TAWAU_TURBO',    carId: 'byd_sealion_7_perf', fallbackCarId: 'proton_x50', lapMs: 122900, topSpeedKmh: 208 },
+        { id: 'rival_crocker',  driverTag: 'CROCKER_SPEED',  carId: 'byd_shark_6_performance', fallbackCarId: 'isuzu_dmax_xterrain', lapMs: 127500, topSpeedKmh: 191 },
+        { id: 'rival_kundasang',driverTag: 'KUNDASANG_4X4',  carId: 'toyota_hilux_gr_sport', fallbackCarId: 'mitsubishi_triton_athlete', lapMs: 133200, topSpeedKmh: 185 },
+        { id: 'rival_telupid',  driverTag: 'TELUPID_TORQUE', carId: 'proton_s70_rs', fallbackCarId: 'proton_x70', lapMs: 139600, topSpeedKmh: 193 },
+        { id: 'rival_ranau',    driverTag: 'RANAU_DRIFT',    carId: 'perodua_myvi_av', fallbackCarId: 'perodua_ativa_turbo', lapMs: 147400, topSpeedKmh: 169 }
     ];
 
-    return tiers.map((t, idx) => {
-        const v = findCatalogVehicle(t.carId);
-        const totalTimeMs = Math.round(t.lapMs * safeLaps + idx * 900);
-        const bestLapMs = Math.round(t.lapMs * (safeLaps > 1 ? 0.985 : 1));
+    return rivalDefs.map((r, idx) => {
+        const chosenId = (excludeCarId && r.carId === excludeCarId) ? r.fallbackCarId : r.carId;
+        const v = findCatalogVehicle(chosenId);
+        const jitterMs = Math.round((Math.random() - 0.5) * 2600);
+        const totalTimeMs = Math.max(15000, Math.round(r.lapMs * safeLaps + idx * 650 + jitterMs));
+        const bestLapMs = Math.max(10000, Math.round((totalTimeMs / safeLaps) * (safeLaps > 1 ? (0.975 + Math.random() * 0.018) : 1)));
+        const topSpeedKmh = Math.max(120, Math.min(500, r.topSpeedKmh + Math.round((Math.random() - 0.5) * 6)));
         return {
-            id: `${t.id}_${safeLaps}l`,
+            id: `${r.id}_${safeLaps}l`,
             isAIPace: true,
             source: 'ai',
-            driverTag: t.driverTag,
+            driverTag: r.driverTag,
             carId: v.id,
             carRosterIndex: v.rosterIndex,
             carName: v.name,
@@ -198,7 +204,7 @@ export function createEphemeralAIPaceBenchmarks(laps = 3) {
             bestLapMs,
             totalTimeSec: totalTimeMs / 1000,
             bestLapSec: bestLapMs / 1000,
-            topSpeedKmh: t.topSpeedKmh
+            topSpeedKmh
         };
     });
 }
