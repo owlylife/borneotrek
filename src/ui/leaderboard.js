@@ -6,6 +6,8 @@ const LEADERBOARD_DEFAULT_TAG = 'SABAH_ACE';
 const LEADERBOARD_MAX_NAME_LEN = 20;
 const LEADERBOARD_TOP_LIMIT = 15;
 const LEADERBOARD_CACHE_LIMIT = 40;
+const LEADERBOARD_MIN_TOTAL_MS = 10000;
+const LEADERBOARD_MAX_SPEED_KMH = 500;
 const FIREBASE_INIT_TIMEOUT_MS = 8000;
 
 export const FIREBASE_APP_CDN = 'https://www.gstatic.com/firebasejs/11.0.0/firebase-app.js';
@@ -50,14 +52,14 @@ export function validateLeaderboardWritePayload(payload) {
     if (typeof payload.drivetrain !== 'string' || !payload.drivetrain.trim()) {
         return { valid: false, reason: 'Invalid drivetrain' };
     }
-    if (!Number.isFinite(payload.totalTimeMs) || payload.totalTimeMs <= 0) {
-        return { valid: false, reason: 'Invalid totalTimeMs (must be positive finite number)' };
+    if (!Number.isFinite(payload.totalTimeMs) || payload.totalTimeMs < LEADERBOARD_MIN_TOTAL_MS) {
+        return { valid: false, reason: 'Invalid totalTimeMs (must be >= 10000 ms)' };
     }
     if (!Number.isFinite(payload.bestLapMs) || payload.bestLapMs <= 0 || payload.bestLapMs > payload.totalTimeMs) {
         return { valid: false, reason: 'Invalid bestLapMs' };
     }
-    if (!Number.isFinite(payload.topSpeedKmh) || payload.topSpeedKmh < 0) {
-        return { valid: false, reason: 'Invalid topSpeedKmh' };
+    if (!Number.isFinite(payload.topSpeedKmh) || payload.topSpeedKmh < 0 || payload.topSpeedKmh > LEADERBOARD_MAX_SPEED_KMH) {
+        return { valid: false, reason: 'Invalid topSpeedKmh (must be 0-500)' };
     }
     if (!Number.isInteger(payload.laps) || payload.laps < 1 || payload.laps > 20) {
         return { valid: false, reason: 'Invalid laps (must be integer 1-20)' };
@@ -87,139 +89,6 @@ function withTimeout(promise, ms, label) {
     });
 }
 
-function buildSeedEntry({
-    id,
-    driverTag,
-    carId,
-    laps,
-    totalTimeSec,
-    bestLapSec,
-    topSpeedKmh,
-    avgSpeedKmh,
-    rankInRace,
-    mathCorrect,
-    mathTotal,
-    offsetHours
-}) {
-    const v = findCatalogVehicle(carId);
-    const totalTimeMs = Math.max(1, Math.round(totalTimeSec * 1000));
-    const bestLapMs = Math.max(1, Math.min(totalTimeMs, Math.round(bestLapSec * 1000)));
-    return {
-        id,
-        firestoreId: null,
-        source: 'seed',
-        driverTag: sanitizeDriverTag(driverTag),
-        carId: v.id,
-        carRosterIndex: v.rosterIndex,
-        carName: v.name,
-        carShortName: v.shortName || v.name,
-        carBadge: v.badge || 'RALLY',
-        drivetrain: v.drivetrainShort || '4WD',
-        colorHex: v.colorHex || '#ff4d00',
-        laps,
-        totalTimeMs,
-        bestLapMs,
-        totalTimeSec: totalTimeMs / 1000,
-        bestLapSec: bestLapMs / 1000,
-        topSpeedKmh,
-        avgSpeedKmh,
-        rankInRace,
-        mathCorrect,
-        mathTotal,
-        timestamp: Date.now() - Math.round(offsetHours * 3600 * 1000),
-        isSeed: true
-    };
-}
-
-export function createLeaderboardSeedEntries() {
-    return [
-        buildSeedEntry({
-            id: 'seed_1l_c9',
-            driverTag: 'KK_APEX',
-            carId: 'omoda_c9_phev',
-            laps: 1,
-            totalTimeSec: 109.42,
-            bestLapSec: 109.42,
-            topSpeedKmh: 214,
-            avgSpeedKmh: 181,
-            rankInRace: 1,
-            mathCorrect: 2,
-            mathTotal: 2,
-            offsetHours: 28
-        }),
-        buildSeedEntry({
-            id: 'seed_1l_raptor',
-            driverTag: 'RANAU_DRIFT',
-            carId: 'ford_ranger_raptor_v6',
-            laps: 1,
-            totalTimeSec: 113.85,
-            bestLapSec: 113.85,
-            topSpeedKmh: 196,
-            avgSpeedKmh: 174,
-            rankInRace: 2,
-            mathCorrect: 2,
-            mathTotal: 2,
-            offsetHours: 19
-        }),
-        buildSeedEntry({
-            id: 'seed_2l_sealion',
-            driverTag: 'EV_BOLT',
-            carId: 'byd_sealion_7_perf',
-            laps: 2,
-            totalTimeSec: 224.16,
-            bestLapSec: 110.28,
-            topSpeedKmh: 221,
-            avgSpeedKmh: 177,
-            rankInRace: 1,
-            mathCorrect: 4,
-            mathTotal: 4,
-            offsetHours: 14
-        }),
-        buildSeedEntry({
-            id: 'seed_3l_raptor',
-            driverTag: 'KINABALU_PRO',
-            carId: 'ford_ranger_raptor_v6',
-            laps: 3,
-            totalTimeSec: 342.48,
-            bestLapSec: 111.84,
-            topSpeedKmh: 198,
-            avgSpeedKmh: 173,
-            rankInRace: 1,
-            mathCorrect: 5,
-            mathTotal: 5,
-            offsetHours: 9
-        }),
-        buildSeedEntry({
-            id: 'seed_3l_shark',
-            driverTag: 'BORNEO_DMO',
-            carId: 'byd_shark_6_performance',
-            laps: 3,
-            totalTimeSec: 349.92,
-            bestLapSec: 113.45,
-            topSpeedKmh: 192,
-            avgSpeedKmh: 169,
-            rankInRace: 2,
-            mathCorrect: 5,
-            mathTotal: 6,
-            offsetHours: 6
-        }),
-        buildSeedEntry({
-            id: 'seed_5l_grs',
-            driverTag: 'KIULU_KING',
-            carId: 'toyota_hilux_gr_sport',
-            laps: 5,
-            totalTimeSec: 591.34,
-            bestLapSec: 115.12,
-            topSpeedKmh: 194,
-            avgSpeedKmh: 167,
-            rankInRace: 1,
-            mathCorrect: 8,
-            mathTotal: 9,
-            offsetHours: 3
-        })
-    ];
-}
-
 function resolveRemoteTimestampMs(createdAt, fallbackTs) {
     if (createdAt && typeof createdAt.toMillis === 'function') {
         return createdAt.toMillis();
@@ -233,8 +102,16 @@ function resolveRemoteTimestampMs(createdAt, fallbackTs) {
     return Number.isFinite(fb) && fb > 0 ? fb : Date.now();
 }
 
+function isLegacySeedRecord(raw) {
+    if (!raw || typeof raw !== 'object') return false;
+    if (raw.isSeed === true || raw.source === 'seed') return true;
+    if (typeof raw.id === 'string' && raw.id.startsWith('seed_')) return true;
+    return false;
+}
+
 function normalizeLeaderboardEntry(raw) {
     if (!raw || typeof raw !== 'object') return null;
+    if (isLegacySeedRecord(raw)) return null;
 
     let totalTimeMs = Number(raw.totalTimeMs);
     if (!Number.isFinite(totalTimeMs) || totalTimeMs <= 0) {
@@ -268,7 +145,7 @@ function normalizeLeaderboardEntry(raw) {
             ? raw.id
             : (firestoreId ? `fs_${firestoreId}` : `run_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`),
         firestoreId,
-        source: raw.source || (raw.isSeed ? 'seed' : (firestoreId ? 'cloud' : 'local')),
+        source: raw.source || (firestoreId ? 'cloud' : 'local'),
         driverTag,
         carId: v.id,
         carRosterIndex: Number.isFinite(Number(raw.carRosterIndex)) ? Number(raw.carRosterIndex) : v.rosterIndex,
@@ -282,20 +159,54 @@ function normalizeLeaderboardEntry(raw) {
         bestLapMs,
         totalTimeSec: totalTimeMs / 1000,
         bestLapSec: bestLapMs / 1000,
-        topSpeedKmh: Math.max(0, Math.round(Number(raw.topSpeedKmh) || 0)),
+        topSpeedKmh: Math.max(0, Math.min(LEADERBOARD_MAX_SPEED_KMH, Math.round(Number(raw.topSpeedKmh) || 0))),
         avgSpeedKmh: Math.max(0, Math.round(Number(raw.avgSpeedKmh) || 0)),
         rankInRace: Math.max(1, Math.round(Number(raw.rankInRace) || 1)),
         mathCorrect: Math.max(0, Math.round(Number(raw.mathCorrect) || 0)),
         mathTotal: Math.max(0, Math.round(Number(raw.mathTotal) || 0)),
-        timestamp,
-        isSeed: Boolean(raw.isSeed)
+        timestamp
     };
+}
+
+export function createEphemeralAIPaceBenchmarks(laps = 3) {
+    const safeLaps = Math.max(1, Math.min(20, Math.round(Number(laps) || 3)));
+    const tiers = [
+        { id: 'ai_pace_pro', driverTag: 'PRO AI · KINABALU', carId: 'omoda_c9_phev', lapMs: 112400, topSpeedKmh: 210 },
+        { id: 'ai_pace_rally', driverTag: 'RALLY AI · CROCKER', carId: 'ford_ranger_raptor_v6', lapMs: 121800, topSpeedKmh: 194 },
+        { id: 'ai_pace_club', driverTag: 'CLUB AI · SABAH', carId: 'proton_x50', lapMs: 134500, topSpeedKmh: 186 },
+        { id: 'ai_pace_rookie', driverTag: 'ROOKIE AI · KIULU', carId: 'perodua_myvi_av', lapMs: 148200, topSpeedKmh: 168 }
+    ];
+
+    return tiers.map((t, idx) => {
+        const v = findCatalogVehicle(t.carId);
+        const totalTimeMs = Math.round(t.lapMs * safeLaps + idx * 900);
+        const bestLapMs = Math.round(t.lapMs * (safeLaps > 1 ? 0.985 : 1));
+        return {
+            id: `${t.id}_${safeLaps}l`,
+            isAIPace: true,
+            source: 'ai',
+            driverTag: t.driverTag,
+            carId: v.id,
+            carRosterIndex: v.rosterIndex,
+            carName: v.name,
+            carShortName: v.shortName || v.name,
+            carBadge: v.badge || 'RALLY',
+            drivetrain: v.drivetrainShort || '4WD',
+            colorHex: v.colorHex || '#8b9bb4',
+            laps: safeLaps,
+            totalTimeMs,
+            bestLapMs,
+            totalTimeSec: totalTimeMs / 1000,
+            bestLapSec: bestLapMs / 1000,
+            topSpeedKmh: t.topSpeedKmh
+        };
+    });
 }
 
 function compareLeaderboardEntries(a, b) {
     if (a.totalTimeMs !== b.totalTimeMs) return a.totalTimeMs - b.totalTimeMs;
     if (a.bestLapMs !== b.bestLapMs) return a.bestLapMs - b.bestLapMs;
-    return a.timestamp - b.timestamp;
+    return (a.timestamp || 0) - (b.timestamp || 0);
 }
 
 function getEntryDedupeKey(entry) {
@@ -362,21 +273,33 @@ export class LeaderboardStore {
     load() {
         const raw = this._safeGet(LEADERBOARD_STORAGE_KEY);
         if (raw === null) {
-            this.entries = createLeaderboardSeedEntries().sort(compareLeaderboardEntries);
-            this.save();
+            this.entries = [];
             return this.entries;
         }
         try {
             const parsed = JSON.parse(raw);
             if (!Array.isArray(parsed)) {
                 this.entries = [];
+                this.save();
                 return this.entries;
             }
-            this.entries = parsed
-                .map(normalizeLeaderboardEntry)
-                .filter(Boolean)
+            let purgedSeed = false;
+            const cleaned = [];
+            for (let i = 0; i < parsed.length; i++) {
+                if (isLegacySeedRecord(parsed[i])) {
+                    purgedSeed = true;
+                    continue;
+                }
+                const norm = normalizeLeaderboardEntry(parsed[i]);
+                if (norm) cleaned.push(norm);
+                else purgedSeed = true;
+            }
+            this.entries = cleaned
                 .sort(compareLeaderboardEntries)
                 .slice(0, LEADERBOARD_CACHE_LIMIT);
+            if (purgedSeed) {
+                this.save();
+            }
         } catch (_) {
             this.entries = [];
         }
@@ -472,8 +395,7 @@ export class LeaderboardStore {
                         ...data,
                         id: `fs_${docSnap.id}`,
                         firestoreId: docSnap.id,
-                        source: 'cloud',
-                        isSeed: false
+                        source: 'cloud'
                     });
                     if (normalized) cloudEntries.push(normalized);
                 });
@@ -505,10 +427,9 @@ export class LeaderboardStore {
             sigToCloud.add(`run:${c.driverTag}|${c.carId}|${c.laps}|${c.totalTimeMs}`);
         }
 
-        const hasCloud = cloudEntries.length > 0;
         for (let i = 0; i < this.entries.length; i++) {
             const local = this.entries[i];
-            if (hasCloud && local.isSeed) continue;
+            if (isLegacySeedRecord(local)) continue;
             if (local.source === 'cloud' && !merged.has(getEntryDedupeKey(local))) continue;
             const sigKey = `run:${local.driverTag}|${local.carId}|${local.laps}|${local.totalTimeMs}`;
             if (sigToCloud.has(sigKey)) continue;
@@ -522,7 +443,7 @@ export class LeaderboardStore {
     }
 
     async _pushEntryToCloud(entry) {
-        if (!entry || entry.isSeed) return { ok: false, reason: 'Ignored non-race entry' };
+        if (!entry) return { ok: false, reason: 'Missing entry' };
 
         const payload = {
             driverName: sanitizeDriverTag(entry.driverTag, LEADERBOARD_DEFAULT_TAG),
@@ -531,7 +452,7 @@ export class LeaderboardStore {
             drivetrain: entry.drivetrain,
             totalTimeMs: Math.round(entry.totalTimeMs),
             bestLapMs: Math.round(entry.bestLapMs),
-            topSpeedKmh: Math.max(0, Math.round(entry.topSpeedKmh || 0)),
+            topSpeedKmh: Math.max(0, Math.min(LEADERBOARD_MAX_SPEED_KMH, Math.round(entry.topSpeedKmh || 0))),
             laps: Math.round(entry.laps)
         };
 
@@ -550,7 +471,14 @@ export class LeaderboardStore {
         try {
             const { db, fsMod } = fb;
             const docPayload = {
-                ...payload,
+                driverName: payload.driverName,
+                carId: payload.carId,
+                carName: payload.carName,
+                drivetrain: payload.drivetrain,
+                totalTimeMs: payload.totalTimeMs,
+                bestLapMs: payload.bestLapMs,
+                topSpeedKmh: payload.topSpeedKmh,
+                laps: payload.laps,
                 createdAt: fsMod.serverTimestamp()
             };
             const docRef = await withTimeout(
@@ -563,10 +491,10 @@ export class LeaderboardStore {
             this.save();
             await this.syncFromCloud();
             return { ok: true, firestoreId: docRef.id };
-        } catch (_) {
+        } catch (err) {
             this.syncStatus = 'offline';
             this._notify();
-            return { ok: false, reason: 'Firestore write failed' };
+            return { ok: false, reason: err && err.code ? String(err.code) : 'Firestore write failed' };
         }
     }
 
@@ -578,10 +506,9 @@ export class LeaderboardStore {
             id: `run_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
             driverTag: activeTag,
             source: 'local',
-            timestamp: Date.now(),
-            isSeed: false
+            timestamp: Date.now()
         });
-        if (!entry) return null;
+        if (!entry) return { error: 'Invalid run telemetry' };
 
         const validation = validateLeaderboardWritePayload({
             driverName: entry.driverTag,
@@ -593,7 +520,7 @@ export class LeaderboardStore {
             topSpeedKmh: entry.topSpeedKmh,
             laps: entry.laps
         });
-        if (!validation.valid) return null;
+        if (!validation.valid) return { error: validation.reason };
 
         this.entries.push(entry);
         this.entries.sort(compareLeaderboardEntries);
@@ -625,14 +552,6 @@ export class LeaderboardStore {
         this.lastAddedId = null;
         this.save();
         this._notify();
-    }
-
-    resetDemo() {
-        this.entries = createLeaderboardSeedEntries().sort(compareLeaderboardEntries);
-        this.lastAddedId = null;
-        this.save();
-        this._notify();
-        return this.entries;
     }
 
     formatTimestamp(ts) {

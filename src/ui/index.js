@@ -1,6 +1,6 @@
 import { TRACK_SAMPLES, VEHICLE_CATALOG } from '../data/catalog.js';
 import { ICONS, getUITemplate } from './templates.js';
-import { leaderboardStore } from './leaderboard.js';
+import { leaderboardStore, createEphemeralAIPaceBenchmarks, sanitizeDriverTag } from './leaderboard.js';
 
 export function formatTime(sec) {
     const safe = Number.isFinite(sec) && sec > 0 ? sec : 0;
@@ -44,7 +44,9 @@ class BorneoUI {
         this._lastTotalLaps = 3;
         this._lastTrackLength = 0;
         this._lastPlayerRank = 1;
-        this._recordedCurrentRun = false;
+        this._pendingFinishRun = null;
+        this._submittedCurrentRun = false;
+        this._submittedEntryId = null;
 
         this._leaderboardLapFilter = 'all';
         this._leaderboardOpen = true;
@@ -77,6 +79,9 @@ class BorneoUI {
             'sound-icon', 'garage-sound-icon', 'btn-sound', 'toggle-sound-garage',
             'toggle-auto', 'hud-auto-btn', 'auto-label', 'hud-auto-label',
             'laps-label', 'finish-subtitle', 'finish-rank-title',
+            'finish-sync-status', 'finish-car-pill', 'finish-leaderboard-section',
+            'finish-lb-lap-badge', 'finish-leaderboard-list', 'finish-submit-bar',
+            'finish-driver-input', 'btn-submit-score',
             'stat-math', 'stat-fuel', 'stat-time', 'stat-speed',
             'stat-best-lap', 'stat-avg-speed', 'stat-lb-rank',
             'cat-count-all', 'cat-count-ute', 'cat-count-suv', 'cat-count-car',
@@ -115,6 +120,9 @@ class BorneoUI {
         }
         this._unsubLeaderboard = leaderboardStore.subscribe(() => {
             this.renderLeaderboard();
+            if (this.els['finish-overlay'] && !this.els['finish-overlay'].classList.contains('hidden')) {
+                this.renderFinishLeaderboard();
+            }
         });
         this.renderLeaderboard();
         leaderboardStore.syncFromCloud();
@@ -212,6 +220,39 @@ class BorneoUI {
         onClick('btn-back-garage', () => cb.onReturnGarage && cb.onReturnGarage());
         onClick('btn-restart-finish', () => cb.onStartRace && cb.onStartRace());
         onClick('btn-garage-finish', () => cb.onReturnGarage && cb.onReturnGarage());
+        onClick('btn-submit-score', () => this._handleSubmitFinishScore());
+
+        const finishTagInput = this.els['finish-driver-input'];
+        if (finishTagInput) {
+            finishTagInput.addEventListener('keydown', e => {
+                e.stopPropagation();
+                if (e.code === 'Enter') {
+                    e.preventDefault();
+                    this._handleSubmitFinishScore();
+                }
+            });
+            finishTagInput.addEventListener('keyup', e => e.stopPropagation());
+            finishTagInput.addEventListener('input', e => {
+                const sanitized = leaderboardStore.setDriverTag(e.target.value, false);
+                if (e.target.value !== sanitized) {
+                    e.target.value = sanitized;
+                }
+                if (this.els['driver-tag-input']) {
+                    this.els['driver-tag-input'].value = sanitized;
+                }
+                this.renderFinishLeaderboard();
+            });
+            const commitFinishTag = e => {
+                const committed = leaderboardStore.setDriverTag(e.target.value, true);
+                e.target.value = committed;
+                if (this.els['driver-tag-input']) {
+                    this.els['driver-tag-input'].value = committed;
+                }
+                this.renderFinishLeaderboard();
+            };
+            finishTagInput.addEventListener('change', commitFinishTag);
+            finishTagInput.addEventListener('blur', commitFinishTag);
+        }
 
         // Leaderboard toggle, close, clear, lap filter & Driver Tag input
         onClick('toggle-leaderboard', () => {
@@ -239,10 +280,16 @@ class BorneoUI {
                 if (e.target.value !== sanitized) {
                     e.target.value = sanitized;
                 }
+                if (this.els['finish-driver-input']) {
+                    this.els['finish-driver-input'].value = sanitized;
+                }
             });
             const commitTag = e => {
                 const committed = leaderboardStore.setDriverTag(e.target.value, true);
                 e.target.value = committed;
+                if (this.els['finish-driver-input']) {
+                    this.els['finish-driver-input'].value = committed;
+                }
                 this.renderLeaderboard();
             };
             tagInput.addEventListener('change', commitTag);
@@ -259,17 +306,6 @@ class BorneoUI {
                     });
                     this.renderLeaderboard();
                 });
-            });
-        }
-
-        const lbList = this.els['leaderboard-list'];
-        if (lbList) {
-            lbList.addEventListener('click', e => {
-                const seedBtn = e.target && e.target.closest ? e.target.closest('#btn-seed-leaderboard') : null;
-                if (seedBtn) {
-                    leaderboardStore.resetDemo();
-                    this.renderLeaderboard();
-                }
             });
         }
 
@@ -327,21 +363,25 @@ class BorneoUI {
         }
     }
 
-    _updateLeaderboardSyncBadge() {
-        const statusEl = this.els['lb-sync-status'];
-        if (!statusEl) return;
+    _applySyncPill(el) {
+        if (!el) return;
         const st = leaderboardStore.syncStatus;
-        statusEl.classList.remove('lb-status-online', 'lb-status-syncing', 'lb-status-offline');
+        el.classList.remove('lb-status-online', 'lb-status-syncing', 'lb-status-offline');
         if (st === 'online') {
-            statusEl.textContent = 'ONLINE';
-            statusEl.classList.add('lb-status-online');
+            el.textContent = 'ONLINE';
+            el.classList.add('lb-status-online');
         } else if (st === 'syncing') {
-            statusEl.textContent = 'SYNC';
-            statusEl.classList.add('lb-status-syncing');
+            el.textContent = 'SYNC';
+            el.classList.add('lb-status-syncing');
         } else {
-            statusEl.textContent = 'LOCAL';
-            statusEl.classList.add('lb-status-offline');
+            el.textContent = 'LOCAL';
+            el.classList.add('lb-status-offline');
         }
+    }
+
+    _updateLeaderboardSyncBadge() {
+        this._applySyncPill(this.els['lb-sync-status']);
+        this._applySyncPill(this.els['finish-sync-status']);
     }
 
     renderLeaderboard() {
@@ -357,18 +397,15 @@ class BorneoUI {
 
         if (entries.length === 0) {
             const filterNote = this._leaderboardLapFilter === 'all'
-                ? 'NO SAVED TIMES YET'
+                ? 'NO REAL TIMES YET'
                 : `NO ${this._leaderboardLapFilter}L TIMES YET`;
             listEl.innerHTML = `
-                <div class="border border-white/10 bg-[#0b0e14]/70 p-4 text-center flex flex-col items-center gap-2.5 my-auto">
-                    <span class="text-[#8b9bb4] opacity-70">${ICONS.trophy}</span>
-                    <div class="font-display text-[11px] font-bold tracking-wider text-slate-300 uppercase">${filterNote}</div>
+                <div class="border border-white/10 bg-[#0b0e14]/70 p-4 text-center flex flex-col items-center gap-2 my-auto">
+                    <span class="text-[#ffb300] opacity-80">${ICONS.trophy}</span>
+                    <div class="font-display text-[11px] font-bold tracking-wider text-slate-200 uppercase">${filterNote}</div>
                     <p class="font-mono-tech text-[10px] text-[#8b9bb4] leading-relaxed">
-                        FINISH A RACE TO POST YOUR TIME OR LOAD DEMO RECORDS.
+                        FINISH A RACE AND SUBMIT YOUR RUN TO CLAIM #1 ON THE BORNEOTREK LEADERBOARD.
                     </p>
-                    <button id="btn-seed-leaderboard" class="a8-btn px-3 py-1.5 text-[10px] border-[#00e5ff]/50 text-[#00e5ff]">
-                        <span class="a8-unskew">LOAD DEMO TIMES</span>
-                    </button>
                 </div>
             `;
             return;
@@ -544,7 +581,9 @@ class BorneoUI {
         show(this.els['finish-overlay'], mode === 'RESULTS');
 
         if (mode === 'MENU' || mode === 'COUNTDOWN') {
-            this._recordedCurrentRun = false;
+            this._pendingFinishRun = null;
+            this._submittedCurrentRun = false;
+            this._submittedEntryId = null;
             this._resetTransientHudState();
         } else if (mode === 'PAUSED') {
             this._clearTouchPadStates();
@@ -567,6 +606,7 @@ class BorneoUI {
         if (!this.els['finish-overlay']) return;
         this.els['finish-overlay'].classList.remove('hidden');
         this.els['finish-overlay'].classList.add('flex');
+        this.renderFinishLeaderboard();
     }
 
     clearBanners() {
@@ -702,61 +742,281 @@ class BorneoUI {
         if (this.els['stat-best-lap']) this.els['stat-best-lap'].textContent = bestLapSec !== null ? formatTime(bestLapSec) : '--:--.--';
         if (this.els['stat-avg-speed']) this.els['stat-avg-speed'].textContent = `${Math.round(avgSpeedKmh)} KM/H`;
 
-        if (playerRacer && playerRacer.finished && !this._recordedCurrentRun) {
-            this._recordedCurrentRun = true;
-            const spec = playerRacer.spec || VEHICLE_CATALOG[0];
-            const recorded = leaderboardStore.recordRun({
-                driverTag: leaderboardStore.getDriverTag(),
+        const spec = safeRacer.spec || VEHICLE_CATALOG[0];
+        const carNum = String(spec.rosterIndex || 1).padStart(2, '0');
+        const drivetrain = spec.drivetrainShort || (spec.drivetrain ? spec.drivetrain.split('_')[0] : '4WD');
+        if (this.els['finish-car-pill']) {
+            const inner = this.els['finish-car-pill'].firstElementChild;
+            const label = `[${carNum}] ${spec.shortName || spec.name} · ${drivetrain}`;
+            if (inner) inner.textContent = label;
+            else this.els['finish-car-pill'].textContent = label;
+        }
+
+        const submitBar = this.els['finish-submit-bar'];
+        const submitBtn = this.els['btn-submit-score'];
+        const finishInput = this.els['finish-driver-input'];
+        const rankEl = this.els['stat-lb-rank'];
+
+        if (playerRacer && playerRacer.finished) {
+            const bestSec = bestLapSec !== null ? bestLapSec : (finalTime / Math.max(1, laps));
+            const totalTimeMs = Math.round(finalTime * 1000);
+            const bestLapMs = Math.max(1, Math.min(totalTimeMs, Math.round(bestSec * 1000)));
+            this._pendingFinishRun = {
                 carId: spec.id,
                 carRosterIndex: spec.rosterIndex,
                 carName: spec.name,
                 carShortName: spec.shortName || spec.name,
                 carBadge: spec.badge || 'RALLY',
-                drivetrain: spec.drivetrainShort || (spec.drivetrain ? spec.drivetrain.split('_')[0] : '4WD'),
+                drivetrain,
                 colorHex: spec.colorHex || '#ff4d00',
                 laps,
-                totalTimeSec: finalTime,
-                bestLapSec: bestLapSec !== null ? bestLapSec : (finalTime / Math.max(1, laps)),
-                topSpeedKmh: Math.round(playerRacer.maxSpeedReached || 0),
-                avgSpeedKmh: Math.round(avgSpeedKmh),
+                totalTimeMs,
+                bestLapMs,
+                totalTimeSec: totalTimeMs / 1000,
+                bestLapSec: bestLapMs / 1000,
+                topSpeedKmh: Math.min(500, Math.max(0, Math.round(playerRacer.maxSpeedReached || 0))),
+                avgSpeedKmh: Math.max(0, Math.round(avgSpeedKmh)),
                 rankInRace: this._lastPlayerRank || 1,
                 mathCorrect,
                 mathTotal: totalQ
-            });
-            this.renderLeaderboard();
+            };
+            this._submittedCurrentRun = false;
+            this._submittedEntryId = null;
 
-            if (this.els['stat-lb-rank']) {
-                const rankEl = this.els['stat-lb-rank'];
-                const runId = recorded && recorded.entry ? recorded.entry.id : null;
-                rankEl.classList.remove('text-rose-400', 'text-[#00e5ff]');
-                if (recorded && recorded.lapRank) {
-                    rankEl.classList.add('text-[#00e5ff]');
-                    rankEl.textContent = `#${recorded.lapRank} / ${recorded.lapTotal} (${laps}L) · SAVED`;
-                } else {
-                    rankEl.classList.add('text-white');
-                    rankEl.textContent = 'RECORDED';
-                }
-                if (recorded && recorded.cloudPromise && typeof recorded.cloudPromise.then === 'function') {
-                    recorded.cloudPromise.then(res => {
-                        if (!this._recordedCurrentRun || leaderboardStore.lastAddedId !== runId) return;
-                        const updatedList = leaderboardStore.getSortedEntries(laps);
-                        const idx = updatedList.findIndex(e => e.id === runId || (recorded.entry.firestoreId && e.firestoreId === recorded.entry.firestoreId));
-                        const rankLabel = idx >= 0
-                            ? `#${idx + 1} / ${updatedList.length} (${laps}L)`
-                            : `#${recorded.lapRank || 1} / ${recorded.lapTotal || 1} (${laps}L)`;
-                        rankEl.textContent = res && res.ok
-                            ? `${rankLabel} · CLOUD SYNCED`
-                            : `${rankLabel} · SAVED (LOCAL)`;
-                    }).catch(() => {});
-                }
+            if (submitBar) {
+                submitBar.classList.remove('hidden');
+                submitBar.classList.add('flex');
             }
-        } else if (this.els['stat-lb-rank']) {
-            this.els['stat-lb-rank'].classList.remove('text-[#00e5ff]', 'text-rose-400');
-            if (!playerRacer || !playerRacer.finished) {
-                this.els['stat-lb-rank'].classList.add('text-rose-400');
-                this.els['stat-lb-rank'].textContent = 'DNF · NOT RANKED';
+            if (finishInput) {
+                finishInput.disabled = false;
+                finishInput.value = leaderboardStore.getDriverTag();
+            }
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                const inner = submitBtn.firstElementChild;
+                if (inner) inner.innerHTML = `${ICONS.trophy}<span>SUBMIT / SAVE SCORE</span>`;
+            }
+            if (rankEl) {
+                rankEl.classList.remove('text-rose-400', 'text-[#00e5ff]', 'text-emerald-400');
+                rankEl.classList.add('text-[#ffb300]');
+                rankEl.textContent = 'READY TO SUBMIT';
+            }
+        } else {
+            this._pendingFinishRun = null;
+            this._submittedCurrentRun = false;
+            this._submittedEntryId = null;
+            if (submitBar) {
+                submitBar.classList.add('hidden');
+                submitBar.classList.remove('flex');
+            }
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                const inner = submitBtn.firstElementChild;
+                if (inner) inner.innerHTML = `${ICONS.trophy}<span>DNF · UNRANKED</span>`;
+            }
+            if (rankEl) {
+                rankEl.classList.remove('text-[#00e5ff]', 'text-[#ffb300]', 'text-emerald-400');
+                rankEl.classList.add('text-rose-400');
+                rankEl.textContent = 'DNF · NOT RANKED';
             }
         }
+
+        leaderboardStore.syncFromCloud();
+        this.renderFinishLeaderboard();
+    }
+
+    _handleSubmitFinishScore() {
+        if (!this._pendingFinishRun || this._submittedCurrentRun) return;
+
+        const finishInput = this.els['finish-driver-input'];
+        const submitBtn = this.els['btn-submit-score'];
+        const rankEl = this.els['stat-lb-rank'];
+
+        const rawName = finishInput ? finishInput.value : leaderboardStore.getDriverTag();
+        const cleanedPreview = sanitizeDriverTag(rawName, '');
+        if (!cleanedPreview) {
+            if (finishInput) finishInput.focus();
+            if (rankEl) {
+                rankEl.classList.remove('text-[#00e5ff]', 'text-[#ffb300]', 'text-emerald-400');
+                rankEl.classList.add('text-rose-400');
+                rankEl.textContent = 'ENTER DRIVER NAME (1-20 CHARS)';
+            }
+            return;
+        }
+
+        const committedTag = leaderboardStore.setDriverTag(cleanedPreview, true);
+        if (finishInput) finishInput.value = committedTag;
+        if (this.els['driver-tag-input']) this.els['driver-tag-input'].value = committedTag;
+
+        if (submitBtn) {
+            submitBtn.disabled = true;
+            const inner = submitBtn.firstElementChild;
+            if (inner) inner.innerHTML = `${ICONS.trophy}<span>SAVING...</span>`;
+        }
+        if (rankEl) {
+            rankEl.classList.remove('text-rose-400', 'text-[#ffb300]');
+            rankEl.classList.add('text-[#00e5ff]');
+            rankEl.textContent = 'SAVING SCORE...';
+        }
+
+        const recorded = leaderboardStore.recordRun({
+            ...this._pendingFinishRun,
+            driverName: committedTag,
+            driverTag: committedTag
+        });
+
+        if (!recorded || recorded.error || !recorded.entry) {
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                const inner = submitBtn.firstElementChild;
+                if (inner) inner.innerHTML = `${ICONS.trophy}<span>SUBMIT / SAVE SCORE</span>`;
+            }
+            if (rankEl) {
+                rankEl.classList.remove('text-[#00e5ff]', 'text-[#ffb300]');
+                rankEl.classList.add('text-rose-400');
+                rankEl.textContent = (recorded && recorded.error) ? recorded.error.toUpperCase() : 'INVALID SCORE';
+            }
+            return;
+        }
+
+        this._submittedCurrentRun = true;
+        this._submittedEntryId = recorded.entry.id;
+        if (finishInput) finishInput.disabled = true;
+        if (submitBtn) {
+            const inner = submitBtn.firstElementChild;
+            if (inner) inner.innerHTML = `${ICONS.trophy}<span>SAVED ✓</span>`;
+        }
+
+        const laps = this._pendingFinishRun.laps;
+        if (rankEl) {
+            rankEl.classList.remove('text-rose-400', 'text-[#ffb300]');
+            rankEl.classList.add('text-[#00e5ff]');
+            rankEl.textContent = recorded.lapRank
+                ? `#${recorded.lapRank} / ${recorded.lapTotal} (${laps}L) · SAVED`
+                : 'SAVED LOCALLY';
+        }
+
+        this.renderLeaderboard();
+        this.renderFinishLeaderboard();
+
+        const runId = recorded.entry.id;
+        if (recorded.cloudPromise && typeof recorded.cloudPromise.then === 'function') {
+            recorded.cloudPromise.then(res => {
+                if (!this._submittedCurrentRun || this._submittedEntryId !== runId) return;
+                const updatedList = leaderboardStore.getSortedEntries(laps);
+                const idx = updatedList.findIndex(e => e.id === runId || (recorded.entry.firestoreId && e.firestoreId === recorded.entry.firestoreId));
+                const rankLabel = idx >= 0
+                    ? `#${idx + 1} / ${updatedList.length} (${laps}L)`
+                    : `#${recorded.lapRank || 1} / ${recorded.lapTotal || 1} (${laps}L)`;
+                if (submitBtn) {
+                    const inner = submitBtn.firstElementChild;
+                    if (inner) inner.innerHTML = `${ICONS.trophy}<span>${res && res.ok ? 'SAVED TO CLOUD ✓' : 'SAVED LOCALLY ✓'}</span>`;
+                }
+                if (rankEl) {
+                    rankEl.classList.remove('text-rose-400', 'text-[#ffb300]');
+                    rankEl.classList.add(res && res.ok ? 'text-emerald-400' : 'text-[#00e5ff]');
+                    rankEl.textContent = res && res.ok
+                        ? `${rankLabel} · CLOUD SYNCED`
+                        : `${rankLabel} · SAVED (LOCAL)`;
+                }
+                this.renderFinishLeaderboard();
+            }).catch(() => {});
+        }
+    }
+
+    renderFinishLeaderboard() {
+        this._updateLeaderboardSyncBadge();
+        const listEl = this.els['finish-leaderboard-list'];
+        const lapBadgeEl = this.els['finish-lb-lap-badge'];
+        if (!listEl) return;
+
+        const laps = this._pendingFinishRun ? this._pendingFinishRun.laps : (this._lastTotalLaps || 3);
+        if (lapBadgeEl) lapBadgeEl.textContent = `${laps}L STAGE`;
+
+        const realEntries = leaderboardStore.getSortedEntries(laps);
+        const aiEntries = createEphemeralAIPaceBenchmarks(laps);
+
+        const rows = realEntries.map(e => ({
+            ...e,
+            isYou: Boolean(this._submittedCurrentRun && e.id === this._submittedEntryId),
+            isAIPace: false
+        }));
+
+        for (let i = 0; i < aiEntries.length; i++) {
+            rows.push(aiEntries[i]);
+        }
+
+        let playerTimeMs = null;
+        if (this._pendingFinishRun && !this._submittedCurrentRun) {
+            const typedTag = this.els['finish-driver-input']
+                ? sanitizeDriverTag(this.els['finish-driver-input'].value, leaderboardStore.getDriverTag())
+                : leaderboardStore.getDriverTag();
+            playerTimeMs = this._pendingFinishRun.totalTimeMs;
+            rows.push({
+                ...this._pendingFinishRun,
+                id: 'pending_player_run',
+                driverTag: typedTag,
+                isYou: true,
+                isAIPace: false,
+                isPreview: true,
+                timestamp: Date.now()
+            });
+        } else if (this._submittedCurrentRun && this._pendingFinishRun) {
+            playerTimeMs = this._pendingFinishRun.totalTimeMs;
+        }
+
+        rows.sort((a, b) => {
+            if (a.totalTimeMs !== b.totalTimeMs) return a.totalTimeMs - b.totalTimeMs;
+            return (a.bestLapMs || 0) - (b.bestLapMs || 0);
+        });
+
+        const fastestOtherReal = realEntries.find(e => !this._submittedCurrentRun || e.id !== this._submittedEntryId);
+        const isNewRecord = playerTimeMs !== null && (!fastestOtherReal || playerTimeMs < fastestOtherReal.totalTimeMs);
+
+        const frag = document.createDocumentFragment();
+        rows.forEach((row, idx) => {
+            const rank = idx + 1;
+            const rankClass = rank === 1 ? 'lb-rank-1' : (rank === 2 ? 'lb-rank-2' : (rank === 3 ? 'lb-rank-3' : 'lb-rank-n'));
+            const carNum = String(row.carRosterIndex || 1).padStart(2, '0');
+            const rowClass = row.isYou ? 'finish-lb-row-you' : (row.isAIPace ? 'finish-lb-row-ai' : 'finish-lb-row');
+
+            let badgeHtml = '';
+            if (row.isYou) {
+                badgeHtml += '<span class="badge-you shrink-0">YOU</span>';
+                if (isNewRecord) {
+                    badgeHtml += '<span class="badge-record shrink-0">NEW RECORD</span>';
+                }
+            } else if (row.isAIPace) {
+                badgeHtml += '<span class="badge-ai-pace shrink-0">AI PACE</span>';
+            }
+
+            const el = document.createElement('div');
+            el.className = `finish-lb-grid ${rowClass} px-2 py-1.5 text-[10px]`;
+            el.innerHTML = `
+                <div class="flex items-center">
+                    <span class="lb-rank-badge ${rankClass} px-1.5 py-0.5 text-[9px] leading-none">
+                        <span class="a8-unskew inline-block">#${rank}</span>
+                    </span>
+                </div>
+                <div class="flex items-center gap-1 min-w-0">
+                    <span class="font-mono-tech font-extrabold ${row.isYou ? 'text-[#ffd54f]' : (row.isAIPace ? 'text-slate-300' : 'text-white')} truncate">${escapeUIHtml(row.driverTag)}</span>
+                    ${badgeHtml}
+                </div>
+                <div class="hidden sm:flex items-center gap-1 min-w-0">
+                    <span class="w-2 h-1.5 a8-skew inline-block shrink-0 border border-white/20" style="background:${escapeUIHtml(row.colorHex || '#8b9bb4')};"></span>
+                    <span class="font-mono-tech text-[9px] font-extrabold text-[#ff4d00] shrink-0">[${carNum}]</span>
+                    <span class="font-display text-[9px] font-bold text-slate-200 truncate uppercase">${escapeUIHtml(row.carShortName || row.carName)}</span>
+                    <span class="font-mono-tech text-[8px] text-[#8b9bb4] shrink-0">· ${escapeUIHtml(row.drivetrain)}</span>
+                </div>
+                <div class="text-right font-mono-tech font-extrabold ${row.isYou ? 'text-[#ffb300]' : 'text-[#00e5ff]'}">${formatTime(row.totalTimeSec)}</div>
+                <div class="text-right font-mono-tech font-bold text-slate-200">${formatTime(row.bestLapSec)}</div>
+                <div class="text-right font-mono-tech text-[9px] text-slate-300 hidden sm:block">${row.topSpeedKmh} <span class="text-[#8b9bb4] text-[8px]">KM/H</span></div>
+            `;
+            frag.appendChild(el);
+        });
+
+        listEl.innerHTML = '';
+        listEl.appendChild(frag);
     }
 
     updateHUD({ playerRacer, racers, track, totalLaps, raceTime, playerRank }) {

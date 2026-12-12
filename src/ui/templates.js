@@ -319,8 +319,8 @@ export function getUITemplate() {
                         <button id="btn-refresh-leaderboard" title="Sync Online Leaderboard" class="a8-btn px-1.5 py-1 text-[9px] border-[#00e5ff]/40 text-[#00e5ff]">
                             <span class="a8-unskew">${ICONS.refresh}</span>
                         </button>
-                        <button id="btn-clear-leaderboard" title="Clear Local Cache" class="a8-btn px-2 py-1 text-[9px] border-rose-500/40 text-rose-300 hover:border-rose-400">
-                            <span class="a8-unskew">${ICONS.trash}<span>CLR</span></span>
+                        <button id="btn-clear-leaderboard" title="Clear Local Cache" class="a8-btn px-1.5 sm:px-2 py-1 text-[9px] border-rose-500/40 text-rose-300 hover:border-rose-400">
+                            <span class="a8-unskew">${ICONS.trash}<span class="hidden xl:inline">CLR</span></span>
                         </button>
                         <button id="btn-close-leaderboard" title="Collapse Leaderboard" class="a8-btn px-1.5 py-1 text-[10px]">
                             <span class="a8-unskew">${ICONS.close}</span>
@@ -504,75 +504,112 @@ export function getUITemplate() {
     </div>
 
     <!-- =====================================================================
-         STAGE FINISH / WRECKED / OUT-OF-FUEL MODAL OVERLAY
+         STAGE FINISH / RACE COMPLETE LEADERBOARD MODAL OVERLAY
          ===================================================================== -->
-    <div id="finish-overlay" class="fixed inset-0 z-30 hidden items-center justify-center bg-[#0b0e14]/82 backdrop-blur-sm p-4">
-        <div class="a8-panel-solid border-t-2 border-t-[#ff4d00] max-w-md w-full max-h-[92vh] overflow-y-auto lb-scroll p-5 sm:p-6 flex flex-col gap-3.5 sm:gap-4">
-            <div class="flex flex-col gap-1">
-                <span id="finish-subtitle" class="font-mono-tech text-[10px] font-bold tracking-widest text-[#00e5ff] uppercase">STAGE COMPLETE</span>
-                <h2 id="finish-rank-title" class="font-display italic text-3xl sm:text-4xl font-black text-[#ff4d00] tracking-wider uppercase">
-                    1ST PLACE!
-                </h2>
+    <div id="finish-overlay" class="fixed inset-0 z-30 hidden items-center justify-center bg-[#0b0e14]/85 backdrop-blur-sm p-3 sm:p-4">
+        <div class="a8-panel-solid border-t-2 border-t-[#ff4d00] max-w-2xl w-full max-h-[92vh] overflow-y-auto lb-scroll p-4 sm:p-5 flex flex-col gap-3">
+            <!-- Header: Stage Status + Car Badge + Sync Pill -->
+            <div class="flex flex-wrap items-start justify-between gap-2">
+                <div class="flex flex-col gap-0.5 min-w-0">
+                    <span id="finish-subtitle" class="font-mono-tech text-[10px] font-bold tracking-widest text-[#00e5ff] uppercase">BORNEOTREK STAGE COMPLETE</span>
+                    <h2 id="finish-rank-title" class="font-display italic text-2xl sm:text-3xl font-black text-[#ff4d00] tracking-wider uppercase leading-none">
+                        1ST PLACE!
+                    </h2>
+                </div>
+                <div class="flex flex-col items-end gap-1 shrink-0">
+                    <div class="flex items-center gap-1.5">
+                        <span id="finish-sync-status" class="lb-status-pill lb-status-syncing font-mono-tech text-[8px] font-extrabold px-1.5 py-0.5 uppercase">SYNC</span>
+                        <span id="finish-car-pill" class="a8-skew bg-white/5 border border-white/15 px-2 py-0.5 font-mono-tech text-[9px] sm:text-[10px] font-bold text-slate-200 uppercase">
+                            <span class="a8-unskew inline-block">[01] VEHICLE · 4WD</span>
+                        </span>
+                    </div>
+                    <div class="flex items-center gap-2 font-mono-tech text-[9px] text-[#8b9bb4]">
+                        <span>AVG <strong id="stat-avg-speed" class="text-slate-200">0 KM/H</strong></span>
+                        <span class="text-white/20">·</span>
+                        <span>FUEL <strong id="stat-fuel" class="text-[#ffb300]">100% (0)</strong></span>
+                    </div>
+                </div>
             </div>
 
             <div class="a8-hairline-h"></div>
 
-            <!-- 6 Compact Telemetry Result Tiles -->
-            <div class="grid grid-cols-2 gap-2.5">
-                <div class="bg-[#0b0e14]/70 border border-white/10 border-l-2 border-l-[#ff4d00] p-2.5">
-                    <div class="flex items-center gap-1.5 text-[#ff4d00] text-[10px] font-mono-tech font-bold">
+            <!-- Compact 4-Tile Telemetry Strip -->
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <div class="bg-[#0b0e14]/75 border border-white/10 border-l-2 border-l-[#ff4d00] px-2.5 py-2">
+                    <div class="flex items-center gap-1 text-[#ff4d00] text-[9px] font-mono-tech font-bold">
                         ${ICONS.stopwatch} <span>TOTAL TIME</span>
                     </div>
-                    <div id="stat-time" class="font-mono-tech text-base font-extrabold text-white mt-1">00:00.00</div>
+                    <div id="stat-time" class="font-mono-tech text-sm sm:text-base font-extrabold text-white mt-0.5">00:00.00</div>
                 </div>
-                <div class="bg-[#0b0e14]/70 border border-white/10 border-l-2 border-l-[#00e5ff] p-2.5">
-                    <div class="flex items-center gap-1.5 text-[#00e5ff] text-[10px] font-mono-tech font-bold">
+                <div class="bg-[#0b0e14]/75 border border-white/10 border-l-2 border-l-[#00e5ff] px-2.5 py-2">
+                    <div class="flex items-center gap-1 text-[#00e5ff] text-[9px] font-mono-tech font-bold">
                         ${ICONS.flag} <span>BEST LAP</span>
                     </div>
-                    <div id="stat-best-lap" class="font-mono-tech text-base font-extrabold text-white mt-1">--:--.--</div>
+                    <div id="stat-best-lap" class="font-mono-tech text-sm sm:text-base font-extrabold text-white mt-0.5">--:--.--</div>
                 </div>
-                <div class="bg-[#0b0e14]/70 border border-white/10 border-l-2 border-l-[#00e5ff] p-2.5">
-                    <div class="flex items-center gap-1.5 text-[#00e5ff] text-[10px] font-mono-tech font-bold">
+                <div class="bg-[#0b0e14]/75 border border-white/10 border-l-2 border-l-[#ffb300] px-2.5 py-2">
+                    <div class="flex items-center gap-1 text-[#ffb300] text-[9px] font-mono-tech font-bold">
                         ${ICONS.speed} <span>TOP SPEED</span>
                     </div>
-                    <div id="stat-speed" class="font-mono-tech text-base font-extrabold text-white mt-1">0 KM/H</div>
+                    <div id="stat-speed" class="font-mono-tech text-sm sm:text-base font-extrabold text-white mt-0.5">0 KM/H</div>
                 </div>
-                <div class="bg-[#0b0e14]/70 border border-white/10 border-l-2 border-l-emerald-400 p-2.5">
-                    <div class="flex items-center gap-1.5 text-emerald-400 text-[10px] font-mono-tech font-bold">
-                        ${ICONS.road} <span>AVG SPEED</span>
-                    </div>
-                    <div id="stat-avg-speed" class="font-mono-tech text-base font-extrabold text-white mt-1">0 KM/H</div>
-                </div>
-                <div class="bg-[#0b0e14]/70 border border-white/10 border-l-2 border-l-[#00e5ff] p-2.5">
-                    <div class="flex items-center gap-1.5 text-[#00e5ff] text-[10px] font-mono-tech font-bold">
+                <div class="bg-[#0b0e14]/75 border border-white/10 border-l-2 border-l-emerald-400 px-2.5 py-2">
+                    <div class="flex items-center gap-1 text-emerald-400 text-[9px] font-mono-tech font-bold">
                         ${ICONS.math} <span>MATH</span>
                     </div>
-                    <div id="stat-math" class="font-mono-tech text-base font-extrabold text-white mt-1">0/0 (0%)</div>
-                </div>
-                <div class="bg-[#0b0e14]/70 border border-white/10 border-l-2 border-l-[#ffb300] p-2.5">
-                    <div class="flex items-center gap-1.5 text-[#ffb300] text-[10px] font-mono-tech font-bold">
-                        ${ICONS.fuel} <span>FUEL</span>
-                    </div>
-                    <div id="stat-fuel" class="font-mono-tech text-base font-extrabold text-white mt-1">100% (0)</div>
+                    <div id="stat-math" class="font-mono-tech text-sm sm:text-base font-extrabold text-white mt-0.5">0/0 (0%)</div>
                 </div>
             </div>
 
-            <!-- Leaderboard Rank Feedback Banner -->
-            <div class="bg-[#0b0e14]/80 border border-[#ffb300]/35 px-3 py-2 flex items-center justify-between gap-2">
-                <span class="flex items-center gap-1.5 text-[#ffb300] font-display text-[10px] font-bold tracking-wider uppercase">
-                    ${ICONS.trophy}
-                    <span>LEADERBOARD</span>
-                </span>
-                <span id="stat-lb-rank" class="font-mono-tech text-xs font-extrabold text-white uppercase">--</span>
+            <!-- RACE COMPLETE LEADERBOARD -->
+            <div id="finish-leaderboard-section" class="bg-[#0b0e14]/75 border border-white/10 p-2.5 sm:p-3 flex flex-col gap-2">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-1.5">
+                        <span class="text-[#ffb300]">${ICONS.trophy}</span>
+                        <h3 class="font-display italic text-xs sm:text-sm font-black tracking-wider text-white uppercase">RACE COMPLETE LEADERBOARD</h3>
+                        <span id="finish-lb-lap-badge" class="font-mono-tech text-[9px] font-extrabold text-[#00e5ff] bg-[#00e5ff]/10 border border-[#00e5ff]/35 px-1.5 py-0.5">3L</span>
+                    </div>
+                    <span class="font-mono-tech text-[9px] text-[#8b9bb4]">
+                        <span class="text-slate-300 font-bold">AI PACE</span> = EPHEMERAL BENCHMARK
+                    </span>
+                </div>
+
+                <!-- Column Headers -->
+                <div class="finish-lb-grid finish-lb-header px-2 py-1 text-[8px] sm:text-[9px] font-mono-tech font-extrabold text-[#8b9bb4] uppercase tracking-wider border-b border-white/10">
+                    <span>RANK</span>
+                    <span>DRIVER</span>
+                    <span class="hidden sm:block">CAR DRIVEN</span>
+                    <span class="text-right">TOTAL</span>
+                    <span class="text-right">BEST LAP</span>
+                    <span class="text-right hidden sm:block">TOP</span>
+                </div>
+
+                <!-- Scrollable Leaderboard Rows -->
+                <div id="finish-leaderboard-list" class="max-h-[220px] overflow-y-auto lb-scroll flex flex-col gap-1 pr-1">
+                    <!-- Populated dynamically by src/ui/index.js -->
+                </div>
+            </div>
+
+            <!-- Inline Driver Name + Submit Status Bar -->
+            <div id="finish-submit-bar" class="bg-[#0b0e14]/85 border border-[#00e5ff]/35 px-2.5 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div class="flex items-center gap-2 flex-1 min-w-0">
+                    <span class="text-[#00e5ff] shrink-0">${ICONS.tag}</span>
+                    <label for="finish-driver-input" class="font-display text-[9px] font-bold tracking-wider text-[#8b9bb4] shrink-0 uppercase">DRIVER</label>
+                    <input id="finish-driver-input" type="text" maxlength="20" autocomplete="off" spellcheck="false" placeholder="ENTER DRIVER NAME" class="a8-lb-input flex-1 min-w-0 px-2 py-1" />
+                </div>
+                <span id="stat-lb-rank" class="font-mono-tech text-[10px] sm:text-xs font-extrabold text-[#ffb300] uppercase shrink-0">READY TO SUBMIT</span>
             </div>
 
             <!-- Post-Stage Actions -->
-            <div class="flex flex-col sm:flex-row gap-2.5 pt-1 px-1">
-                <button id="btn-restart-finish" class="a8-btn-race py-3 text-sm flex-1">
-                    <span class="a8-unskew flex items-center gap-2">RACE AGAIN &#9654;</span>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-0.5">
+                <button id="btn-submit-score" class="a8-btn-submit py-2.5 text-xs sm:text-sm">
+                    <span class="a8-unskew flex items-center justify-center gap-1.5">${ICONS.trophy}<span>SUBMIT / SAVE SCORE</span></span>
                 </button>
-                <button id="btn-garage-finish" class="a8-btn-secondary py-3 text-sm flex-1">
-                    <span class="a8-unskew">GARAGE</span>
+                <button id="btn-restart-finish" class="a8-btn-race py-2.5 text-xs sm:text-sm">
+                    <span class="a8-unskew flex items-center justify-center gap-1.5">RETRY &#9654;</span>
+                </button>
+                <button id="btn-garage-finish" class="a8-btn-secondary py-2.5 text-xs sm:text-sm">
+                    <span class="a8-unskew">MAIN GARAGE</span>
                 </button>
             </div>
         </div>
