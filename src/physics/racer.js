@@ -105,6 +105,8 @@ export class Racer {
         this.currentLap = 1;
         this.maxSpeedReached = 0;
         this.stuckTimer = 0;
+        this.recoverCooldown = 0;
+        this.lapMinDistance = -60;
 
         this.lapStartTime = 0;
         this.lapTimes = [];
@@ -148,9 +150,31 @@ export class Racer {
         }
     }
 
+    recoverToTrack() {
+        if (this.finished || this.recoverCooldown > 0) return false;
+        this.recoverCooldown = 2.0;
+        this.lateral = 0;
+        this.lateralVel = 0;
+        this.potholeDip = 0;
+        this.stuckTimer = 0;
+        this.driftAngle = 0;
+        this.isDrifting = false;
+        if (this.speed < 4.0) {
+            this.totalDistance += 2.2;
+        }
+        this.speed = Math.max(8.0, this.speed * 0.5);
+        this.syncVisual(0);
+        if (this.isPlayer) {
+            audio.playPickup();
+            ui.showEventBanner('TRACK RECOVERY', 'text-[#00e5ff]', 'border-[#00e5ff]');
+        }
+        return true;
+    }
+
     update(dt, input, features, particles, allRacers, totalLaps, raceTime, mathGates, gameState) {
         if (this.potholeCooldown > 0) this.potholeCooldown -= dt;
         if (this.obstacleCooldown > 0) this.obstacleCooldown -= dt;
+        if (this.recoverCooldown > 0) this.recoverCooldown -= dt;
 
         const frame = this.track.getFrameAt(this.s);
         this.currentSurface = frame.surface;
@@ -346,7 +370,7 @@ export class Racer {
             }
 
             if (this.speed < targetTop) {
-                const vRatio = this.speed / Math.max(1, targetTop);
+                const vRatio = Math.max(0, this.speed) / Math.max(1, targetTop);
                 const dragExp = this.hasTrait('low_top_speed_cap') ? 2.8 : (this.hasTrait('low_aero_drag') ? 2.2 : 2.0);
                 const aeroDrop = Math.max(0.06, 1.0 - Math.pow(vRatio, dragExp));
                 const tractionMult = this.isAWD ? (0.84 + 0.16 * surfaceSpeedMult) : (0.66 + 0.34 * surfaceSpeedMult);
@@ -359,7 +383,7 @@ export class Racer {
                 this.speed = Math.min(targetTop, this.speed + netAccel * dt);
                 // Ensure even the weakest city hatch never stalls backwards on a 22% grade while on throttle
                 const minClimbSpeed = Math.min(targetTop, 13.5 + climbResist * 10.0);
-                if (this.speed < minClimbSpeed && netAccel < 0) {
+                if (this.speed >= 0 && this.speed < minClimbSpeed && netAccel < 0) {
                     this.speed = Math.max(this.speed, minClimbSpeed * 0.85);
                 }
             } else {
@@ -367,17 +391,27 @@ export class Racer {
                 this.speed = THREE.MathUtils.lerp(this.speed, targetTop, Math.min(1, dt * decelRate));
             }
         } else if (brake > 0) {
-            // Realistic braking (~0.75G–0.95G) shaped by vehicle weight, EV regen & road slope!
-            let brakePower = (11.5 / Math.pow(weightRatio, 0.22)) * this.tyreGripFactor * surfaceGripMult;
-            if (this.hasTrait('heavy_braking_inertia')) brakePower *= 0.86;
-            if (this.hasTrait('lightweight_braking')) brakePower *= 1.12;
-            if (this.isEV || this.isHybrid) brakePower *= 1.06;
-            brakePower += effectiveGrade * 8.5; // Uphill helps stop; downhill extends braking distance
-            this.speed = Math.max(0, this.speed - Math.max(4.0, brakePower) * dt);
+            // Realistic braking (~0.75G–0.95G), transitioning into controlled reverse creep when stopped
+            if (this.speed > 0.35) {
+                let brakePower = (11.5 / Math.pow(weightRatio, 0.22)) * this.tyreGripFactor * surfaceGripMult;
+                if (this.hasTrait('heavy_braking_inertia')) brakePower *= 0.86;
+                if (this.hasTrait('lightweight_braking')) brakePower *= 1.12;
+                if (this.isEV || this.isHybrid) brakePower *= 1.06;
+                brakePower += effectiveGrade * 8.5; // Uphill helps stop; downhill extends braking distance
+                this.speed = Math.max(0, this.speed - Math.max(4.0, brakePower) * dt);
+            } else if (this.isPlayer && hasFuel && !this.finished) {
+                this.speed = Math.max(-9.5, this.speed - 6.8 * dt);
+            } else {
+                this.speed = 0;
+            }
         } else {
             // Engine braking + aerodynamic rolling resistance + slope gravity
-            const coastDrag = (hasFuel ? 2.2 : 3.4) + 0.0028 * this.speed * this.speed + effectiveGrade * 9.8;
-            this.speed = Math.max(0, this.speed - coastDrag * dt);
+            if (this.speed >= 0) {
+                const coastDrag = (hasFuel ? 2.2 : 3.4) + 0.0028 * this.speed * this.speed + effectiveGrade * 9.8;
+                this.speed = Math.max(0, this.speed - coastDrag * dt);
+            } else {
+                this.speed = Math.min(0, this.speed + 5.5 * dt);
+            }
         }
 
         // Burn Fuel proportionally to real-world L/100km, tank capacity, terrain resistance, climb grade & Nitro load
@@ -385,7 +419,7 @@ export class Racer {
             const terrainFuelMult = surfType === 'river' ? 1.50 : (surfType === 'dirt' ? 1.25 : (surfType === 'gravel' ? 1.15 : 1.0));
             const nitroFuelMult = this.nitroState === 2 ? 1.65 : (this.nitroState === 1 ? 1.32 : 1.0);
             const climbFuelMult = 1.0 + Math.max(0, roadGrade) * 1.6;
-            const throttleLoad = throttle > 0 ? (0.42 + 0.58 * (this.speed / Math.max(1, this.topSpeedMs))) : 0.10;
+            const throttleLoad = throttle > 0 ? (0.42 + 0.58 * (Math.abs(this.speed) / Math.max(1, this.topSpeedMs))) : 0.10;
             const burnPerSec = (this.spec.fuelL100 / Math.pow(this.spec.tankL, 0.42)) * 1.22 * throttleLoad * terrainFuelMult * nitroFuelMult * climbFuelMult;
             this.fuel = Math.max(0, this.fuel - burnPerSec * dt);
 
@@ -397,7 +431,7 @@ export class Racer {
             }
         }
 
-        const kmh = this.speed * 3.6;
+        const kmh = Math.max(0, this.speed * 3.6);
         if (kmh > this.maxSpeedReached) this.maxSpeedReached = kmh;
 
         // Lateral Steering shaped by Wheelbase, Tyre Width, Weight & Traits (heavier = harder to steer & corner)
@@ -406,10 +440,11 @@ export class Racer {
         const baseHandling = 17.5 * Math.pow(wbAgility, 0.55) * this.tyreGripFactor * weightSteerFactor;
         const traitSteerBonus = (this.hasTrait('agile_turn_in') || this.hasTrait('tight_turning_circle') || this.hasTrait('razor_sharp_turn_in') || this.hasTrait('unbeatable_tight_trail_agility')) ? 1.08 : 1.0;
         const steerPower = baseHandling * traitSteerBonus * surfaceGripMult * (this.isDrifting ? 1.22 : 1.0);
-        const speedFactor = THREE.MathUtils.clamp(this.speed / 12, 0.25, 1.0);
+        const speedFactor = THREE.MathUtils.clamp(Math.abs(this.speed) / 12, 0.25, 1.0);
+        const reverseSteerSign = this.speed < -0.2 ? -1 : 1;
         // Positive sign pushes car naturally toward the OUTSIDE of every turn (left turn -> +right, right turn -> -left)
         const centrifugal = frame.curvature * (this.speed * this.speed) * (0.0032 * Math.pow(weightRatio, 0.62) / Math.max(0.55, surfaceGripMult * this.tyreGripFactor));
-        const desiredLatVel = this.steerInput * steerPower * speedFactor + centrifugal;
+        const desiredLatVel = this.steerInput * reverseSteerSign * steerPower * speedFactor + centrifugal;
 
         const baseLatResp = (surfType === 'dirt' || surfType === 'gravel' || this.isDrifting) ? 5.6 : 10.2;
         const latResponse = baseLatResp / Math.pow(weightRatio, 0.52);
@@ -425,14 +460,21 @@ export class Racer {
             this.speed *= 0.96;
         }
 
-        // Advance along track
+        // Advance along track (clamp reverse so lap boundaries never decrement)
         this.totalDistance += this.speed * dt;
+        const minDistFloor = this.currentLap <= 1
+            ? this.lapMinDistance
+            : ((this.currentLap - 1) * this.track.length + 1.0);
+        if (this.totalDistance < minDistFloor) {
+            this.totalDistance = minDistFloor;
+            if (this.speed < 0) this.speed = 0;
+        }
 
         // Solid collision solver against ALL boulders, rainforest trees, arch pillars & math-gate pillars!
         this.resolveObstacleCollisions(features, mathGates, particles);
 
         // Stuck-car recovery: if pinned against an obstacle/pillar/corner while on throttle, glide clear toward open lane or road centerline
-        if (throttle > 0 && hasFuel && !this.finished && gameState === 'RACING' && this.speed < 2.2) {
+        if (throttle > 0 && hasFuel && !this.finished && gameState === 'RACING' && this.speed >= 0 && this.speed < 2.2) {
             this.stuckTimer += dt;
             if (this.stuckTimer > 1.2) {
                 let recovSign = this.lateral !== 0 ? -Math.sign(this.lateral) : 1;

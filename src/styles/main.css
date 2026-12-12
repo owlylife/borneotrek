@@ -24,6 +24,7 @@
     user-select: none;
     -webkit-user-select: none;
     -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
 }
 
 input, textarea {
@@ -37,6 +38,7 @@ html, body {
     width: 100%;
     height: 100%;
     overflow: hidden;
+    overscroll-behavior: none;
     background-color: var(--a8-bg-0);
     font-family: 'Rajdhani', sans-serif;
     color: var(--a8-text);
@@ -746,4 +748,215 @@ html, body {
     font-size: 8px;
     padding: 1px 4px;
     letter-spacing: 0.04em;
+}
+
+/* =====================================================================
+   TOUCH CONTROLS, COUNTDOWN VARIANTS & LANDSCAPE SMARTPHONE LAYOUT
+   ===================================================================== */
+#hud-layer,
+#menu-overlay {
+    height: 100vh;
+    height: 100dvh;
+    max-height: 100dvh;
+    overflow: hidden;
+    padding-left: max(0.5rem, env(safe-area-inset-left));
+    padding-right: max(0.5rem, env(safe-area-inset-right));
+    padding-bottom: max(0.45rem, env(safe-area-inset-bottom));
+}
+
+#hud-layer.touch-controls-visible .touch-pad-group {
+    display: flex !important;
+}
+
+.touch-pad-btn {
+    touch-action: none;
+}
+
+.touch-pad-gas {
+    border-color: rgba(0, 229, 255, 0.6);
+    color: var(--a8-cyan);
+    background: linear-gradient(135deg, rgba(0, 229, 255, 0.14) 0%, rgba(15, 22, 34, 0.88) 100%);
+}
+
+.touch-pad-gas.active {
+    background: linear-gradient(135deg, #00c4df 0%, #00e5ff 100%);
+    color: #0b0e14;
+}
+
+.touch-pad-brake {
+    border-color: rgba(255, 46, 85, 0.58);
+    color: #fb7185;
+    background: linear-gradient(135deg, rgba(255, 46, 85, 0.14) 0%, rgba(15, 22, 34, 0.88) 100%);
+}
+
+.touch-pad-brake.active {
+    background: linear-gradient(135deg, #e11d48 0%, #ff4d00 100%);
+    color: #ffffff;
+}
+
+.touch-pad-recover {
+    border-color: rgba(255, 179, 0, 0.55);
+    color: var(--a8-amber);
+}
+
+#countdown-display.countdown-3 {
+    border-color: #ff4d00;
+}
+
+#countdown-display.countdown-2 {
+    border-color: #ffb300;
+}
+
+#countdown-display.countdown-1 {
+    border-color: #00e5ff;
+    box-shadow: 0 0 42px rgba(0, 229, 255, 0.45);
+}
+
+#countdown-display.countdown-go {
+    border-color: #34d399;
+    box-shadow: 0 0 50px rgba(16, 185, 129, 0.55);
+}
+
+#countdown-display.countdown-go #countdown-num {
+    color: #34d399;
+}
+
+@keyframes rotatePhonePrompt {
+    0%, 20% { transform: rotate(0deg); }
+    50%, 75% { transform: rotate(-90deg); }
+    100% { transform: rotate(0deg); }
+}
+
+.rotate-phone-anim {
+    animation: rotatePhonePrompt 2.2s ease-in-out infinite;
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+    #menu-overlay .garage-topbar {
+        flex-wrap: nowrap;
+        padding-top: 0.25rem;
+        padding-bottom: 0.25rem;
+        gap: 0.35rem;
+    }
+
+    #menu-overlay .garage-topbar h1 {
+        font-size: 0.92rem;
+    }
+
+    #menu-overlay #home-driver-box {
+        min-width: 84px;
+        padding: 0.15rem 0.35rem;
+    }
+
+    #menu-overlay #home-driver-box label {
+        display: none;
+    }
+
+    #menu-overlay #home-driver-input {
+        width: 4.8rem;
+    }
+
+    #menu-overlay .garage-topbar .cat-tab {
+        padding: 0.22rem 0.42rem;
+        font-size: 9px;
+    }
+
+    #menu-overlay .garage-topbar .cat-tab span.md\:inline {
+        display: none;
+    }
+
+    #menu-overlay #toggle-leaderboard .font-mono-tech {
+        display: none;
+    }
+
+    .garage-selector-bar {
+        padding-top: 0.25rem;
+        padding-bottom: 0.25rem;
+    }
+
+    .garage-grid-2tier {
+        grid-template-rows: 1fr;
+        grid-auto-columns: 138px;
+    }
+
+    .garage-grid-2tier .car-card {
+        height: 50px;
+    }
+
+    #btn-prev-car,
+    #btn-next-car {
+        height: 52px;
+    }
+
+    #selected-car-summary {
+        padding: 0.4rem 0.6rem;
+        gap: 0.28rem;
+        width: 296px;
+    }
+
+    #selected-car-summary .car-stats-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.22rem 0.5rem;
+    }
+
+    #selected-car-summary .car-stat-power {
+        grid-column: span 2;
+    }
+
+    #selected-car-summary .a8-bar-track {
+        height: 4px;
+    }
+
+    #btn-start-race {
+        padding-top: 0.32rem;
+        padding-bottom: 0.32rem;
+        font-size: 0.82rem;
+    }
+
+    #hud-layer {
+        padding: 0.35rem 0.65rem;
+    }
+
+    #hud-layer #bars-panel {
+        padding: 0.32rem 0.55rem;
+        gap: 0.2rem;
+    }
+
+    #hud-layer #minimap-canvas {
+        width: 72px;
+        height: 72px;
+    }
+
+    #hud-layer #hud-speed {
+        font-size: 1.75rem;
+    }
+
+    #hud-layer .touch-pad-group {
+        gap: 0.25rem;
+    }
+
+    #hud-layer #touch-recover {
+        height: 1.55rem;
+        padding-left: 0.5rem;
+        padding-right: 0.5rem;
+    }
+
+    #hud-layer #touch-drift,
+    #hud-layer #touch-nitro {
+        height: 1.7rem;
+        padding-left: 0.55rem;
+        padding-right: 0.55rem;
+    }
+
+    #hud-layer .touch-pad-steer,
+    #hud-layer .touch-pad-brake {
+        width: 2.85rem;
+        height: 2.85rem;
+    }
+
+    #hud-layer .touch-pad-gas {
+        width: 3.4rem;
+        height: 2.85rem;
+    }
 }

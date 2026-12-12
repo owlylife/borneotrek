@@ -50,10 +50,42 @@ class BorneoUI {
 
         this._leaderboardLapFilter = 'all';
         this._leaderboardOpen = true;
+        this._touchControlsVisible = false;
         this._unsubLeaderboard = null;
         this._impactTimer = null;
         this._touchNitroTimer = null;
         this._bannerTimers = new Set();
+        this._clearTouchHoldCallbacks = [];
+    }
+
+    _detectTouchDevice() {
+        if (typeof window === 'undefined') return false;
+        const hasCoarse = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+        const hasTouch = 'ontouchstart' in window || (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0);
+        return Boolean(hasCoarse || (hasTouch && window.innerWidth <= 1180));
+    }
+
+    _applyTouchControlsVisibility() {
+        const hud = this.els['hud-layer'];
+        const btn = this.els['btn-touch-toggle'];
+        const hints = this.els['desktop-key-hints'];
+        if (hud) {
+            hud.classList.toggle('touch-controls-visible', this._touchControlsVisible);
+        }
+        if (btn) {
+            btn.classList.toggle('is-active', this._touchControlsVisible);
+        }
+        if (hints) {
+            hints.classList.toggle('md:hidden', this._touchControlsVisible);
+        }
+    }
+
+    _syncDriverInputs(val, exceptId = null) {
+        ['home-driver-input', 'driver-tag-input', 'finish-driver-input'].forEach(id => {
+            if (id !== exceptId && this.els[id]) {
+                this.els[id].value = val;
+            }
+        });
     }
 
     mount(callbacks = {}) {
@@ -70,7 +102,8 @@ class BorneoUI {
             'hud-boost-tag', 'hud-boost-val', 'hud-boost-bar', 'health-fill',
             'health-pct', 'fuel-row', 'fuel-label', 'fuel-fill', 'fuel-pct',
             'nitro-fill', 'nitro-pct', 'nitro-label', 'bars-panel',
-            'countdown-display', 'event-banners', 'math-popup', 'math-question-text',
+            'countdown-display', 'countdown-num', 'countdown-sub',
+            'event-banners', 'math-popup', 'math-question-text',
             'math-approach-bar', 'minimap-canvas', 'garage-cards',
             'sel-chassis-idx', 'sel-color-dot', 'sel-drivetrain', 'sel-power-tag',
             'sel-name', 'a8-val-top', 'a8-bar-top', 'a8-val-accel', 'a8-bar-accel',
@@ -87,8 +120,12 @@ class BorneoUI {
             'cat-count-all', 'cat-count-ute', 'cat-count-suv', 'cat-count-car',
             'toggle-leaderboard', 'leaderboard-panel', 'btn-close-leaderboard',
             'btn-refresh-leaderboard', 'btn-clear-leaderboard', 'driver-tag-input',
+            'home-driver-input',
             'lb-lap-filters', 'leaderboard-list', 'lb-count-badge', 'lb-sync-status',
-            'touch-left', 'touch-right', 'touch-drift', 'touch-nitro'
+            'btn-touch-toggle', 'touch-controls-left', 'touch-controls-right',
+            'desktop-key-hints', 'touch-left', 'touch-right', 'touch-drift',
+            'touch-nitro', 'touch-gas', 'touch-brake', 'touch-recover',
+            'rotate-overlay', 'btn-lock-landscape'
         ];
         ids.forEach(id => {
             this.els[id] = document.getElementById(id);
@@ -109,12 +146,12 @@ class BorneoUI {
         if (this.els['cat-count-car']) this.els['cat-count-car'].textContent = String(counts.car);
 
         this._leaderboardOpen = typeof window !== 'undefined' ? window.innerWidth >= 768 : true;
-        if (this.els['driver-tag-input']) {
-            this.els['driver-tag-input'].value = leaderboardStore.getDriverTag();
-        }
+        this._touchControlsVisible = this._detectTouchDevice();
+        this._syncDriverInputs(leaderboardStore.getDriverTag());
 
         this._bindEvents();
         this._applyLeaderboardOpenState();
+        this._applyTouchControlsVisibility();
         if (this._unsubLeaderboard) {
             this._unsubLeaderboard();
         }
@@ -151,7 +188,8 @@ class BorneoUI {
     }
 
     _clearTouchPadStates() {
-        ['touch-left', 'touch-right', 'touch-drift', 'touch-nitro'].forEach(id => {
+        this._clearTouchHoldCallbacks.forEach(fn => fn());
+        ['touch-left', 'touch-right', 'touch-drift', 'touch-nitro', 'touch-gas', 'touch-brake', 'touch-recover'].forEach(id => {
             if (this.els[id]) this.els[id].classList.remove('active');
         });
     }
@@ -237,17 +275,13 @@ class BorneoUI {
                 if (e.target.value !== sanitized) {
                     e.target.value = sanitized;
                 }
-                if (this.els['driver-tag-input']) {
-                    this.els['driver-tag-input'].value = sanitized;
-                }
+                this._syncDriverInputs(sanitized, 'finish-driver-input');
                 this.renderFinishLeaderboard();
             });
             const commitFinishTag = e => {
                 const committed = leaderboardStore.setDriverTag(e.target.value, true);
                 e.target.value = committed;
-                if (this.els['driver-tag-input']) {
-                    this.els['driver-tag-input'].value = committed;
-                }
+                this._syncDriverInputs(committed, 'finish-driver-input');
                 this.renderFinishLeaderboard();
             };
             finishTagInput.addEventListener('change', commitFinishTag);
@@ -271,30 +305,29 @@ class BorneoUI {
             this.renderLeaderboard();
         });
 
-        const tagInput = this.els['driver-tag-input'];
-        if (tagInput) {
-            tagInput.addEventListener('keydown', e => e.stopPropagation());
-            tagInput.addEventListener('keyup', e => e.stopPropagation());
-            tagInput.addEventListener('input', e => {
+        const bindDriverInput = (id) => {
+            const inputEl = this.els[id];
+            if (!inputEl) return;
+            inputEl.addEventListener('keydown', e => e.stopPropagation());
+            inputEl.addEventListener('keyup', e => e.stopPropagation());
+            inputEl.addEventListener('input', e => {
                 const sanitized = leaderboardStore.setDriverTag(e.target.value, false);
                 if (e.target.value !== sanitized) {
                     e.target.value = sanitized;
                 }
-                if (this.els['finish-driver-input']) {
-                    this.els['finish-driver-input'].value = sanitized;
-                }
+                this._syncDriverInputs(sanitized, id);
             });
             const commitTag = e => {
                 const committed = leaderboardStore.setDriverTag(e.target.value, true);
                 e.target.value = committed;
-                if (this.els['finish-driver-input']) {
-                    this.els['finish-driver-input'].value = committed;
-                }
+                this._syncDriverInputs(committed, id);
                 this.renderLeaderboard();
             };
-            tagInput.addEventListener('change', commitTag);
-            tagInput.addEventListener('blur', commitTag);
-        }
+            inputEl.addEventListener('change', commitTag);
+            inputEl.addEventListener('blur', commitTag);
+        };
+        bindDriverInput('driver-tag-input');
+        bindDriverInput('home-driver-input');
 
         const lbFilters = this.els['lb-lap-filters'];
         if (lbFilters) {
@@ -330,37 +363,74 @@ class BorneoUI {
             });
         });
 
-        const bindHoldTouch = (id, key) => {
+        onClick('btn-touch-toggle', () => {
+            this._touchControlsVisible = !this._touchControlsVisible;
+            this._applyTouchControlsVisibility();
+        });
+        onClick('btn-lock-landscape', () => {
+            cb.onRequestLandscapeLock && cb.onRequestLandscapeLock();
+        });
+
+        this._clearTouchHoldCallbacks = [];
+        const bindMultiTouchHold = (id, key) => {
             const el = document.getElementById(id);
             if (!el) return;
-            const start = e => { e.preventDefault(); el.classList.add('active'); cb.onTouchInput && cb.onTouchInput(key, true); };
-            const end = e => { e.preventDefault(); el.classList.remove('active'); cb.onTouchInput && cb.onTouchInput(key, false); };
-            el.addEventListener('touchstart', start, { passive: false });
-            el.addEventListener('touchend', end, { passive: false });
-            el.addEventListener('touchcancel', end, { passive: false });
-            el.addEventListener('mousedown', start);
-            el.addEventListener('mouseup', end);
-            el.addEventListener('mouseleave', end);
-        };
-        bindHoldTouch('touch-left', 'left');
-        bindHoldTouch('touch-right', 'right');
-        bindHoldTouch('touch-drift', 'drift');
-
-        const btnTouchNitro = document.getElementById('touch-nitro');
-        if (btnTouchNitro) {
-            const triggerNitro = e => {
+            const activePointers = new Set();
+            const setActive = (on) => {
+                el.classList.toggle('active', on);
+                cb.onTouchInput && cb.onTouchInput(key, on);
+            };
+            const onDown = e => {
                 e.preventDefault();
-                btnTouchNitro.classList.add('active');
-                cb.onActivateNitro && cb.onActivateNitro();
-                if (this._touchNitroTimer) clearTimeout(this._touchNitroTimer);
-                this._touchNitroTimer = setTimeout(() => {
-                    btnTouchNitro.classList.remove('active');
-                    this._touchNitroTimer = null;
+                if (e.pointerId !== undefined) {
+                    activePointers.add(e.pointerId);
+                    if (el.setPointerCapture) {
+                        try { el.setPointerCapture(e.pointerId); } catch (_) {}
+                    }
+                }
+                setActive(true);
+            };
+            const onUp = e => {
+                if (e.pointerId !== undefined) activePointers.delete(e.pointerId);
+                if (activePointers.size === 0) setActive(false);
+            };
+            el.addEventListener('pointerdown', onDown, { passive: false });
+            el.addEventListener('pointerup', onUp);
+            el.addEventListener('pointercancel', onUp);
+            el.addEventListener('lostpointercapture', onUp);
+            el.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
+            el.addEventListener('contextmenu', e => e.preventDefault());
+
+            this._clearTouchHoldCallbacks.push(() => {
+                activePointers.clear();
+                setActive(false);
+            });
+        };
+        bindMultiTouchHold('touch-left', 'left');
+        bindMultiTouchHold('touch-right', 'right');
+        bindMultiTouchHold('touch-drift', 'drift');
+        bindMultiTouchHold('touch-gas', 'up');
+        bindMultiTouchHold('touch-brake', 'down');
+
+        const bindTouchTap = (id, handler) => {
+            const el = document.getElementById(id);
+            if (!el) return;
+            let tapTimer = null;
+            const trigger = e => {
+                e.preventDefault();
+                el.classList.add('active');
+                handler();
+                if (tapTimer) clearTimeout(tapTimer);
+                tapTimer = setTimeout(() => {
+                    el.classList.remove('active');
+                    tapTimer = null;
                 }, 140);
             };
-            btnTouchNitro.addEventListener('touchstart', triggerNitro, { passive: false });
-            btnTouchNitro.addEventListener('mousedown', triggerNitro);
-        }
+            el.addEventListener('pointerdown', trigger, { passive: false });
+            el.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
+        };
+        bindTouchTap('touch-nitro', () => cb.onActivateNitro && cb.onActivateNitro());
+        bindTouchTap('touch-recover', () => cb.onRecoverTrack && cb.onRecoverTrack());
     }
 
     _applySyncPill(el) {
@@ -615,18 +685,38 @@ class BorneoUI {
         if (this.els['event-banners']) this.els['event-banners'].innerHTML = '';
     }
 
-    setCountdown(text, visible) {
-        const el = this.els['countdown-display'];
+    setRotateOverlayVisible(visible) {
+        const el = this.els['rotate-overlay'];
         if (!el) return;
+        el.classList.toggle('hidden', !visible);
+        el.classList.toggle('flex', Boolean(visible));
+        if (visible) this._clearTouchPadStates();
+    }
+
+    setCountdown(text, visible, phase = null) {
+        const el = this.els['countdown-display'];
+        const numEl = this.els['countdown-num'];
+        const subEl = this.els['countdown-sub'];
+        if (!el) return;
+        const phaseClasses = ['countdown-3', 'countdown-2', 'countdown-1', 'countdown-go'];
         if (!visible) {
             el.classList.add('hidden');
-            el.classList.remove('countdown-anim');
-            el.textContent = '';
+            el.classList.remove('flex', 'countdown-anim', ...phaseClasses);
+            if (numEl) numEl.textContent = '';
             return;
         }
-        el.classList.remove('hidden', 'countdown-anim');
+        el.classList.remove('hidden', 'countdown-anim', ...phaseClasses);
+        el.classList.add('flex');
         void el.offsetWidth;
-        el.textContent = text;
+        if (numEl) numEl.textContent = text;
+        else el.textContent = text;
+        if (subEl) {
+            subEl.textContent = text === 'GO!' ? 'LAUNCH!' : (text === '1' ? 'FULL THROTTLE' : 'ENGINES READY');
+        }
+        const resolvedPhase = phase || (text === 'GO!' ? 'go' : String(text));
+        if (['3', '2', '1', 'go'].includes(resolvedPhase)) {
+            el.classList.add(`countdown-${resolvedPhase}`);
+        }
         el.classList.add('countdown-anim');
     }
 
@@ -1044,12 +1134,15 @@ class BorneoUI {
         const totalMath = playerRacer.mathCorrect + playerRacer.mathWrong;
         if (e['hud-math-score']) e['hud-math-score'].textContent = `${playerRacer.mathCorrect}/${totalMath}`;
 
-        const kmh = Math.round(playerRacer.speed * 3.6);
+        const isReversing = playerRacer.speed < -0.5;
+        const kmh = Math.round(Math.abs(playerRacer.speed) * 3.6);
         if (e['hud-speed']) e['hud-speed'].textContent = kmh;
 
         const topKmh = playerRacer.spec.topSpeedKmh;
         if (e['hud-gear']) {
-            if (playerRacer.spec.isEV) {
+            if (isReversing) {
+                e['hud-gear'].textContent = 'R';
+            } else if (playerRacer.spec.isEV) {
                 e['hud-gear'].textContent = 'EV';
             } else if (playerRacer.spec.isHybrid) {
                 e['hud-gear'].textContent = kmh > 90 ? 'HYB' : 'EV';

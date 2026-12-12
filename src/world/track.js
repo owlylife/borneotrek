@@ -736,6 +736,257 @@ export function buildBorneoWorld(scene, track) {
     postInst.count = pIdx;
     world.add(postInst);
 
+    // F2. SELECTIVE ROADSIDE SPECTATOR CROWDS, BAMBOO BARRIERS & TENTS (HIGH-ENERGY ZONES ONLY)
+    const spectatorZones = [
+        { uStart: 0.975, uEnd: 0.996, sides: [-1, 1], withTents: true, density: 18 },  // Start/Finish Grid Approach
+        { uStart: 0.008, uEnd: 0.042, sides: [-1, 1], withTents: true, density: 26 },  // Start/Finish Straight
+        { uStart: 0.222, uEnd: 0.252, sides: [-1],    withTents: true, density: 16 },  // Kiulu River Ford Bank
+        { uStart: 0.395, uEnd: 0.422, sides: [1],     withTents: false, density: 14 }, // Tamparuli Hairpin #1
+        { uStart: 0.435, uEnd: 0.458, sides: [-1],    withTents: false, density: 14 }, // Tamparuli Hairpin #2
+        { uStart: 0.585, uEnd: 0.612, sides: [1],     withTents: true, density: 16 },  // Kundasang Village Stretch
+        { uStart: 0.695, uEnd: 0.718, sides: [1],     withTents: false, density: 14 }  // Kinabalu Summit Crest
+    ];
+
+    const maxSpecs = 260;
+    const maxBarriers = 160;
+    const specBodyInst = new THREE.InstancedMesh(
+        new THREE.CylinderGeometry(0.24, 0.30, 1.05, 7),
+        new THREE.MeshStandardMaterial({ roughness: 0.82, metalness: 0.04 }),
+        maxSpecs
+    );
+    const specHeadInst = new THREE.InstancedMesh(
+        new THREE.SphereGeometry(0.21, 7, 6),
+        new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0.02 }),
+        maxSpecs
+    );
+    const specArmInst = new THREE.InstancedMesh(
+        new THREE.BoxGeometry(0.11, 0.58, 0.11),
+        new THREE.MeshStandardMaterial({ roughness: 0.72, metalness: 0.05 }),
+        maxSpecs
+    );
+    const barrierPostInst = new THREE.InstancedMesh(
+        new THREE.CylinderGeometry(0.08, 0.09, 1.15, 6),
+        new THREE.MeshStandardMaterial({ color: srgb(0x855e36), roughness: 0.88 }),
+        maxBarriers * 2
+    );
+    const barrierRailInst = new THREE.InstancedMesh(
+        new THREE.BoxGeometry(0.10, 0.14, 3.6),
+        new THREE.MeshStandardMaterial({ color: srgb(0xd4a373), roughness: 0.82 }),
+        maxBarriers
+    );
+
+    [specBodyInst, specHeadInst, specArmInst, barrierPostInst, barrierRailInst].forEach(inst => {
+        inst.frustumCulled = false;
+        inst.castShadow = false;
+    });
+
+    const outfitPalette = [0xff4d00, 0x00e5ff, 0xfacc15, 0xf43f5e, 0x22c55e, 0xf8fafc, 0xa855f7, 0xf97316];
+    const skinPalette = [0xd9a077, 0xc6865c, 0x9c6644, 0xe6b89c, 0xb07d56];
+    const tentColors = [0xff4d00, 0x0284c7, 0xf59e0b, 0x10b981];
+    const tentPoleMat = new THREE.MeshStandardMaterial({ color: srgb(0xd4d4d8), roughness: 0.55, metalness: 0.4 });
+    const tentRoofGeo = new THREE.ConeGeometry(2.8, 1.35, 4);
+    const tentPoleGeo = new THREE.CylinderGeometry(0.05, 0.05, 2.5, 5);
+
+    let spIdx = 0;
+    let bpIdx = 0;
+    let brIdx = 0;
+    const spectatorClusters = [];
+    const safeClearSq = (HALF_ROAD + 5.2) * (HALF_ROAD + 5.2);
+
+    spectatorZones.forEach((zone, zIdx) => {
+        const sStart = zone.uStart * track.length;
+        const sEnd = zone.uEnd * track.length;
+        const span = Math.max(10, sEnd - sStart);
+
+        zone.sides.forEach((side, sSideIdx) => {
+            const clusterItems = [];
+            let cxSum = 0, cySum = 0, czSum = 0;
+
+            // Bamboo/wooden spectator barrier segments along viewing stretch
+            const barrierCount = Math.max(2, Math.floor(span / 4.2));
+            const barrierLat = HALF_ROAD + 5.6;
+            for (let b = 0; b < barrierCount && brIdx < maxBarriers; b++) {
+                const sb = sStart + ((b + 0.5) / barrierCount) * span;
+                const bf = track.getFrameAt(sb);
+                const bp = bf.pos.clone().addScaledVector(bf.right, side * barrierLat);
+                if (minTrackDistSq(bp.x, bp.z) < safeClearSq) continue;
+
+                const by = bp.y + getVergeDropAt(barrierLat);
+                const yaw = Math.atan2(bf.tangent.x, bf.tangent.z);
+
+                dummy.position.set(bp.x, by + 0.78, bp.z);
+                dummy.rotation.set(0, yaw, 0);
+                dummy.scale.set(1, 1, 1);
+                dummy.updateMatrix();
+                barrierRailInst.setMatrixAt(brIdx++, dummy.matrix);
+
+                if (bpIdx + 1 < maxBarriers * 2) {
+                    const p1 = bp.clone().addScaledVector(bf.tangent, -1.5);
+                    dummy.position.set(p1.x, by + 0.54, p1.z);
+                    dummy.rotation.set(0, 0, 0);
+                    dummy.updateMatrix();
+                    barrierPostInst.setMatrixAt(bpIdx++, dummy.matrix);
+
+                    const p2 = bp.clone().addScaledVector(bf.tangent, 1.5);
+                    dummy.position.set(p2.x, by + 0.54, p2.z);
+                    dummy.updateMatrix();
+                    barrierPostInst.setMatrixAt(bpIdx++, dummy.matrix);
+                }
+            }
+
+            // Optional colorful rally canopy tents behind the crowd
+            if (zone.withTents) {
+                const tentLat = HALF_ROAD + 8.9;
+                const tentFracs = [0.28, 0.72];
+                tentFracs.forEach((tf, tfi) => {
+                    const sf = track.getFrameAt(sStart + span * tf);
+                    const tp = sf.pos.clone().addScaledVector(sf.right, side * tentLat);
+                    if (minTrackDistSq(tp.x, tp.z) < safeClearSq) return;
+                    const ty = tp.y + getVergeDropAt(tentLat);
+                    const tentGrp = new THREE.Group();
+                    tentGrp.position.set(tp.x, ty, tp.z);
+                    tentGrp.rotation.y = Math.atan2(-side * sf.right.x, -side * sf.right.z) + Math.PI * 0.25;
+
+                    const roof = new THREE.Mesh(
+                        tentRoofGeo,
+                        new THREE.MeshStandardMaterial({ color: srgb(tentColors[(zIdx + tfi + sSideIdx) % tentColors.length]), roughness: 0.72 })
+                    );
+                    roof.position.y = 2.95;
+                    tentGrp.add(roof);
+
+                    [[-1.6, -1.6], [1.6, -1.6], [-1.6, 1.6], [1.6, 1.6]].forEach(([px, pz]) => {
+                        const pole = new THREE.Mesh(tentPoleGeo, tentPoleMat);
+                        pole.position.set(px, 1.25, pz);
+                        tentGrp.add(pole);
+                    });
+                    world.add(tentGrp);
+                });
+            }
+
+            // Colorful low-poly cheering spectators behind the barrier
+            for (let k = 0; k < zone.density && spIdx < maxSpecs; k++) {
+                const frac = (k + 0.15 + Math.random() * 0.7) / zone.density;
+                const s = sStart + frac * span;
+                const f = track.getFrameAt(s);
+                const rowOff = (k % 2 === 0 ? 6.3 : 7.3) + Math.random() * 0.8;
+                const latDist = HALF_ROAD + rowOff;
+                const spPos = f.pos.clone().addScaledVector(f.right, side * latDist);
+                if (minTrackDistSq(spPos.x, spPos.z) < safeClearSq) continue;
+
+                const groundY = spPos.y + getVergeDropAt(latDist);
+                const sc = 0.88 + Math.random() * 0.24;
+                const faceYaw = Math.atan2(-side * f.right.x, -side * f.right.z) + (Math.random() - 0.5) * 0.45;
+                const outfitHex = outfitPalette[(spIdx * 3 + zIdx) % outfitPalette.length];
+                const skinHex = skinPalette[(spIdx + k) % skinPalette.length];
+
+                const idx = spIdx++;
+                specBodyInst.setColorAt(idx, srgb(outfitHex));
+                specHeadInst.setColorAt(idx, srgb(skinHex));
+                specArmInst.setColorAt(idx, srgb(outfitHex));
+
+                dummy.position.set(spPos.x, groundY + 0.52 * sc, spPos.z);
+                dummy.rotation.set(0, faceYaw, 0);
+                dummy.scale.set(sc, sc, sc);
+                dummy.updateMatrix();
+                specBodyInst.setMatrixAt(idx, dummy.matrix);
+
+                dummy.position.set(spPos.x, groundY + 1.22 * sc, spPos.z);
+                dummy.rotation.set(0, faceYaw, 0);
+                dummy.scale.set(sc, sc, sc);
+                dummy.updateMatrix();
+                specHeadInst.setMatrixAt(idx, dummy.matrix);
+
+                const armX = spPos.x + Math.cos(faceYaw) * 0.28 * sc;
+                const armZ = spPos.z - Math.sin(faceYaw) * 0.28 * sc;
+                dummy.position.set(armX, groundY + 1.05 * sc, armZ);
+                dummy.rotation.set(0, faceYaw, 0.35);
+                dummy.scale.set(sc, sc, sc);
+                dummy.updateMatrix();
+                specArmInst.setMatrixAt(idx, dummy.matrix);
+
+                clusterItems.push({
+                    idx,
+                    x: spPos.x,
+                    y: groundY,
+                    z: spPos.z,
+                    armX,
+                    armZ,
+                    yaw: faceYaw,
+                    sc,
+                    phase: Math.random() * Math.PI * 2,
+                    speed: 5.5 + Math.random() * 3.5
+                });
+                cxSum += spPos.x;
+                cySum += groundY;
+                czSum += spPos.z;
+            }
+
+            if (clusterItems.length > 0) {
+                spectatorClusters.push({
+                    center: new THREE.Vector3(
+                        cxSum / clusterItems.length,
+                        cySum / clusterItems.length,
+                        czSum / clusterItems.length
+                    ),
+                    items: clusterItems
+                });
+            }
+        });
+    });
+
+    specBodyInst.count = spIdx;
+    specHeadInst.count = spIdx;
+    specArmInst.count = spIdx;
+    barrierPostInst.count = bpIdx;
+    barrierRailInst.count = brIdx;
+    if (specBodyInst.instanceColor) specBodyInst.instanceColor.needsUpdate = true;
+    if (specHeadInst.instanceColor) specHeadInst.instanceColor.needsUpdate = true;
+    if (specArmInst.instanceColor) specArmInst.instanceColor.needsUpdate = true;
+    world.add(barrierPostInst, barrierRailInst, specBodyInst, specHeadInst, specArmInst);
+
+    function updateSpectators(timeSec, focusPos) {
+        if (!focusPos || spectatorClusters.length === 0) return;
+        let touched = false;
+        for (let c = 0; c < spectatorClusters.length; c++) {
+            const cl = spectatorClusters[c];
+            const dx = cl.center.x - focusPos.x;
+            const dz = cl.center.z - focusPos.z;
+            const distSq = dx * dx + dz * dz;
+            if (distSq > 12100) continue; // > 110m: skip matrix updates
+
+            const excited = distSq < 3025 ? 1.55 : 0.75; // Intensify cheer within 55m
+            const items = cl.items;
+            for (let i = 0; i < items.length; i++) {
+                const it = items[i];
+                const t = timeSec * it.speed * (excited > 1 ? 1.25 : 0.9) + it.phase;
+                const hop = Math.max(0, Math.sin(t)) * 0.17 * excited;
+                const wave = 0.25 + Math.sin(t * 1.7) * 0.55 * excited;
+
+                dummy.position.set(it.x, it.y + 0.52 * it.sc + hop, it.z);
+                dummy.rotation.set(0, it.yaw, Math.sin(t * 0.5) * 0.05);
+                dummy.scale.set(it.sc, it.sc, it.sc);
+                dummy.updateMatrix();
+                specBodyInst.setMatrixAt(it.idx, dummy.matrix);
+
+                dummy.position.set(it.x, it.y + 1.22 * it.sc + hop * 1.05, it.z);
+                dummy.rotation.set(0, it.yaw, 0);
+                dummy.updateMatrix();
+                specHeadInst.setMatrixAt(it.idx, dummy.matrix);
+
+                dummy.position.set(it.armX, it.y + 1.08 * it.sc + hop + Math.max(0, Math.sin(t * 1.7)) * 0.14, it.armZ);
+                dummy.rotation.set(0, it.yaw, wave);
+                dummy.updateMatrix();
+                specArmInst.setMatrixAt(it.idx, dummy.matrix);
+            }
+            touched = true;
+        }
+        if (touched) {
+            specBodyInst.instanceMatrix.needsUpdate = true;
+            specHeadInst.instanceMatrix.needsUpdate = true;
+            specArmInst.instanceMatrix.needsUpdate = true;
+        }
+    }
+
     // G. BONUS FLOATING REPAIR WRENCHES, NITRO CANISTERS & COLLECTIBLE FUEL BOTTLES
     const nitroPickups = [];
     const bottleGeo = new THREE.OctahedronGeometry(0.95, 0);
@@ -787,7 +1038,7 @@ export function buildBorneoWorld(scene, track) {
         });
     }
 
-    return { potholes, samplePotholeDepth, nitroPickups, fuelPickups, riverWaterTex, obstacles, obstacleGrid, obstacleCellSize };
+    return { potholes, samplePotholeDepth, nitroPickups, fuelPickups, riverWaterTex, obstacles, obstacleGrid, obstacleCellSize, updateSpectators };
 }
 
 /* =====================================================================

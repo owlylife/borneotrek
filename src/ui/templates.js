@@ -23,7 +23,10 @@ export const ICONS = {
     close: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`,
     refresh: `<svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>`,
     trash: `<svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>`,
-    tag: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>`
+    tag: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>`,
+    gamepad: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="12" x2="10" y2="12"/><line x1="8" y1="10" x2="8" y2="14"/><line x1="15" y1="13" x2="15.01" y2="13"/><line x1="18" y1="11" x2="18.01" y2="11"/><rect x="2" y="6" width="20" height="12" rx="3"/></svg>`,
+    recover: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>`,
+    rotatePhone: `<svg class="w-16 h-16 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2" width="10" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>`
 };
 
 export function getUITemplate() {
@@ -117,6 +120,9 @@ export function getUITemplate() {
             <!-- TOP RIGHT: Compact Icon Controls & Track Minimap -->
             <div class="flex flex-col items-end gap-2 shrink-0">
                 <div class="flex items-center gap-1 sm:gap-1.5 pointer-events-auto">
+                    <button id="btn-touch-toggle" title="Toggle Touch Controls" class="a8-btn px-2 sm:px-2.5 py-1.5 text-[10px]">
+                        <span class="a8-unskew">${ICONS.gamepad}</span>
+                    </button>
                     <button id="btn-cam" title="Camera (C)" class="a8-btn px-2 sm:px-2.5 py-1.5 text-[10px]">
                         <span class="a8-unskew">${ICONS.cam}</span>
                     </button>
@@ -136,14 +142,17 @@ export function getUITemplate() {
         </div>
 
         <!-- CENTER COUNTDOWN + EVENT CALLOUTS -->
-        <div class="flex flex-col items-center justify-start flex-1 pointer-events-none relative pt-2">
-            <div id="countdown-display" class="hidden mt-8 a8-panel-solid border-2 border-[#ff4d00] px-9 py-2.5 font-display italic text-6xl sm:text-8xl font-black text-white shadow-[0_0_40px_rgba(255,77,0,0.45)]"></div>
+        <div class="flex flex-col items-center justify-start flex-1 min-h-0 pointer-events-none relative pt-1 sm:pt-2">
+            <div id="countdown-display" class="hidden mt-4 sm:mt-8 a8-panel-solid border-2 border-[#ff4d00] px-8 sm:px-11 py-2 sm:py-3 flex-col items-center gap-0.5 shadow-[0_0_40px_rgba(255,77,0,0.45)]">
+                <span id="countdown-num" class="a8-unskew font-display italic text-5xl sm:text-8xl font-black text-white leading-none">3</span>
+                <span id="countdown-sub" class="a8-unskew font-mono-tech text-[9px] sm:text-[11px] font-extrabold tracking-[0.22em] text-[#00e5ff] uppercase">ENGINES READY</span>
+            </div>
             <div id="event-banners" class="flex flex-col items-center gap-1.5 mt-2"></div>
         </div>
 
         <!-- UNOBSTRUCTED BOTTOM-CENTER MATH GATE POPUP -->
-        <div class="fixed left-1/2 -translate-x-1/2 bottom-20 lg:bottom-4 z-20 pointer-events-none flex justify-center w-auto max-w-[92vw]">
-            <div id="math-popup" class="hidden flex-col a8-panel-solid border-[#00e5ff]/70 min-w-[230px] sm:min-w-[285px] overflow-hidden">
+        <div class="fixed left-1/2 -translate-x-1/2 bottom-24 lg:bottom-4 z-20 pointer-events-none flex justify-center w-auto max-w-[92vw]">
+            <div id="math-popup" class="hidden flex-col a8-panel-solid border-[#00e5ff]/70 min-w-[220px] sm:min-w-[285px] overflow-hidden">
                 <div class="flex items-stretch">
                     <div class="bg-gradient-to-br from-[#ff4d00] to-[#ff7b00] text-[#0b0e14] px-3 py-2 flex items-center justify-center">
                         ${ICONS.math}
@@ -160,18 +169,25 @@ export function getUITemplate() {
             </div>
         </div>
 
-        <!-- BOTTOM HUD ROW: Controls (Left) + Asphalt 8 Speed/Gear/Boost Cluster (Right) -->
+        <!-- BOTTOM HUD ROW: Multi-Touch Left/Right + Desktop Key Hints + Pedals & Speedometer -->
         <div class="w-full flex items-end justify-between gap-2">
-            <!-- Mobile Touch Left/Right + Minimal Desktop Key Hints -->
-            <div class="flex items-center gap-2 pointer-events-auto">
-                <button id="touch-left" class="touch-pad-btn w-13 h-13 sm:w-14 sm:h-14 md:hidden flex items-center justify-center">
-                    <span class="a8-unskew">${ICONS.chevLeft}</span>
-                </button>
-                <button id="touch-right" class="touch-pad-btn w-13 h-13 sm:w-14 sm:h-14 md:hidden flex items-center justify-center">
-                    <span class="a8-unskew">${ICONS.chevRight}</span>
-                </button>
+            <!-- Left: Multi-Touch Steering + Recover OR Desktop Key Hints -->
+            <div class="flex items-end gap-2">
+                <div id="touch-controls-left" class="touch-pad-group hidden flex-col items-start gap-1.5 pointer-events-auto">
+                    <button id="touch-recover" title="Recover to Track (R)" class="touch-pad-btn touch-pad-recover px-2.5 h-8 flex items-center justify-center gap-1.5">
+                        <span class="a8-unskew flex items-center gap-1 font-display text-[9px] sm:text-[10px] font-black">${ICONS.recover}<span>RECOVER</span></span>
+                    </button>
+                    <div class="flex items-center gap-2">
+                        <button id="touch-left" aria-label="Steer Left" class="touch-pad-btn touch-pad-steer w-14 h-14 sm:w-16 sm:h-16 flex items-center justify-center">
+                            <span class="a8-unskew">${ICONS.chevLeft}</span>
+                        </button>
+                        <button id="touch-right" aria-label="Steer Right" class="touch-pad-btn touch-pad-steer w-14 h-14 sm:w-16 sm:h-16 flex items-center justify-center">
+                            <span class="a8-unskew">${ICONS.chevRight}</span>
+                        </button>
+                    </div>
+                </div>
 
-                <div class="hidden md:flex items-center gap-2.5 a8-tile px-3 py-1 text-[10px] font-mono-tech text-[#8b9bb4] opacity-85">
+                <div id="desktop-key-hints" class="hidden md:flex items-center gap-2.5 a8-tile px-3 py-1 text-[10px] font-mono-tech text-[#8b9bb4] opacity-85">
                     <div class="a8-unskew flex items-center gap-2.5">
                         <span><kbd class="text-white font-bold">WASD</kbd></span>
                         <span class="text-white/20">·</span>
@@ -179,23 +195,15 @@ export function getUITemplate() {
                         <span class="text-white/20">·</span>
                         <span><kbd class="text-[#00e5ff] font-bold">SPACE</kbd> NITRO</span>
                         <span class="text-white/20">·</span>
+                        <span><kbd class="text-white font-bold">R</kbd> RECOVER</span>
+                        <span class="text-white/20">·</span>
                         <span><kbd class="text-white font-bold">C</kbd> CAM</span>
                     </div>
                 </div>
             </div>
 
-            <!-- Right: Mobile Drift/Nitro + Desktop Speedometer/Gear/Boost & Auto-Gas -->
+            <!-- Right: Speedometer/Gear/Boost + Multi-Touch Drift/Nitro/Brake/Gas -->
             <div class="flex items-end gap-2">
-                <!-- Mobile Touch Drift/Nitro -->
-                <div class="flex items-center gap-1.5 sm:gap-2 pointer-events-auto md:hidden">
-                    <button id="touch-drift" class="touch-pad-btn px-3 sm:px-3.5 h-13 sm:h-14 flex items-center justify-center">
-                        <span class="a8-unskew font-display text-[10px] sm:text-[11px] font-black">DRIFT</span>
-                    </button>
-                    <button id="touch-nitro" class="touch-pad-btn px-3 sm:px-3.5 h-13 sm:h-14 flex items-center justify-center border-[#ff4d00] text-[#ff4d00]">
-                        <span class="a8-unskew font-display text-[10px] sm:text-[11px] font-black flex items-center gap-1">${ICONS.nitro}</span>
-                    </button>
-                </div>
-
                 <!-- Sleek Asphalt 8 Speed / Gear / Boost Cluster -->
                 <div class="flex flex-col items-end gap-1.5">
                     <div class="hidden md:flex items-center pointer-events-auto">
@@ -226,6 +234,32 @@ export function getUITemplate() {
                         </div>
                     </div>
                 </div>
+
+                <!-- Multi-Touch Right Pedals: Drift + Nitro above Brake/Rev + Gas -->
+                <div id="touch-controls-right" class="touch-pad-group hidden flex-col items-end gap-1.5 pointer-events-auto">
+                    <div class="flex items-center gap-1.5">
+                        <button id="touch-drift" class="touch-pad-btn px-3 h-9 flex items-center justify-center">
+                            <span class="a8-unskew font-display text-[10px] font-black">DRIFT</span>
+                        </button>
+                        <button id="touch-nitro" class="touch-pad-btn px-3 h-9 flex items-center justify-center border-[#00e5ff]/60 text-[#00e5ff]">
+                            <span class="a8-unskew font-display text-[10px] font-black flex items-center gap-1">${ICONS.nitro}<span>NITRO</span></span>
+                        </button>
+                    </div>
+                    <div class="flex items-center gap-1.5 sm:gap-2">
+                        <button id="touch-brake" aria-label="Brake or Reverse" class="touch-pad-btn touch-pad-brake w-14 h-14 sm:w-16 sm:h-16 flex items-center justify-center">
+                            <span class="a8-unskew flex flex-col items-center leading-tight">
+                                <span class="font-display text-[10px] sm:text-[11px] font-black">BRK</span>
+                                <span class="font-mono-tech text-[8px] opacity-75">REV</span>
+                            </span>
+                        </button>
+                        <button id="touch-gas" aria-label="Accelerate" class="touch-pad-btn touch-pad-gas w-16 h-14 sm:w-20 sm:h-16 flex items-center justify-center">
+                            <span class="a8-unskew flex flex-col items-center leading-tight">
+                                ${ICONS.pedal}
+                                <span class="font-display text-[10px] sm:text-[11px] font-black">GAS</span>
+                            </span>
+                        </button>
+                    </div>
+                </div>
             </div>
         </div>
     </div>
@@ -236,13 +270,20 @@ export function getUITemplate() {
     <div id="menu-overlay" class="fixed inset-0 z-20 flex flex-col justify-between pointer-events-none">
 
         <!-- SLIM FLOATING TOP BAR -->
-        <div class="w-full px-3 py-2 sm:px-5 sm:py-3 flex flex-wrap items-center justify-between gap-2 pointer-events-auto bg-gradient-to-b from-[#0b0e14]/85 via-[#0b0e14]/40 to-transparent">
-            <!-- Compact Angled Brand Wordmark -->
-            <div class="flex items-center gap-2">
-                <span class="w-1.5 h-6 bg-[#ff4d00] a8-skew inline-block"></span>
-                <h1 class="font-display italic text-lg sm:text-2xl font-black tracking-wider leading-none uppercase">
-                    <span class="text-white">BORNEO</span><span class="text-[#ff4d00]">TREK</span>
-                </h1>
+        <div class="garage-topbar w-full px-3 py-2 sm:px-5 sm:py-2.5 flex flex-wrap items-center justify-between gap-2 pointer-events-auto bg-gradient-to-b from-[#0b0e14]/88 via-[#0b0e14]/45 to-transparent">
+            <!-- Compact Angled Brand Wordmark + Persistent Home Driver Name Box -->
+            <div class="flex items-center gap-2 sm:gap-3 min-w-0">
+                <div class="flex items-center gap-2 shrink-0">
+                    <span class="w-1.5 h-6 bg-[#ff4d00] a8-skew inline-block"></span>
+                    <h1 class="font-display italic text-base sm:text-2xl font-black tracking-wider leading-none uppercase">
+                        <span class="text-white">BORNEO</span><span class="text-[#ff4d00]">TREK</span>
+                    </h1>
+                </div>
+                <div id="home-driver-box" class="a8-skew flex items-center gap-1.5 bg-[#0b0e14]/85 border border-[#00e5ff]/35 px-2 py-1 min-w-[128px] sm:min-w-[168px]">
+                    <span class="a8-unskew text-[#00e5ff] shrink-0" title="Driver Name">${ICONS.tag}</span>
+                    <label for="home-driver-input" class="a8-unskew hidden md:inline font-display text-[8px] font-bold tracking-wider text-[#8b9bb4] shrink-0">DRIVER</label>
+                    <input id="home-driver-input" type="text" maxlength="20" autocomplete="off" spellcheck="false" placeholder="SABAH_ACE" class="a8-unskew a8-lb-input w-24 sm:w-28 px-1.5 py-0.5 text-[10px]" />
+                </div>
             </div>
 
             <!-- Icon-Driven Category Filter Pills -->
@@ -379,7 +420,7 @@ export function getUITemplate() {
                 <div class="a8-hairline-h"></div>
 
                 <!-- 5 Labeled Icon Stat Rows with Angled Fill Bars -->
-                <div class="flex flex-col gap-1.5 sm:gap-2">
+                <div class="car-stats-grid flex flex-col gap-1.5 sm:gap-2">
                     <!-- 1. Top Speed -->
                     <div class="flex flex-col gap-1">
                         <div class="flex items-center justify-between gap-2">
@@ -437,7 +478,7 @@ export function getUITemplate() {
                     </div>
 
                     <!-- 5. Power (HP & Torque) -->
-                    <div class="flex flex-col gap-1">
+                    <div class="car-stat-power flex flex-col gap-1">
                         <div class="flex items-center justify-between gap-2">
                             <span class="flex items-center gap-1.5 text-[#00e5ff]">
                                 ${ICONS.power}
@@ -612,6 +653,27 @@ export function getUITemplate() {
                     <span class="a8-unskew">MAIN GARAGE</span>
                 </button>
             </div>
+        </div>
+    </div>
+
+    <!-- =====================================================================
+         FORCED LANDSCAPE OVERLAY (SMARTPHONE PORTRAIT LOCK GUARD)
+         ===================================================================== -->
+    <div id="rotate-overlay" class="fixed inset-0 z-[999] hidden flex-col items-center justify-center bg-[#0b0e14]/96 backdrop-blur-md p-6 text-center pointer-events-auto">
+        <div class="a8-panel-solid border-t-2 border-t-[#ff4d00] max-w-sm w-full p-6 flex flex-col items-center gap-4">
+            <div class="rotate-phone-anim text-[#00e5ff]">
+                ${ICONS.rotatePhone}
+            </div>
+            <div class="flex flex-col gap-1.5">
+                <span class="font-mono-tech text-[10px] font-bold tracking-[0.22em] text-[#ffb300] uppercase">LANDSCAPE MODE REQUIRED</span>
+                <h2 class="font-display italic text-2xl font-black text-white tracking-wider uppercase">ROTATE YOUR PHONE</h2>
+                <p class="font-mono-tech text-[11px] text-[#8b9bb4] leading-relaxed">
+                    TURN YOUR DEVICE HORIZONTALLY FOR FULL BORNEOTREK COCKPIT &amp; MULTI-TOUCH CONTROLS.
+                </p>
+            </div>
+            <button id="btn-lock-landscape" class="a8-btn-race py-2.5 text-xs">
+                <span class="a8-unskew">LOCK LANDSCAPE &#9654;</span>
+            </button>
         </div>
     </div>
 `;

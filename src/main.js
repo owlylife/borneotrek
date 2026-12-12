@@ -8,8 +8,13 @@ const gameCanvas = document.getElementById('game-canvas');
 const fxCanvas = document.getElementById('fx-canvas');
 const fxCtx = fxCanvas.getContext('2d');
 
+const isTouchDevice = () => (typeof window !== 'undefined')
+    && ((window.matchMedia && window.matchMedia('(pointer: coarse)').matches)
+        || 'ontouchstart' in window
+        || (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0));
+
 const renderer = new THREE.WebGLRenderer({ canvas: gameCanvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isTouchDevice() ? 1.5 : 2));
 renderer.outputEncoding = THREE.sRGBEncoding;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.14;
@@ -103,8 +108,11 @@ let lapChoiceIdx = 2;
 let totalLaps = lapChoices[lapChoiceIdx];
 let autoGas = true;
 let cameraMode = 0;
+const COUNTDOWN_DURATION = 3.2;
 let countdownTimer = 0;
 let lastCountNum = 4;
+let goHideTimer = null;
+let orientationBlocked = false;
 let raceTime = 0;
 let camShake = 0;
 let showcaseAngle = 0.58;
@@ -293,15 +301,58 @@ function resetPickups() {
     worldFeatures.fuelPickups.forEach(fp => { fp.cooldown = 0; fp.mesh.visible = true; });
 }
 
+function tryLockLandscape() {
+    try {
+        const root = document.documentElement;
+        if (isTouchDevice() && root && root.requestFullscreen && !document.fullscreenElement) {
+            root.requestFullscreen().catch(() => {});
+        }
+        if (screen && screen.orientation && typeof screen.orientation.lock === 'function') {
+            screen.orientation.lock('landscape').catch(() => {});
+        }
+    } catch (_) {}
+}
+
+function checkOrientationLock() {
+    const mobilePortrait = isTouchDevice() && window.innerWidth < 1024 && window.innerHeight > window.innerWidth;
+    if (mobilePortrait !== orientationBlocked) {
+        orientationBlocked = mobilePortrait;
+        ui.setRotateOverlayVisible(orientationBlocked);
+        if (orientationBlocked) {
+            audio.muteContinuous();
+            input.up = false;
+            input.down = false;
+            input.left = false;
+            input.right = false;
+            input.drift = false;
+        } else {
+            lastFrameTime = performance.now();
+            if (gameState === 'RACING' || gameState === 'COUNTDOWN') {
+                audio.resume();
+            }
+        }
+    }
+}
+
 function startRace() {
     audio.init();
+    tryLockLandscape();
+    if (goHideTimer) {
+        clearTimeout(goHideTimer);
+        goHideTimer = null;
+    }
+    input.up = false;
+    input.down = false;
+    input.left = false;
+    input.right = false;
+    input.drift = false;
     gameState = 'COUNTDOWN';
     rebuildRacers();
     resetPickups();
     mathGates.reset();
     ui.clearBanners();
     raceTime = 0;
-    countdownTimer = 3.4;
+    countdownTimer = COUNTDOWN_DURATION;
     lastCountNum = 4;
     gameCanvas.style.cursor = 'default';
     ui.setScreen('COUNTDOWN');
@@ -414,6 +465,48 @@ function updateCamera(dt) {
     garageKeyLight.intensity = 0;
     garageRimLight.intensity = 0;
 
+    if (gameState === 'COUNTDOWN') {
+        const rawT = THREE.MathUtils.clamp(1 - countdownTimer / COUNTDOWN_DURATION, 0, 1);
+        const easedT = rawT * rawT * (3 - 2 * rawT);
+        const angle = THREE.MathUtils.lerp(0.58, Math.PI, easedT);
+        const radius = THREE.MathUtils.lerp(6.4, 8.6, easedT);
+        const height = THREE.MathUtils.lerp(1.55, 2.7, easedT);
+
+        const orbitPos = carWorld.clone()
+            .addScaledVector(f.tangent, Math.cos(angle) * radius)
+            .addScaledVector(f.right, Math.sin(angle) * radius)
+            .addScaledVector(f.up, height);
+        const orbitLook = carWorld.clone()
+            .addScaledVector(f.tangent, THREE.MathUtils.lerp(0.6, 12.0, easedT))
+            .addScaledVector(f.up, THREE.MathUtils.lerp(0.95, 1.65, easedT));
+
+        let backDist = 9.2, heightDist = 3.6, lookAhead = 25;
+        if (cameraMode === 1) { backDist = 6.8; heightDist = 2.4; lookAhead = 30; }
+        else if (cameraMode === 2) { backDist = -0.2; heightDist = 1.9; lookAhead = 38; }
+
+        const chasePos = carWorld.clone()
+            .addScaledVector(f.tangent, -backDist)
+            .addScaledVector(f.up, heightDist);
+        const chaseLook = carWorld.clone()
+            .addScaledVector(f.tangent, lookAhead)
+            .addScaledVector(f.up, cameraMode === 2 ? 1.5 : 1.9);
+
+        const blend = THREE.MathUtils.smoothstep(rawT, 0.68, 1.0);
+        camPosSmooth.lerpVectors(orbitPos, chasePos, blend);
+        camLookSmooth.lerpVectors(orbitLook, chaseLook, blend);
+
+        camera.position.copy(camPosSmooth);
+        const minCamY = carWorld.y + 1.25;
+        if (camera.position.y < minCamY) camera.position.y = minCamY;
+        camera.up.lerp(f.up, Math.min(1, dt * 8));
+        camera.lookAt(camLookSmooth);
+
+        const targetFov = THREE.MathUtils.lerp(48, cameraMode === 2 ? 74 : 62, blend);
+        camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, Math.min(1, dt * 8));
+        camera.updateProjectionMatrix();
+        return;
+    }
+
     const speedNorm = THREE.MathUtils.clamp(playerRacer.speed / 55, 0, 1.25);
     const targetFov = (cameraMode === 2 ? 74 : 62)
         + speedNorm * 14
@@ -468,7 +561,7 @@ function animate(now) {
     const dt = Math.min(0.05, Math.max(0.001, (now - lastFrameTime) * 0.001));
     lastFrameTime = now;
 
-    if (gameState === 'PAUSED') {
+    if (orientationBlocked || gameState === 'PAUSED') {
         renderer.render(scene, camera);
         return;
     }
@@ -476,6 +569,9 @@ function animate(now) {
     if (worldFeatures.riverWaterTex) {
         worldFeatures.riverWaterTex.offset.x += dt * 0.45;
         worldFeatures.riverWaterTex.offset.y -= dt * 0.12;
+    }
+    if (worldFeatures.updateSpectators) {
+        worldFeatures.updateSpectators(now * 0.001, playerRacer ? playerRacer.visual.root.position : null);
     }
 
     for (let i = 0; i < worldFeatures.nitroPickups.length; i++) {
@@ -502,19 +598,42 @@ function animate(now) {
 
     if (gameState === 'COUNTDOWN') {
         countdownTimer -= dt;
-        const num = Math.ceil(countdownTimer);
+        const num = countdownTimer <= 0 ? 0 : Math.max(1, Math.min(3, Math.ceil((countdownTimer / COUNTDOWN_DURATION) * 3)));
         if (num !== lastCountNum && num >= 0) {
             lastCountNum = num;
             if (num > 0) {
-                ui.setCountdown(String(num), true);
-                audio.playCountdown(false);
+                ui.setCountdown(String(num), true, String(num));
+                audio.playCountdown(false, num);
             } else {
-                ui.setCountdown('GO!', true);
-                audio.playCountdown(true);
+                ui.setCountdown('GO!', true, 'go');
+                audio.playCountdown(true, 0);
                 gameState = 'RACING';
-                setTimeout(() => { ui.setCountdown('', false); }, 800);
+                if (goHideTimer) clearTimeout(goHideTimer);
+                goHideTimer = setTimeout(() => {
+                    ui.setCountdown('', false);
+                    goHideTimer = null;
+                }, 750);
             }
         }
+        const elapsed = COUNTDOWN_DURATION - Math.max(0, countdownTimer);
+        const revBlip = Math.max(0, Math.sin(elapsed * 5.2)) * 0.34;
+        audio.update({
+            speed: 0,
+            topSpeedMs: playerRacer ? playerRacer.topSpeedMs : 50,
+            speedRatio: 0,
+            throttleInput: revBlip,
+            brakeInput: 0,
+            boostLevel: playerRacer && playerRacer.spec.isEV ? 1.0 : (0.25 + revBlip * 0.4),
+            isDrifting: false,
+            nitroState: 0,
+            surfaceType: playerRacer ? playerRacer.currentSurface.type : 'asphalt',
+            isAirborne: false,
+            airborneTime: 0,
+            spec: playerRacer ? playerRacer.spec : VEHICLE_CATALOG[0],
+            dt,
+            countdown: true,
+            active: gameState === 'COUNTDOWN'
+        });
         ui.updateHUD({ playerRacer, racers, track, totalLaps, raceTime, playerRank: getPlayerRank() });
     } else if (gameState === 'RACING' || gameState === 'FINISHED') {
         if (gameState === 'RACING') raceTime += dt;
@@ -559,13 +678,19 @@ function animate(now) {
 
 function handleResize() {
     const w = window.innerWidth, h = window.innerHeight;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isTouchDevice() ? 1.5 : 2));
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     renderer.setSize(w, h, false);
     fxCanvas.width = w;
     fxCanvas.height = h;
+    checkOrientationLock();
 }
 window.addEventListener('resize', handleResize);
+window.addEventListener('orientationchange', () => setTimeout(handleResize, 60));
+if (typeof screen !== 'undefined' && screen.orientation && typeof screen.orientation.addEventListener === 'function') {
+    screen.orientation.addEventListener('change', () => setTimeout(handleResize, 60));
+}
 
 function toggleSound() {
     const next = !audio.enabled;
@@ -592,6 +717,7 @@ window.addEventListener('keydown', e => {
     if (e.code === 'KeyD' || e.code === 'ArrowRight') input.right = true;
     if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') input.drift = true;
     if (e.code === 'Space' && !e.repeat && gameState === 'RACING' && playerRacer) playerRacer.activateNitro();
+    if (e.code === 'KeyR' && !e.repeat && gameState === 'RACING' && playerRacer) playerRacer.recoverToTrack();
     if (e.code === 'KeyC' && !e.repeat) cameraMode = (cameraMode + 1) % 3;
     if (e.code === 'KeyM' && !e.repeat) toggleSound();
     if (e.code === 'Escape' && !e.repeat) {
@@ -655,9 +781,14 @@ ui.mount({
     onTouchInput: (key, val) => { input[key] = val; },
     onActivateNitro: () => {
         if (gameState === 'RACING' && playerRacer) playerRacer.activateNitro();
-    }
+    },
+    onRecoverTrack: () => {
+        if (gameState === 'RACING' && playerRacer) playerRacer.recoverToTrack();
+    },
+    onRequestLandscapeLock: tryLockLandscape
 });
 
+audio.bindUnlockGestures();
 handleResize();
 refreshGarageUI();
 rebuildRacers();

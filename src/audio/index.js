@@ -11,6 +11,8 @@ export class BorneoAudio {
         this.enabled = true;
         this.initialized = false;
         this._initPromise = null;
+        this._gesturesBound = false;
+        this._silentUnlocked = false;
 
         this.ctx = null;
         this.compressor = null;
@@ -161,9 +163,55 @@ export class BorneoAudio {
         }
     }
 
+    _kickSilentBuffer() {
+        if (!this.ctx || this._silentUnlocked) return;
+        try {
+            const buf = this.ctx.createBuffer(1, 1, this.ctx.sampleRate || 44100);
+            const src = this.ctx.createBufferSource();
+            src.buffer = buf;
+            src.connect(this.ctx.destination);
+            src.onended = () => {
+                try { src.disconnect(); } catch (_) {}
+            };
+            src.start(0);
+            this._silentUnlocked = true;
+        } catch (_) {}
+    }
+
+    bindUnlockGestures() {
+        if (this._gesturesBound || typeof window === 'undefined') return;
+        this._gesturesBound = true;
+
+        const unlock = () => {
+            if (!this.initialized) {
+                this.init();
+            } else {
+                this.resume();
+            }
+            if (this.initialized && this.ctx && this.ctx.state === 'running' && this._silentUnlocked) {
+                window.removeEventListener('touchstart', unlock, true);
+                window.removeEventListener('pointerdown', unlock, true);
+                window.removeEventListener('keydown', unlock, true);
+            }
+        };
+
+        window.addEventListener('touchstart', unlock, { capture: true, passive: true });
+        window.addEventListener('pointerdown', unlock, { capture: true, passive: true });
+        window.addEventListener('keydown', unlock, { capture: true, passive: true });
+
+        if (typeof document !== 'undefined') {
+            document.addEventListener('visibilitychange', () => {
+                if (!document.hidden && this.enabled) this.resume();
+            });
+        }
+    }
+
     resume() {
-        if (this.ctx && this.ctx.state === 'suspended') {
-            this.ctx.resume().catch(() => {});
+        if (!this.ctx) return;
+        if (this.ctx.state === 'suspended') {
+            this.ctx.resume().then(() => this._kickSilentBuffer()).catch(() => {});
+        } else if (!this._silentUnlocked) {
+            this._kickSilentBuffer();
         }
     }
 
@@ -238,6 +286,16 @@ export class BorneoAudio {
 
             // 1. Update discrete cylinder combustion / hybrid / EV EngineSynth (includes airborne RPM flare & landing catch)
             this.engineSynth.update(telemetry);
+
+            // During 3-2-1 grid countdown, keep engine idle hum active while muting road/nitro buses
+            if (telemetry.countdown) {
+                this.surfaceGain.gain.setTargetAtTime(0.0, now, 0.04);
+                this.riverChurnDepth.gain.setTargetAtTime(0.0, now, 0.04);
+                this.driftToneGain.gain.setTargetAtTime(0.0, now, 0.04);
+                this.nitroGain.gain.setTargetAtTime(0.0, now, 0.04);
+                this.nitroSubGain.gain.setTargetAtTime(0.0, now, 0.04);
+                return;
+            }
 
             // 2. Dynamic Borneo terrain surface audio (silenced cleanly while airborne)
             if (isAirborne) {
@@ -326,20 +384,23 @@ export class BorneoAudio {
         osc.stop(tEnd + 0.015);
     }
 
-    playCountdown(isGo) {
+    playCountdown(isGo, countNum = 1) {
         if (!this.initialized || !this.enabled) return;
         try {
             if (isGo) {
-                // Triumphant GO! / Finish chord: C5, E5, G5, C6
+                // Triumphant GO! / Finish chord: C5, E5, G5, C6 + warm sub punch
                 const freqs = [523.25, 659.25, 783.99, 1046.50];
+                this._triggerVoice(130.81, 0.28, 'sine', 0.14, 0);
                 for (let i = 0; i < freqs.length; i++) {
                     this._triggerVoice(freqs[i], 0.36, 'triangle', 0.095, 0);
                     this._triggerVoice(freqs[i], 0.30, 'sine', 0.055, 0);
                 }
             } else {
-                // Crisp rally start-line transponder beep: G4 + octave overtone
-                this._triggerVoice(392.00, 0.16, 'triangle', 0.13, 0);
-                this._triggerVoice(783.99, 0.11, 'sine', 0.045, 0);
+                // Rising Asphalt 8-style transponder tones: 3 (F4) -> 2 (G4) -> 1 (A4)
+                const base = countNum === 3 ? 349.23 : (countNum === 2 ? 392.00 : 440.00);
+                const dur = countNum === 1 ? 0.19 : 0.16;
+                this._triggerVoice(base, dur, 'triangle', 0.135, 0);
+                this._triggerVoice(base * 2, dur * 0.72, 'sine', 0.05, 0);
             }
         } catch (_) {}
     }
