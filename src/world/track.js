@@ -23,21 +23,35 @@ import { ui } from '../ui/index.js';
    ===================================================================== */
 export class TrackSystem {
     constructor() {
-        // Closed-loop Borneo Sabah rally course with smooth flowing corners (min R > 40m, zero ribbon folds!)
+        // Extended ~5.5 km closed-loop Borneo Sabah rally circuit (26 well-spaced control points)
+        // Coastal sweeps, Sabah Red Dirt S-chicanes, Tamparuli switchbacks, Crocker/Kinabalu climbs & 3 flat river fords
         const controlPts = [
-            new THREE.Vector3(  40,  4.0, -220), // Start / Finish Pothole Asphalt Straight
-            new THREE.Vector3(  40,  5.5,   40),
-            new THREE.Vector3( 130, 11.0,  270), // Sweeping climb into Sabah Red Dirt
-            new THREE.Vector3( 330, 17.5,  390),
-            new THREE.Vector3( 565, 13.5,  325),
-            new THREE.Vector3( 730,  6.0,  155), // Descent toward River Crossing #1
-            new THREE.Vector3( 805,  1.0,  -65), // Level River Valley #1
-            new THREE.Vector3( 775,  4.5, -295),
-            new THREE.Vector3( 660, 14.5, -490), // Highland Gravel Switchback
-            new THREE.Vector3( 455, 19.0, -585), // Highland Summit
-            new THREE.Vector3( 245,  8.5, -555), // Sweeping descent
-            new THREE.Vector3( 185,  1.0, -405), // Level Deep River Ford #2
-            new THREE.Vector3(  75,  3.8, -365)  // Pothole Highway sweep to Start/Finish
+            new THREE.Vector3(   0,  4.0, -220), // [0] Start / Finish Straight (smooth C1 seam t = 0/1)
+            new THREE.Vector3(   0,  4.5,   20), // [1] Fast Coastal Straight
+            new THREE.Vector3(  70,  7.5,  245), // [2] KK Coastal Sweep
+            new THREE.Vector3( 250, 12.0,  385), // [3] Sabah Red Dirt Entry
+            new THREE.Vector3( 445, 16.0,  300), // [4] Technical S-Chicane Left
+            new THREE.Vector3( 640,  4.0,  395), // [5] S-Chicane Right -> Kiulu River Approach
+            new THREE.Vector3( 855,  2.0,  360), // [6] Kiulu River Ford (u = 0.21–0.27)
+            new THREE.Vector3( 980,  2.0,  170), // [7] Kiulu River Exit
+            new THREE.Vector3(1050, 22.0,  -40), // [8] Crocker Scree Gravel Climb (+15%)
+            new THREE.Vector3(1180, 48.0, -170), // [9] Crocker Summit Crest (48m)
+            new THREE.Vector3(1390, 45.0,  -85), // [10] Tamparuli Switchback Hairpin #1
+            new THREE.Vector3(1520, 42.0, -295), // [11] Tamparuli Switchback Hairpin #2
+            new THREE.Vector3(1340, 34.0, -470), // [12] Switchback Exit -> Rainforest Clay
+            new THREE.Vector3(1190, 14.0, -640), // [13] Rainforest Clay Flowing Descent
+            new THREE.Vector3(1010,  2.5, -770), // [14] Kundasang Rapids Approach
+            new THREE.Vector3( 790,  2.0, -830), // [15] Kundasang Rapids Ford (u = 0.57–0.63)
+            new THREE.Vector3( 565,  2.5, -885), // [16] Kundasang Exit
+            new THREE.Vector3( 360, 26.0, -960), // [17] Kinabalu Highlands Climb
+            new THREE.Vector3( 130, 50.0, -940), // [18] Kinabalu Highlands Summit Peak (50m)
+            new THREE.Vector3( -90, 22.0, -880), // [19] Ranau Laterite Trail Flowing Descent
+            new THREE.Vector3(-270,  3.2, -790), // [20] Ranau Valley Approach
+            new THREE.Vector3(-380,  2.0, -630), // [21] Deep River Crossing (u = 0.82–0.87)
+            new THREE.Vector3(-365,  2.0, -475), // [22] Deep River Exit
+            new THREE.Vector3(-250,  6.0, -455), // [23] Valley Gravel Sweep
+            new THREE.Vector3( -95,  5.2, -490), // [24] Pothole Highway Curve
+            new THREE.Vector3(   0,  4.1, -410)  // [25] Final Straight into Start/Finish
         ];
 
         this.curve = new THREE.CatmullRomCurve3(controlPts, true, 'catmullrom', 0.45);
@@ -47,19 +61,19 @@ export class TrackSystem {
         this.minX = Infinity; this.maxX = -Infinity;
         this.minZ = Infinity; this.maxZ = -Infinity;
 
-        // Sample positions and gently level the two river crossings so water sits cleanly flat
+        // Sample positions and smoothly level the three river crossings so water sits cleanly flat
         const rawPts = [];
         const riverLevelY = 0.8;
         for (let i = 0; i < TRACK_SAMPLES; i++) {
             const u = i / TRACK_SAMPLES;
             const p = this.curve.getPointAt(u);
 
-            // Smooth wide transition into river valleys (avoids steep abrupt drops!)
+            // Smooth transition into river valleys (pad = 0.032)
             let riverBlend = 0;
             for (let z = 0; z < SURFACE_ZONES.length; z++) {
                 const zone = SURFACE_ZONES[z];
                 if (zone.type !== 'river') continue;
-                const pad = 0.045;
+                const pad = 0.032;
                 if (u >= zone.start - pad && u <= zone.end + pad) {
                     const enterT = THREE.MathUtils.clamp((u - (zone.start - pad)) / pad, 0, 1);
                     const exitT = THREE.MathUtils.clamp(((zone.end + pad) - u) / pad, 0, 1);
@@ -69,7 +83,7 @@ export class TrackSystem {
                 }
             }
 
-            p.y = THREE.MathUtils.lerp(Math.max(2.2, p.y), riverLevelY, riverBlend);
+            p.y = THREE.MathUtils.lerp(Math.max(2.0, p.y), riverLevelY, riverBlend);
             rawPts.push(p);
 
             if (p.x < this.minX) this.minX = p.x;
@@ -190,17 +204,22 @@ export function buildBorneoWorld(scene, track) {
         sctx.fillRect(sx, sy, sz, sz);
     }
 
+    const trackCenterX = (track.minX + track.maxX) * 0.5;
+    const trackCenterZ = (track.minZ + track.maxZ) * 0.5;
+    const trackMaxSpan = Math.max(track.maxX - track.minX, track.maxZ - track.minZ);
+
     const skyTex = finalizeTex(skyCanvas, false, 4);
     const skyDome = new THREE.Mesh(
-        new THREE.SphereGeometry(2400, 32, 20),
+        new THREE.SphereGeometry(2600, 32, 20),
         new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false })
     );
+    skyDome.position.set(trackCenterX, 0, trackCenterZ);
     world.add(skyDome);
 
     // Low Glowing Borneo Evening Sun + Warm Sunset Halo
     const sunGroup = new THREE.Group();
-    sunGroup.position.set(780, 175, -1520);
-    sunGroup.lookAt(0, 0, 0);
+    sunGroup.position.set(trackCenterX + 780, 175, trackCenterZ - 1650);
+    sunGroup.lookAt(trackCenterX, 0, trackCenterZ);
     const sunCore = new THREE.Mesh(
         new THREE.CircleGeometry(135, 36),
         new THREE.MeshBasicMaterial({ color: 0xffedd5, fog: false })
@@ -215,13 +234,13 @@ export function buildBorneoWorld(scene, track) {
 
     // B. VIVID BORNEO RAINFOREST VALLEY GROUND + TWILIGHT MOUNT KINABALU SILHOUETTES
     const grassTex = createGrassTexture();
-    grassTex.repeat.set(90, 90);
+    grassTex.repeat.set(110, 110);
     const valleyFloor = new THREE.Mesh(
-        new THREE.PlaneGeometry(5600, 5600),
+        new THREE.PlaneGeometry(6800, 6800),
         new THREE.MeshStandardMaterial({ map: grassTex, color: srgb(0x1f6b32), roughness: 0.92, metalness: 0.02 })
     );
     valleyFloor.rotation.x = -Math.PI / 2;
-    valleyFloor.position.y = -4.5;
+    valleyFloor.position.set(trackCenterX, -4.5, trackCenterZ);
     valleyFloor.receiveShadow = true;
     world.add(valleyFloor);
 
@@ -229,11 +248,11 @@ export function buildBorneoWorld(scene, track) {
     const mtnMat = new THREE.MeshStandardMaterial({ color: srgb(0x1e2545), roughness: 0.90, flatShading: true });
     for (let i = 0; i < 24; i++) {
         const ang = (i / 24) * Math.PI * 2;
-        const dist = 1240 + (i % 3) * 160;
+        const dist = trackMaxSpan * 0.65 + 480 + (i % 3) * 180;
         const h = 230 + (i === 18 ? 360 : ((i * 73) % 210));
         const r = 210 + ((i * 47) % 150);
         const mtn = new THREE.Mesh(new THREE.ConeGeometry(r, h, 9), mtnMat);
-        mtn.position.set(380 + Math.cos(ang) * dist, h * 0.44 - 20, -110 + Math.sin(ang) * dist);
+        mtn.position.set(trackCenterX + Math.cos(ang) * dist, h * 0.44 - 20, trackCenterZ + Math.sin(ang) * dist);
         world.add(mtn);
     }
 
@@ -241,7 +260,7 @@ export function buildBorneoWorld(scene, track) {
     const potholes = [];
     SURFACE_ZONES.forEach(zone => {
         if (zone.type !== 'asphalt') return;
-        const count = 16;
+        const count = Math.max(10, Math.round((zone.end - zone.start) * 200));
         for (let i = 0; i < count; i++) {
             const frac = zone.start + ((i + 0.5) / count) * (zone.end - zone.start);
             // Keep the start/finish grid cleanly paved
@@ -302,7 +321,7 @@ export function buildBorneoWorld(scene, track) {
     const embankmentMat = new THREE.MeshStandardMaterial({ color: srgb(0x5c361a), roughness: 0.94, side: THREE.DoubleSide });
     const grassVergeMat = new THREE.MeshStandardMaterial({ map: vergeTex, color: srgb(0x22c55e), roughness: 0.88, side: THREE.DoubleSide });
 
-    function buildSectionRibbon(startIdx, endIdx, leftOff, rightOff, yL, yR, uvU, uvVPerSample, mat, receiveShad = true) {
+    function buildSectionRibbon(startIdx, endIdx, leftOff, rightOff, yL, yR, uvU, uvVPerSample, mat, receiveShad = true, edgeTaper = null) {
         const segCount = endIdx - startIdx;
         if (segCount <= 0) return null;
 
@@ -313,8 +332,19 @@ export function buildBorneoWorld(scene, track) {
         for (let k = 0; k <= segCount; k++) {
             const idx = (startIdx + k) % TRACK_SAMPLES;
             const f = track.frames[idx];
-            const pL = f.pos.clone().addScaledVector(f.right, leftOff).addScaledVector(f.up, yL);
-            const pR = f.pos.clone().addScaledVector(f.right, rightOff).addScaledVector(f.up, yR);
+            let curYL = yL;
+            let curYR = yR;
+            if (edgeTaper) {
+                const edgeN = edgeTaper.edgeSamples || 3;
+                const tIn = Math.min(1, k / edgeN);
+                const tOut = Math.min(1, (segCount - k) / edgeN);
+                const t = Math.min(tIn, tOut);
+                const s = t * t * (3 - 2 * t);
+                curYL = THREE.MathUtils.lerp(edgeTaper.edgeY, yL, s);
+                curYR = THREE.MathUtils.lerp(edgeTaper.edgeY, yR, s);
+            }
+            const pL = f.pos.clone().addScaledVector(f.right, leftOff).addScaledVector(f.up, curYL);
+            const pR = f.pos.clone().addScaledVector(f.right, rightOff).addScaledVector(f.up, curYR);
 
             const v = k * 6;
             positions[v] = pL.x; positions[v + 1] = pL.y; positions[v + 2] = pL.z;
@@ -347,7 +377,7 @@ export function buildBorneoWorld(scene, track) {
         const segCount = endIdx - startIdx;
         if (segCount <= 0) return null;
 
-        const subLong = 2; // ~1.8m longitudinal resolution for crisp jagged pothole rims
+        const subLong = 3; // ~1.5m longitudinal resolution for crisp jagged pothole rims
         const rows = segCount * subLong;
         const cols = 20;   // 1.2m lateral resolution across the 24m road!
         const vertCount = (rows + 1) * (cols + 1);
@@ -361,7 +391,7 @@ export function buildBorneoWorld(scene, track) {
             const exactSample = startIdx + r / subLong;
             const s = ((exactSample / TRACK_SAMPLES) * track.length) % track.length;
             const f = track.getFrameAt(s);
-            const vCoord = (r / subLong) * 0.16;
+            const vCoord = (r / subLong) * 0.18;
 
             for (let c = 0; c <= cols; c++) {
                 const uFrac = c / cols;
@@ -418,26 +448,38 @@ export function buildBorneoWorld(scene, track) {
 
     // Build each terrain zone ribbon cleanly (asphalt gets literal 3D recessed potholes!)
     SURFACE_ZONES.forEach(zone => {
-        const i0 = Math.floor(zone.start * TRACK_SAMPLES);
-        const i1 = Math.min(TRACK_SAMPLES, Math.ceil(zone.end * TRACK_SAMPLES));
+        const i0 = Math.round(zone.start * TRACK_SAMPLES);
+        const i1 = Math.min(TRACK_SAMPLES, Math.round(zone.end * TRACK_SAMPLES));
 
         if (zone.type === 'river') {
-            buildSectionRibbon(i0, i1, -HALF_ROAD - 4, HALF_ROAD + 4, -0.24, -0.24, 1.5, 0.22, surfMaterials.river);
-            buildSectionRibbon(i0, i1, -HALF_ROAD - 42, HALF_ROAD + 42, 0.30, 0.30, 3.5, 0.22, riverWaterMat, false);
+            buildSectionRibbon(i0, i1, -HALF_ROAD - 4, HALF_ROAD + 4, -0.24, -0.24, 1.5, 0.24, surfMaterials.river, true, { edgeSamples: 3, edgeY: 0.0 });
+            buildSectionRibbon(i0, i1, -HALF_ROAD - 42, HALF_ROAD + 42, 0.30, 0.30, 3.5, 0.24, riverWaterMat, false, { edgeSamples: 4, edgeY: -0.06 });
         } else if (zone.type === 'asphalt') {
             buildAsphaltGridWithHoles(i0, i1, surfMaterials.asphalt);
         } else {
-            buildSectionRibbon(i0, i1, -HALF_ROAD, HALF_ROAD, 0, 0, 1, 0.16, surfMaterials[zone.type]);
+            buildSectionRibbon(i0, i1, -HALF_ROAD, HALF_ROAD, 0, 0, 1, 0.18, surfMaterials[zone.type]);
         }
     });
 
-    // Continuous gently sloped 5.2m rally shoulder + outer grassy embankment
-    buildSectionRibbon(0, TRACK_SAMPLES, -HALF_ROAD - 5.2, -HALF_ROAD, -0.38, 0.0, 1.2, 0.22, grassVergeMat);
-    buildSectionRibbon(0, TRACK_SAMPLES, HALF_ROAD, HALF_ROAD + 5.2, 0.0, -0.38, 1.2, 0.22, grassVergeMat);
-    buildSectionRibbon(0, TRACK_SAMPLES, -HALF_ROAD - 16, -HALF_ROAD - 5.2, -5.5, -0.38, 2.0, 0.18, grassVergeMat);
-    buildSectionRibbon(0, TRACK_SAMPLES, HALF_ROAD + 5.2, HALF_ROAD + 16, -0.38, -5.5, 2.0, 0.18, grassVergeMat);
-    buildSectionRibbon(0, TRACK_SAMPLES, -HALF_ROAD - 1.2, -HALF_ROAD, -0.082, 0.005, 1, 0.2, embankmentMat);
-    buildSectionRibbon(0, TRACK_SAMPLES, HALF_ROAD, HALF_ROAD + 1.2, 0.005, -0.082, 1, 0.2, embankmentMat);
+    // Continuous gently sloped 5.2m rally shoulder + outer mountain embankment skirts (grounded even at 50m summits!)
+    const mountainSlopeMat = new THREE.MeshStandardMaterial({ map: vergeTex, color: srgb(0x166534), roughness: 0.94, side: THREE.DoubleSide });
+    buildSectionRibbon(0, TRACK_SAMPLES, -HALF_ROAD - 5.2, -HALF_ROAD, -0.38, 0.0, 1.2, 0.24, grassVergeMat);
+    buildSectionRibbon(0, TRACK_SAMPLES, HALF_ROAD, HALF_ROAD + 5.2, 0.0, -0.38, 1.2, 0.24, grassVergeMat);
+    buildSectionRibbon(0, TRACK_SAMPLES, -HALF_ROAD - 16, -HALF_ROAD - 5.2, -5.5, -0.38, 2.0, 0.20, grassVergeMat);
+    buildSectionRibbon(0, TRACK_SAMPLES, HALF_ROAD + 5.2, HALF_ROAD + 16, -0.38, -5.5, 2.0, 0.20, grassVergeMat);
+    buildSectionRibbon(0, TRACK_SAMPLES, -HALF_ROAD - 56, -HALF_ROAD - 16, -48.0, -5.5, 4.0, 0.16, mountainSlopeMat);
+    buildSectionRibbon(0, TRACK_SAMPLES, HALF_ROAD + 16, HALF_ROAD + 56, -5.5, -48.0, 4.0, 0.16, mountainSlopeMat);
+    buildSectionRibbon(0, TRACK_SAMPLES, -HALF_ROAD - 1.2, -HALF_ROAD, -0.082, 0.005, 1, 0.22, embankmentMat);
+    buildSectionRibbon(0, TRACK_SAMPLES, HALF_ROAD, HALF_ROAD + 1.2, 0.005, -0.082, 1, 0.22, embankmentMat);
+
+    // Exact lateral terrain elevation offset matching the shoulder & mountain slope ribbons above
+    const getVergeDropAt = absLat => {
+        if (absLat <= HALF_ROAD) return 0;
+        const off = absLat - HALF_ROAD;
+        if (off <= 5.2) return -(off / 5.2) * 0.38;
+        if (off <= 16.0) return -0.38 - ((off - 5.2) / 10.8) * (5.5 - 0.38);
+        return -5.5 - (Math.min(off - 16.0, 40.0) / 40.0) * (48.0 - 5.5);
+    };
 
     // Solid obstacle registry + 2D spatial hash grid
     const obstacles = [];
@@ -567,7 +609,7 @@ export function buildBorneoWorld(scene, track) {
         return geo;
     };
 
-    const treeCount = 380;
+    const treeCount = 680;
     const barkTex = createBarkTexture();
     const trunkInst = new THREE.InstancedMesh(
         new THREE.CylinderGeometry(0.42, 0.80, 12.4, 12),
@@ -592,9 +634,10 @@ export function buildBorneoWorld(scene, track) {
 
     const dummy = new THREE.Object3D();
     let tIdx = 0;
-    for (let i = 0; i < TRACK_SAMPLES && tIdx < treeCount; i += 2) {
+    for (let i = 0; i < TRACK_SAMPLES && tIdx < treeCount; i++) {
+        if (i % 3 === 1) continue;
         const f = track.frames[i];
-        const side = (i % 4 === 0) ? -1 : 1;
+        const side = (i % 2 === 0) ? -1 : 1;
         const isRiver = f.surface.type === 'river';
         const extraDist = isRiver ? 24 : (i % 6 === 0 ? 4.4 : 7.5);
         const dist = HALF_ROAD + extraDist + Math.random() * (isRiver ? 36 : 38);
@@ -604,18 +647,21 @@ export function buildBorneoWorld(scene, track) {
         const minClear = HALF_ROAD + 3.4 + 0.78 * sc;
         if (minTrackDistSq(base.x, base.z) < minClear * minClear) continue;
 
-        dummy.position.set(base.x, base.y + 4.8 * sc - 2.5, base.z);
+        const slopeDrop = getVergeDropAt(dist);
+        const groundY = base.y + slopeDrop;
+
+        dummy.position.set(base.x, groundY + 4.6 * sc - 1.2, base.z);
         dummy.rotation.set(0, Math.random() * Math.PI * 2, (Math.random() - 0.5) * 0.06);
         dummy.scale.set(sc, sc, sc);
         dummy.updateMatrix();
         trunkInst.setMatrixAt(tIdx, dummy.matrix);
 
-        dummy.position.set(base.x, base.y + 11.4 * sc - 2.5, base.z);
+        dummy.position.set(base.x, groundY + 11.2 * sc - 1.2, base.z);
         dummy.updateMatrix();
         canopy1Inst.setMatrixAt(tIdx, dummy.matrix);
         canopy1Inst.setColorAt(tIdx, srgb(vividTreeGreens1[tIdx % vividTreeGreens1.length]));
 
-        dummy.position.set(base.x + 1.5 * sc, base.y + 14.2 * sc - 2.5, base.z - 1.2 * sc);
+        dummy.position.set(base.x + 1.5 * sc, groundY + 14.0 * sc - 1.2, base.z - 1.2 * sc);
         dummy.updateMatrix();
         canopy2Inst.setMatrixAt(tIdx, dummy.matrix);
         canopy2Inst.setColorAt(tIdx, srgb(vividTreeGreens2[(tIdx * 3) % vividTreeGreens2.length]));
@@ -629,7 +675,7 @@ export function buildBorneoWorld(scene, track) {
     world.add(trunkInst, canopy1Inst, canopy2Inst);
 
     // High-Detail Organic Mossy Rainforest Boulders (Instanced + Solid Colliders)
-    const rockCount = 220;
+    const rockCount = 380;
     const rockTex = createRockTexture();
     const rockInst = new THREE.InstancedMesh(
         makeOrganicSphereGeo(1.72, 1, 0.18),
@@ -653,7 +699,8 @@ export function buildBorneoWorld(scene, track) {
         const minRockClear = HALF_ROAD + 1.1 + colRad * 0.75;
         if (minTrackDistSq(p.x, p.z) < minRockClear * minRockClear) continue;
 
-        dummy.position.set(p.x, p.y - 0.25, p.z);
+        const rockGroundY = p.y + getVergeDropAt(dist);
+        dummy.position.set(p.x, rockGroundY - 0.20, p.z);
         dummy.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
         dummy.scale.set(sx, sy, sz);
         dummy.updateMatrix();
@@ -665,19 +712,21 @@ export function buildBorneoWorld(scene, track) {
     world.add(rockInst);
 
     // Glowing Evening Reflective Orange Rally Guide Posts lining corners
-    const postCount = Math.floor(TRACK_SAMPLES / 10) * 2;
+    const postStep = 8;
+    const postCount = Math.floor(TRACK_SAMPLES / postStep) * 2;
     const postInst = new THREE.InstancedMesh(
         new THREE.BoxGeometry(0.28, 1.48, 0.28),
         new THREE.MeshStandardMaterial({ color: srgb(0xff6b00), emissive: srgb(0xf97316), emissiveIntensity: 0.9, roughness: 0.35 }),
         postCount
     );
     let pIdx = 0;
-    for (let i = 5; i < TRACK_SAMPLES; i += 10) {
+    for (let i = 4; i < TRACK_SAMPLES; i += postStep) {
         const f = track.frames[i];
         [-1, 1].forEach(side => {
             if (pIdx >= postCount) return;
-            const p = f.pos.clone().addScaledVector(f.right, side * (HALF_ROAD + 1.1));
-            dummy.position.set(p.x, p.y + 0.7, p.z);
+            const postLat = HALF_ROAD + 1.1;
+            const p = f.pos.clone().addScaledVector(f.right, side * postLat);
+            dummy.position.set(p.x, p.y + getVergeDropAt(postLat) + 0.72, p.z);
             dummy.rotation.set(0, 0, 0);
             dummy.scale.set(1, 1, 1);
             dummy.updateMatrix();
@@ -693,8 +742,9 @@ export function buildBorneoWorld(scene, track) {
     const nitroMat = new THREE.MeshStandardMaterial({ color: srgb(0x06b6d4), emissive: srgb(0x06b6d4), emissiveIntensity: 0.75, roughness: 0.18 });
     const repairMat = new THREE.MeshStandardMaterial({ color: srgb(0x22c55e), emissive: srgb(0x22c55e), emissiveIntensity: 0.75, roughness: 0.18 });
 
-    for (let i = 0; i < 16; i++) {
-        const s = ((i + 0.4) / 16) * track.length;
+    const nitroCount = 30;
+    for (let i = 0; i < nitroCount; i++) {
+        const s = ((i + 0.4) / nitroCount) * track.length;
         const isRepair = (i % 4 === 0);
         const lateral = ((i % 3) - 1) * 6.5;
         const f = track.getFrameAt(s);
@@ -717,7 +767,7 @@ export function buildBorneoWorld(scene, track) {
 
     // Dedicated 3D Red/Yellow Fuel Bottles (Jerrycans) placed along the BorneoTrek circuit
     const fuelPickups = [];
-    const fuelCount = 14;
+    const fuelCount = 26;
     for (let i = 0; i < fuelCount; i++) {
         const s = ((i + 0.75) / fuelCount) * track.length;
         const lateral = (((i + 1) % 3) - 1) * 6.8;
@@ -889,7 +939,9 @@ export class MathGateSystem {
 
         const leadDist = THREE.MathUtils.clamp(Math.max(player.speed, 28) * 3.8, 105, 220);
         this.spawnDistance = player.totalDistance;
-        this.gateDistance = player.totalDistance + leadDist;
+        const candidateDist = player.totalDistance + leadDist;
+        if (totalRaceDist - candidateDist < 45) return;
+        this.gateDistance = candidateDist;
 
         const f = this.track.getFrameAt(this.gateDistance);
         const leftAxis = f.right.clone().negate();
@@ -1097,4 +1149,3 @@ export class ParticleSystem {
     }
 }
 
-/* =====================================================================

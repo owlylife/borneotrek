@@ -1,20 +1,38 @@
 import { TRACK_SAMPLES, VEHICLE_CATALOG } from '../data/catalog.js';
-import { getUITemplate } from './templates.js';
+import { ICONS, getUITemplate } from './templates.js';
+import { leaderboardStore } from './leaderboard.js';
 
 export function formatTime(sec) {
-    const m = Math.floor(sec / 60);
-    const s = Math.floor(sec % 60);
-    const ms = Math.floor((sec % 1) * 10);
-    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${ms}`;
+    const safe = Number.isFinite(sec) && sec > 0 ? sec : 0;
+    const totalCs = Math.floor(safe * 100 + 1e-6);
+    const m = Math.floor(totalCs / 6000);
+    const s = Math.floor((totalCs % 6000) / 100);
+    const cs = totalCs % 100;
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${String(cs).padStart(2, '0')}`;
 }
 
 export function ordinalShort(n) {
-    const suf = ['TH', 'ST', 'ND', 'RD', 'TH', 'TH', 'TH'];
-    return `${n}${suf[n] || 'TH'}`;
+    const num = Math.max(1, Math.floor(Number(n) || 1));
+    const mod100 = num % 100;
+    if (mod100 >= 11 && mod100 <= 13) return `${num}TH`;
+    const mod10 = num % 10;
+    if (mod10 === 1) return `${num}ST`;
+    if (mod10 === 2) return `${num}ND`;
+    if (mod10 === 3) return `${num}RD`;
+    return `${num}TH`;
 }
 
 export function ordinalRank(n) {
     return `${ordinalShort(n)} PLACE`;
+}
+
+function escapeUIHtml(str) {
+    return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/\x22/g, '&quot;')
+        .replace(/\x27/g, '&#39;');
 }
 
 class BorneoUI {
@@ -22,6 +40,18 @@ class BorneoUI {
         this.els = {};
         this.callbacks = {};
         this.minimapCtx = null;
+
+        this._lastTotalLaps = 3;
+        this._lastTrackLength = 0;
+        this._lastPlayerRank = 1;
+        this._recordedCurrentRun = false;
+
+        this._leaderboardLapFilter = 'all';
+        this._leaderboardOpen = true;
+        this._unsubLeaderboard = null;
+        this._impactTimer = null;
+        this._touchNitroTimer = null;
+        this._bannerTimers = new Set();
     }
 
     mount(callbacks = {}) {
@@ -33,29 +63,131 @@ class BorneoUI {
 
         const ids = [
             'shockwave-vignette', 'impact-flash', 'hud-layer', 'menu-overlay',
-            'pause-overlay', 'finish-overlay', 'hud-pos', 'hud-lap', 'hud-time',
+            'pause-overlay', 'finish-overlay', 'hud-pos', 'hud-total-racers', 'hud-lap', 'hud-time',
             'hud-surface', 'surface-dot', 'hud-math-score', 'hud-speed', 'hud-gear',
             'hud-boost-tag', 'hud-boost-val', 'hud-boost-bar', 'health-fill',
             'health-pct', 'fuel-row', 'fuel-label', 'fuel-fill', 'fuel-pct',
             'nitro-fill', 'nitro-pct', 'nitro-label', 'bars-panel',
             'countdown-display', 'event-banners', 'math-popup', 'math-question-text',
-            'math-approach-bar', 'minimap-canvas', 'garage-cards', 'sel-badge',
-            'sel-color-dot', 'sel-color-name', 'sel-name', 'sel-specs-line',
-            'sel-desc', 'a8-val-top', 'a8-bar-top', 'a8-val-accel', 'a8-bar-accel',
-            'a8-val-offroad', 'a8-bar-offroad', 'a8-val-fuel', 'a8-bar-fuel',
-            'a8-spec-hp', 'a8-spec-nm', 'a8-spec-kg', 'a8-spec-tank',
-            'a8-spec-tyre', 'a8-spec-size', 'a8-traits', 'sound-icon',
-            'auto-label', 'hud-auto-label', 'laps-label', 'finish-subtitle',
-            'finish-rank-title', 'stat-math', 'stat-fuel', 'stat-time', 'stat-speed'
+            'math-approach-bar', 'minimap-canvas', 'garage-cards',
+            'sel-chassis-idx', 'sel-color-dot', 'sel-drivetrain', 'sel-power-tag',
+            'sel-name', 'a8-val-top', 'a8-bar-top', 'a8-val-accel', 'a8-bar-accel',
+            'a8-val-road', 'a8-bar-road', 'a8-val-offroad', 'a8-bar-offroad',
+            'a8-val-power', 'a8-bar-power',
+            'sound-icon', 'garage-sound-icon', 'btn-sound', 'toggle-sound-garage',
+            'toggle-auto', 'hud-auto-btn', 'auto-label', 'hud-auto-label',
+            'laps-label', 'finish-subtitle', 'finish-rank-title',
+            'stat-math', 'stat-fuel', 'stat-time', 'stat-speed',
+            'stat-best-lap', 'stat-avg-speed', 'stat-lb-rank',
+            'cat-count-all', 'cat-count-ute', 'cat-count-suv', 'cat-count-car',
+            'toggle-leaderboard', 'leaderboard-panel', 'btn-close-leaderboard',
+            'btn-refresh-leaderboard', 'btn-clear-leaderboard', 'driver-tag-input',
+            'lb-lap-filters', 'leaderboard-list', 'lb-count-badge', 'lb-sync-status',
+            'touch-left', 'touch-right', 'touch-drift', 'touch-nitro'
         ];
         ids.forEach(id => {
             this.els[id] = document.getElementById(id);
         });
+
         if (this.els['minimap-canvas']) {
             this.minimapCtx = this.els['minimap-canvas'].getContext('2d');
         }
 
+        // Populate live category counts from VEHICLE_CATALOG
+        const counts = { all: VEHICLE_CATALOG.length, ute: 0, suv: 0, car: 0 };
+        VEHICLE_CATALOG.forEach(v => {
+            if (counts[v.cat] !== undefined) counts[v.cat]++;
+        });
+        if (this.els['cat-count-all']) this.els['cat-count-all'].textContent = String(counts.all);
+        if (this.els['cat-count-ute']) this.els['cat-count-ute'].textContent = String(counts.ute);
+        if (this.els['cat-count-suv']) this.els['cat-count-suv'].textContent = String(counts.suv);
+        if (this.els['cat-count-car']) this.els['cat-count-car'].textContent = String(counts.car);
+
+        this._leaderboardOpen = typeof window !== 'undefined' ? window.innerWidth >= 768 : true;
+        if (this.els['driver-tag-input']) {
+            this.els['driver-tag-input'].value = leaderboardStore.getDriverTag();
+        }
+
         this._bindEvents();
+        this._applyLeaderboardOpenState();
+        if (this._unsubLeaderboard) {
+            this._unsubLeaderboard();
+        }
+        this._unsubLeaderboard = leaderboardStore.subscribe(() => {
+            this.renderLeaderboard();
+        });
+        this.renderLeaderboard();
+        leaderboardStore.syncFromCloud();
+    }
+
+    _setBarFill(el, pct, fillClass = null) {
+        if (!el) return;
+        const clamped = Math.max(0, Math.min(100, pct));
+        el.style.width = `${clamped.toFixed(1)}%`;
+        if (fillClass) {
+            el.classList.remove('a8-fill-cyan', 'a8-fill-orange', 'a8-fill-green', 'a8-fill-amber', 'a8-fill-danger', 'a8-fill-shockwave');
+            el.classList.add(fillClass);
+        }
+    }
+
+    _applyLeaderboardOpenState() {
+        const panel = this.els['leaderboard-panel'];
+        const btn = this.els['toggle-leaderboard'];
+        if (panel) {
+            panel.classList.toggle('hidden', !this._leaderboardOpen);
+            panel.classList.toggle('flex', this._leaderboardOpen);
+        }
+        if (btn) {
+            btn.classList.toggle('is-active', this._leaderboardOpen);
+        }
+    }
+
+    _clearTouchPadStates() {
+        ['touch-left', 'touch-right', 'touch-drift', 'touch-nitro'].forEach(id => {
+            if (this.els[id]) this.els[id].classList.remove('active');
+        });
+    }
+
+    _resetTransientHudState() {
+        if (this._impactTimer) {
+            clearTimeout(this._impactTimer);
+            this._impactTimer = null;
+        }
+        if (this._touchNitroTimer) {
+            clearTimeout(this._touchNitroTimer);
+            this._touchNitroTimer = null;
+        }
+        if (this.els['impact-flash']) {
+            this.els['impact-flash'].style.opacity = '0';
+        }
+        if (this.els['shockwave-vignette']) {
+            this.els['shockwave-vignette'].style.opacity = '0';
+        }
+        if (this.els['bars-panel']) {
+            this.els['bars-panel'].classList.remove('shockwave-ready');
+        }
+        if (this.els['nitro-label']) {
+            this.els['nitro-label'].textContent = 'NITRO';
+        }
+        if (this.els['fuel-row']) {
+            this.els['fuel-row'].classList.remove('fuel-low-pulse');
+        }
+        if (this.els['fuel-label']) {
+            this.els['fuel-label'].textContent = 'FUEL';
+        }
+        if (this.els['hud-time']) {
+            this.els['hud-time'].textContent = formatTime(0);
+        }
+        if (this.els['hud-math-score']) {
+            this.els['hud-math-score'].textContent = '0/0';
+        }
+        if (this.els['hud-lap']) {
+            this.els['hud-lap'].textContent = `LAP 1/${this._lastTotalLaps}`;
+        }
+        this._clearTouchPadStates();
+        this.hideMathPopup();
+        this.setCountdown('', false);
+        this.clearBanners();
     }
 
     _bindEvents() {
@@ -70,6 +202,7 @@ class BorneoUI {
         onClick('toggle-laps', () => cb.onToggleLaps && cb.onToggleLaps());
         onClick('toggle-auto', () => cb.onToggleAutoGas && cb.onToggleAutoGas());
         onClick('hud-auto-btn', () => cb.onToggleAutoGas && cb.onToggleAutoGas());
+        onClick('toggle-sound-garage', () => cb.onToggleSound && cb.onToggleSound());
         onClick('btn-start-race', () => cb.onStartRace && cb.onStartRace());
         onClick('btn-cam', () => cb.onCycleCam && cb.onCycleCam());
         onClick('btn-sound', () => cb.onToggleSound && cb.onToggleSound());
@@ -79,6 +212,77 @@ class BorneoUI {
         onClick('btn-back-garage', () => cb.onReturnGarage && cb.onReturnGarage());
         onClick('btn-restart-finish', () => cb.onStartRace && cb.onStartRace());
         onClick('btn-garage-finish', () => cb.onReturnGarage && cb.onReturnGarage());
+
+        // Leaderboard toggle, close, clear, lap filter & Driver Tag input
+        onClick('toggle-leaderboard', () => {
+            this._leaderboardOpen = !this._leaderboardOpen;
+            this._applyLeaderboardOpenState();
+        });
+        onClick('btn-close-leaderboard', () => {
+            this._leaderboardOpen = false;
+            this._applyLeaderboardOpenState();
+        });
+        onClick('btn-refresh-leaderboard', () => {
+            leaderboardStore.syncFromCloud();
+        });
+        onClick('btn-clear-leaderboard', () => {
+            leaderboardStore.clear();
+            this.renderLeaderboard();
+        });
+
+        const tagInput = this.els['driver-tag-input'];
+        if (tagInput) {
+            tagInput.addEventListener('keydown', e => e.stopPropagation());
+            tagInput.addEventListener('keyup', e => e.stopPropagation());
+            tagInput.addEventListener('input', e => {
+                const sanitized = leaderboardStore.setDriverTag(e.target.value, false);
+                if (e.target.value !== sanitized) {
+                    e.target.value = sanitized;
+                }
+            });
+            const commitTag = e => {
+                const committed = leaderboardStore.setDriverTag(e.target.value, true);
+                e.target.value = committed;
+                this.renderLeaderboard();
+            };
+            tagInput.addEventListener('change', commitTag);
+            tagInput.addEventListener('blur', commitTag);
+        }
+
+        const lbFilters = this.els['lb-lap-filters'];
+        if (lbFilters) {
+            lbFilters.querySelectorAll('.lb-tab').forEach(tab => {
+                tab.addEventListener('click', () => {
+                    this._leaderboardLapFilter = tab.dataset.lbLaps || 'all';
+                    lbFilters.querySelectorAll('.lb-tab').forEach(t => {
+                        t.classList.toggle('active', t === tab);
+                    });
+                    this.renderLeaderboard();
+                });
+            });
+        }
+
+        const lbList = this.els['leaderboard-list'];
+        if (lbList) {
+            lbList.addEventListener('click', e => {
+                const seedBtn = e.target && e.target.closest ? e.target.closest('#btn-seed-leaderboard') : null;
+                if (seedBtn) {
+                    leaderboardStore.resetDemo();
+                    this.renderLeaderboard();
+                }
+            });
+        }
+
+        // Mouse-wheel horizontal scroll on the 21-car strip
+        const strip = this.els['garage-cards'];
+        if (strip) {
+            strip.addEventListener('wheel', e => {
+                if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+                    e.preventDefault();
+                    strip.scrollLeft += e.deltaY * 1.4;
+                }
+            }, { passive: false });
+        }
 
         document.querySelectorAll('.cat-tab').forEach(tab => {
             tab.addEventListener('click', () => {
@@ -112,11 +316,120 @@ class BorneoUI {
                 e.preventDefault();
                 btnTouchNitro.classList.add('active');
                 cb.onActivateNitro && cb.onActivateNitro();
-                setTimeout(() => btnTouchNitro.classList.remove('active'), 140);
+                if (this._touchNitroTimer) clearTimeout(this._touchNitroTimer);
+                this._touchNitroTimer = setTimeout(() => {
+                    btnTouchNitro.classList.remove('active');
+                    this._touchNitroTimer = null;
+                }, 140);
             };
             btnTouchNitro.addEventListener('touchstart', triggerNitro, { passive: false });
             btnTouchNitro.addEventListener('mousedown', triggerNitro);
         }
+    }
+
+    _updateLeaderboardSyncBadge() {
+        const statusEl = this.els['lb-sync-status'];
+        if (!statusEl) return;
+        const st = leaderboardStore.syncStatus;
+        statusEl.classList.remove('lb-status-online', 'lb-status-syncing', 'lb-status-offline');
+        if (st === 'online') {
+            statusEl.textContent = 'ONLINE';
+            statusEl.classList.add('lb-status-online');
+        } else if (st === 'syncing') {
+            statusEl.textContent = 'SYNC';
+            statusEl.classList.add('lb-status-syncing');
+        } else {
+            statusEl.textContent = 'LOCAL';
+            statusEl.classList.add('lb-status-offline');
+        }
+    }
+
+    renderLeaderboard() {
+        this._updateLeaderboardSyncBadge();
+        const listEl = this.els['leaderboard-list'];
+        const countEl = this.els['lb-count-badge'];
+        if (!listEl) return;
+
+        const entries = leaderboardStore.getSortedEntries(this._leaderboardLapFilter);
+        if (countEl) {
+            countEl.textContent = String(entries.length);
+        }
+
+        if (entries.length === 0) {
+            const filterNote = this._leaderboardLapFilter === 'all'
+                ? 'NO SAVED TIMES YET'
+                : `NO ${this._leaderboardLapFilter}L TIMES YET`;
+            listEl.innerHTML = `
+                <div class="border border-white/10 bg-[#0b0e14]/70 p-4 text-center flex flex-col items-center gap-2.5 my-auto">
+                    <span class="text-[#8b9bb4] opacity-70">${ICONS.trophy}</span>
+                    <div class="font-display text-[11px] font-bold tracking-wider text-slate-300 uppercase">${filterNote}</div>
+                    <p class="font-mono-tech text-[10px] text-[#8b9bb4] leading-relaxed">
+                        FINISH A RACE TO POST YOUR TIME OR LOAD DEMO RECORDS.
+                    </p>
+                    <button id="btn-seed-leaderboard" class="a8-btn px-3 py-1.5 text-[10px] border-[#00e5ff]/50 text-[#00e5ff]">
+                        <span class="a8-unskew">LOAD DEMO TIMES</span>
+                    </button>
+                </div>
+            `;
+            return;
+        }
+
+        const frag = document.createDocumentFragment();
+        entries.forEach((entry, idx) => {
+            const rank = idx + 1;
+            const rankClass = rank === 1 ? 'lb-rank-1' : (rank === 2 ? 'lb-rank-2' : (rank === 3 ? 'lb-rank-3' : 'lb-rank-n'));
+            const isLatest = leaderboardStore.lastAddedId && entry.id === leaderboardStore.lastAddedId;
+            const carNum = String(entry.carRosterIndex || 1).padStart(2, '0');
+            const dateStr = leaderboardStore.formatTimestamp(entry.timestamp);
+            const avgHtml = entry.avgSpeedKmh > 0
+                ? `<span>AVG <strong class="text-slate-200">${entry.avgSpeedKmh}</strong></span>`
+                : '';
+            const srcDotColor = entry.source === 'cloud'
+                ? 'bg-[#00e5ff]'
+                : (entry.isSeed ? 'bg-slate-400' : 'bg-[#ffb300]');
+            const srcTitle = entry.source === 'cloud'
+                ? 'Synced with Firestore'
+                : (entry.isSeed ? 'Demo benchmark' : 'Cached locally');
+
+            const row = document.createElement('div');
+            row.className = `lb-entry ${isLatest ? 'lb-entry-latest' : ''} px-2.5 py-2 flex flex-col gap-1.5`;
+            row.style.borderLeftColor = isLatest ? '#ff4d00' : (entry.colorHex || '#00e5ff');
+            row.innerHTML = `
+                <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-1.5 min-w-0">
+                        <span class="lb-rank-badge ${rankClass} px-1.5 py-0.5 text-[10px] leading-none shrink-0">
+                            <span class="a8-unskew inline-block">#${rank}</span>
+                        </span>
+                        <span class="w-1.5 h-1.5 rounded-full ${srcDotColor} shrink-0" title="${srcTitle}"></span>
+                        <span class="font-mono-tech text-[11px] font-extrabold text-white truncate">${escapeUIHtml(entry.driverTag)}</span>
+                    </div>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <span class="font-mono-tech text-xs font-extrabold text-[#00e5ff]">${formatTime(entry.totalTimeSec)}</span>
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-between gap-2 text-[10px]">
+                    <div class="flex items-center gap-1.5 min-w-0">
+                        <span class="w-2.5 h-1.5 a8-skew inline-block shrink-0 border border-white/25" style="background:${escapeUIHtml(entry.colorHex)};"></span>
+                        <span class="font-mono-tech text-[9px] font-extrabold text-[#ff4d00] shrink-0">[${carNum}]</span>
+                        <span class="font-display text-[10px] font-bold text-slate-200 truncate uppercase">${escapeUIHtml(entry.carName)}</span>
+                    </div>
+                    <span class="font-mono-tech text-[8px] font-bold text-slate-300 bg-white/5 border border-white/10 px-1 py-0.5 shrink-0">${escapeUIHtml(entry.carBadge)} · ${escapeUIHtml(entry.drivetrain)}</span>
+                </div>
+
+                <div class="flex items-center justify-between gap-1.5 font-mono-tech text-[9px] text-[#8b9bb4] border-t border-white/5 pt-1">
+                    <span class="text-slate-300">BEST <strong class="text-white">${formatTime(entry.bestLapSec)}</strong></span>
+                    <span>TOP <strong class="text-slate-200">${entry.topSpeedKmh}</strong> KM/H</span>
+                    ${avgHtml}
+                    <span class="text-[#ffb300] font-bold">${entry.laps}L</span>
+                    <span class="hidden sm:inline text-[#8b9bb4]/80">${dateStr}</span>
+                </div>
+            `;
+            frag.appendChild(row);
+        });
+
+        listEl.innerHTML = '';
+        listEl.appendChild(frag);
     }
 
     renderGarage(visibleIndices, selectedCarIndex) {
@@ -127,37 +440,41 @@ class BorneoUI {
         let activeCardEl = null;
         visibleIndices.forEach(idx => {
             const v = VEHICLE_CATALOG[idx];
-            const badgeColor = v.cat === 'ute'
-                ? 'bg-orange-500/25 text-orange-300'
-                : (v.cat === 'suv' ? 'bg-rose-500/25 text-rose-300' : 'bg-cyan-500/25 text-cyan-300');
+            if (!v) return;
+            const isSelected = idx === selectedCarIndex;
+            const numStr = String(v.rosterIndex || (idx + 1)).padStart(2, '0');
+            const catIcon = ICONS[v.cat] || ICONS.car;
 
             const card = document.createElement('div');
-            card.className = `car-card ${idx === selectedCarIndex ? 'selected' : ''} rounded-xl px-3 py-2 cursor-pointer shrink-0 w-44 sm:w-48`;
+            const driveShort = v.drivetrainShort || (v.drivetrain ? v.drivetrain.split('_')[0] : '4WD');
+            card.className = `car-card ${isSelected ? 'selected' : ''} px-3 py-2 h-[62px] sm:h-[68px] flex flex-col justify-between`;
             card.innerHTML = `
-                <div class="flex items-center justify-between gap-1.5 mb-1">
-                    <div class="flex items-center gap-1.5 min-w-0">
-                        <span class="w-2.5 h-2.5 rounded-full border border-white/60 shrink-0" style="background:${v.colorHex};"></span>
-                        <span class="font-display text-[11px] font-extrabold italic text-white truncate">${v.name}</span>
+                <span class="car-accent-top" style="background:${v.colorHex};"></span>
+                <div class="a8-unskew flex items-center justify-between gap-1.5 pt-0.5">
+                    <span class="car-idx-badge font-mono-tech text-[10px] font-extrabold text-[#8b9bb4]">[${numStr}]</span>
+                    <div class="flex items-center gap-1.5">
+                        <span class="font-mono-tech text-[9px] font-bold text-[#8b9bb4]/90">${driveShort}</span>
+                        <span class="car-cat-icon text-[#8b9bb4] scale-95">${catIcon}</span>
                     </div>
                 </div>
-                <div class="flex items-center justify-between gap-1 text-[9px] font-display font-bold">
-                    <span class="px-1.5 py-0.5 rounded ${badgeColor}">${v.badge}</span>
-                    <span class="text-cyan-300">${v.topSpeedKmh} KM/H</span>
-                </div>
-                <div class="flex items-center justify-between text-[9px] text-slate-300 font-semibold mt-1">
-                    <span>${v.powerHp} HP • ${v.zeroTo100.toFixed(1)}s</span>
-                    <span class="text-amber-300">${v.fuelL100}L/100</span>
+                <div class="a8-unskew font-display italic text-[11px] sm:text-xs font-black tracking-wide truncate uppercase text-white">
+                    ${v.shortName || v.name}
                 </div>
             `;
             card.addEventListener('click', () => {
                 if (this.callbacks.onSelectCar) this.callbacks.onSelectCar(idx);
             });
             container.appendChild(card);
-            if (idx === selectedCarIndex) activeCardEl = card;
+            if (isSelected) activeCardEl = card;
         });
 
-        if (activeCardEl && activeCardEl.scrollIntoView) {
-            activeCardEl.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+        if (activeCardEl) {
+            const targetLeft = activeCardEl.offsetLeft - Math.max(0, (container.clientWidth - activeCardEl.offsetWidth) * 0.5);
+            if (typeof container.scrollTo === 'function') {
+                container.scrollTo({ left: Math.max(0, targetLeft), behavior: 'smooth' });
+            } else {
+                container.scrollLeft = Math.max(0, targetLeft);
+            }
         }
         this.updateGarageSummary(selectedCarIndex);
     }
@@ -165,49 +482,54 @@ class BorneoUI {
     updateGarageSummary(selectedCarIndex) {
         const v = VEHICLE_CATALOG[selectedCarIndex];
         if (!v) return;
-        const badgeStyle = v.cat === 'ute'
-            ? 'px-2 py-0.5 rounded bg-orange-500/25 border border-orange-400/40 text-orange-300 text-[10px] font-display font-extrabold tracking-widest'
-            : (v.cat === 'suv'
-                ? 'px-2 py-0.5 rounded bg-rose-500/25 border border-rose-400/40 text-rose-300 text-[10px] font-display font-extrabold tracking-widest'
-                : 'px-2 py-0.5 rounded bg-cyan-500/25 border border-cyan-400/40 text-cyan-300 text-[10px] font-display font-extrabold tracking-widest');
 
-        if (this.els['sel-badge']) {
-            this.els['sel-badge'].className = badgeStyle;
-            this.els['sel-badge'].textContent = v.badge;
-        }
+        const numStr = String(v.rosterIndex || (selectedCarIndex + 1)).padStart(2, '0');
+        const driveBadge = v.drivetrainShort || (v.drivetrain ? v.drivetrain.replace(/_/g, ' ') : '4WD');
+
+        if (this.els['sel-chassis-idx']) this.els['sel-chassis-idx'].textContent = `#${numStr}`;
         if (this.els['sel-color-dot']) this.els['sel-color-dot'].style.background = v.colorHex;
-        if (this.els['sel-color-name']) this.els['sel-color-name'].textContent = v.colorName;
         if (this.els['sel-name']) this.els['sel-name'].textContent = v.name;
-        if (this.els['sel-specs-line']) this.els['sel-specs-line'].textContent = `${v.engineLabel} • ${v.drivetrain.replace(/_/g, ' ')}`;
-        if (this.els['sel-desc']) this.els['sel-desc'].textContent = v.desc;
 
-        const topPct = THREE.MathUtils.clamp(((v.topSpeedKmh - 130) / 72) * 100, 22, 100);
-        const accelPct = THREE.MathUtils.clamp(((16.2 - v.zeroTo100) / 10.8) * 100, 18, 100);
-        if (this.els['a8-val-top']) this.els['a8-val-top'].textContent = `${v.topSpeedKmh} KM/H`;
-        if (this.els['a8-bar-top']) this.els['a8-bar-top'].style.width = `${Math.round(topPct)}%`;
-        if (this.els['a8-val-accel']) this.els['a8-val-accel'].textContent = `${v.zeroTo100.toFixed(1)} s`;
-        if (this.els['a8-bar-accel']) this.els['a8-bar-accel'].style.width = `${Math.round(accelPct)}%`;
-        if (this.els['a8-val-offroad']) this.els['a8-val-offroad'].textContent = `${v.uiOffroad} / 100`;
-        if (this.els['a8-bar-offroad']) this.els['a8-bar-offroad'].style.width = `${v.uiOffroad}%`;
-        if (this.els['a8-val-fuel']) this.els['a8-val-fuel'].textContent = `${v.fuelL100} L/100km`;
-        if (this.els['a8-bar-fuel']) this.els['a8-bar-fuel'].style.width = `${v.uiFuel}%`;
-
-        if (this.els['a8-spec-hp']) this.els['a8-spec-hp'].textContent = `${v.powerHp} HP`;
-        if (this.els['a8-spec-nm']) this.els['a8-spec-nm'].textContent = `${v.torqueNm} Nm`;
-        if (this.els['a8-spec-kg']) this.els['a8-spec-kg'].textContent = `${v.weightKg.toLocaleString()} kg`;
-        if (this.els['a8-spec-tank']) this.els['a8-spec-tank'].textContent = `${v.tankL} L`;
-        if (this.els['a8-spec-tyre']) this.els['a8-spec-tyre'].textContent = `${v.tyreWidthMm} mm`;
-        if (this.els['a8-spec-size']) this.els['a8-spec-size'].textContent = `${(v.dimensionsMm.length / 1000).toFixed(2)}×${(v.dimensionsMm.width / 1000).toFixed(2)}m`;
-
-        if (this.els['a8-traits']) {
-            this.els['a8-traits'].innerHTML = '';
-            (v.traits || []).slice(0, 4).forEach(tr => {
-                const chip = document.createElement('span');
-                chip.className = 'px-2 py-0.5 rounded-md bg-white/10 border border-white/15 text-[9px] font-display font-bold tracking-wider text-slate-200 uppercase';
-                chip.textContent = tr.replace(/_/g, ' ');
-                this.els['a8-traits'].appendChild(chip);
-            });
+        if (this.els['sel-drivetrain']) {
+            const inner = this.els['sel-drivetrain'].firstElementChild;
+            if (inner) inner.textContent = driveBadge;
+            else this.els['sel-drivetrain'].textContent = driveBadge;
         }
+
+        if (this.els['sel-power-tag']) {
+            const tagEl = this.els['sel-power-tag'];
+            const tagInner = tagEl.firstElementChild;
+            if (v.isEV) {
+                tagEl.classList.remove('hidden');
+                if (tagInner) tagInner.textContent = 'EV';
+            } else if (v.isHybrid) {
+                tagEl.classList.remove('hidden');
+                if (tagInner) tagInner.textContent = v.category && v.category.includes('phev') ? 'PHEV' : 'HEV';
+            } else {
+                tagEl.classList.add('hidden');
+            }
+        }
+
+        const topPct = THREE.MathUtils.clamp(((v.topSpeedKmh - 135) / 85) * 100, 18, 100);
+        const accelPct = THREE.MathUtils.clamp(((15.5 - v.zeroTo100) / 11.3) * 100, 16, 100);
+        const roadPct = THREE.MathUtils.clamp(v.uiRoad || 60, 15, 100);
+        const offroadPct = THREE.MathUtils.clamp(v.uiOffroad || 50, 15, 100);
+        const powerPct = THREE.MathUtils.clamp(((v.powerHp / 530) * 0.55 + (v.torqueNm / 700) * 0.45) * 100, 15, 100);
+
+        if (this.els['a8-val-top']) this.els['a8-val-top'].textContent = `${v.topSpeedKmh} KM/H`;
+        this._setBarFill(this.els['a8-bar-top'], topPct);
+
+        if (this.els['a8-val-accel']) this.els['a8-val-accel'].textContent = `${v.zeroTo100.toFixed(1)}s`;
+        this._setBarFill(this.els['a8-bar-accel'], accelPct);
+
+        if (this.els['a8-val-road']) this.els['a8-val-road'].textContent = `${v.uiRoad}`;
+        this._setBarFill(this.els['a8-bar-road'], roadPct);
+
+        if (this.els['a8-val-offroad']) this.els['a8-val-offroad'].textContent = `${v.uiOffroad}`;
+        this._setBarFill(this.els['a8-bar-offroad'], offroadPct);
+
+        if (this.els['a8-val-power']) this.els['a8-val-power'].textContent = `${v.powerHp} HP · ${v.torqueNm} Nm`;
+        this._setBarFill(this.els['a8-bar-power'], powerPct);
     }
 
     setScreen(mode) {
@@ -220,8 +542,24 @@ class BorneoUI {
         show(this.els['hud-layer'], mode === 'COUNTDOWN' || mode === 'RACING' || mode === 'PAUSED' || mode === 'FINISHED' || mode === 'WRECKED');
         show(this.els['pause-overlay'], mode === 'PAUSED');
         show(this.els['finish-overlay'], mode === 'RESULTS');
+
         if (mode === 'MENU' || mode === 'COUNTDOWN') {
+            this._recordedCurrentRun = false;
+            this._resetTransientHudState();
+        } else if (mode === 'PAUSED') {
+            this._clearTouchPadStates();
+        } else if (mode === 'FINISHED' || mode === 'WRECKED' || mode === 'RESULTS') {
+            this._clearTouchPadStates();
+            this.hideMathPopup();
+            this.setCountdown('', false);
             if (this.els['shockwave-vignette']) this.els['shockwave-vignette'].style.opacity = '0';
+            if (this.els['bars-panel']) this.els['bars-panel'].classList.remove('shockwave-ready');
+        }
+
+        if (mode === 'MENU') {
+            this._applyLeaderboardOpenState();
+            this.renderLeaderboard();
+            leaderboardStore.syncFromCloud();
         }
     }
 
@@ -232,6 +570,8 @@ class BorneoUI {
     }
 
     clearBanners() {
+        this._bannerTimers.forEach(t => clearTimeout(t));
+        this._bannerTimers.clear();
         if (this.els['event-banners']) this.els['event-banners'].innerHTML = '';
     }
 
@@ -240,6 +580,8 @@ class BorneoUI {
         if (!el) return;
         if (!visible) {
             el.classList.add('hidden');
+            el.classList.remove('countdown-anim');
+            el.textContent = '';
             return;
         }
         el.classList.remove('hidden', 'countdown-anim');
@@ -252,7 +594,7 @@ class BorneoUI {
         const popup = this.els['math-popup'];
         if (!popup) return;
         if (this.els['math-question-text']) this.els['math-question-text'].textContent = questionStr;
-        if (this.els['math-approach-bar']) this.els['math-approach-bar'].style.width = '100%';
+        this._setBarFill(this.els['math-approach-bar'], 100, 'a8-fill-cyan');
         popup.classList.remove('hidden', 'math-popup-show');
         popup.classList.add('flex');
         void popup.offsetWidth;
@@ -260,9 +602,9 @@ class BorneoUI {
     }
 
     updateMathApproachBar(ratio) {
-        if (this.els['math-approach-bar']) {
-            this.els['math-approach-bar'].style.width = `${Math.round(ratio * 100)}%`;
-        }
+        const pct = Math.round(ratio * 100);
+        const cls = pct <= 35 ? 'a8-fill-orange' : 'a8-fill-cyan';
+        this._setBarFill(this.els['math-approach-bar'], pct, cls);
     }
 
     hideMathPopup() {
@@ -272,143 +614,242 @@ class BorneoUI {
         popup.classList.remove('flex', 'math-popup-show');
     }
 
-    triggerImpactFlash(rgba = 'rgba(239, 68, 68, 0.45)') {
+    triggerImpactFlash(rgba = 'rgba(255, 77, 0, 0.38)') {
         const el = this.els['impact-flash'];
         if (!el) return;
-        el.style.background = `radial-gradient(circle at center, transparent 35%, ${rgba} 100%)`;
+        if (this._impactTimer) clearTimeout(this._impactTimer);
+        el.style.background = rgba;
         el.style.opacity = '1';
-        setTimeout(() => { el.style.opacity = '0'; }, 160);
+        this._impactTimer = setTimeout(() => {
+            el.style.opacity = '0';
+            this._impactTimer = null;
+        }, 140);
     }
 
-    showEventBanner(text, textClass = 'text-amber-300', borderClass = 'border-amber-400') {
+    showEventBanner(text, textClass = 'text-[#00e5ff]', borderClass = 'border-[#00e5ff]') {
         const container = this.els['event-banners'];
         if (!container) return;
         const div = document.createElement('div');
-        div.className = `skew-panel ${borderClass} border-2 rounded-xl px-4 py-1.5 event-banner-anim`;
-        div.innerHTML = `<span class="unskew block font-display text-sm sm:text-xl font-black italic tracking-wider ${textClass}">${text}</span>`;
+        div.className = `a8-panel border-l-4 ${borderClass} px-4 py-1.5 flex items-center gap-2 event-banner-anim`;
+        div.innerHTML = `
+            <span class="a8-unskew block font-display italic text-xs sm:text-base font-black tracking-wider ${textClass} uppercase">${text}</span>
+        `;
         container.appendChild(div);
         while (container.children.length > 3) {
             container.removeChild(container.firstChild);
         }
-        setTimeout(() => {
+        const tid = setTimeout(() => {
+            this._bannerTimers.delete(tid);
             if (div.parentNode) div.parentNode.removeChild(div);
         }, 1550);
+        this._bannerTimers.add(tid);
     }
 
     setSoundLabel(enabled) {
-        if (this.els['sound-icon']) this.els['sound-icon'].textContent = enabled ? 'SFX ON' : 'SFX OFF';
+        const svg = enabled ? ICONS.soundOn : ICONS.soundOff;
+        if (this.els['sound-icon']) this.els['sound-icon'].innerHTML = svg;
+        if (this.els['garage-sound-icon']) this.els['garage-sound-icon'].innerHTML = svg;
+        if (this.els['btn-sound']) this.els['btn-sound'].classList.toggle('is-muted', !enabled);
+        if (this.els['toggle-sound-garage']) this.els['toggle-sound-garage'].classList.toggle('is-muted', !enabled);
     }
 
     setAutoGasLabel(autoGas) {
-        const txt = `AUTO-GAS: ${autoGas ? 'ON' : 'OFF'}`;
+        const txt = autoGas ? 'AUTO' : 'MAN';
         if (this.els['auto-label']) this.els['auto-label'].textContent = txt;
         if (this.els['hud-auto-label']) this.els['hud-auto-label'].textContent = txt;
+        if (this.els['toggle-auto']) this.els['toggle-auto'].classList.toggle('is-active', autoGas);
+        if (this.els['hud-auto-btn']) this.els['hud-auto-btn'].classList.toggle('is-active', autoGas);
     }
 
     setLapsLabel(totalLaps) {
-        if (this.els['laps-label']) this.els['laps-label'].textContent = `LAPS: ${totalLaps}`;
+        this._lastTotalLaps = Math.max(1, Number(totalLaps) || 3);
+        if (this.els['laps-label']) this.els['laps-label'].textContent = `${this._lastTotalLaps}L`;
     }
 
     populateEndStats({ subtitle, title, playerRacer, raceTime }) {
-        const totalQ = playerRacer.mathCorrect + playerRacer.mathWrong;
-        const acc = totalQ > 0 ? Math.round((playerRacer.mathCorrect / totalQ) * 100) : 100;
+        const safeRacer = playerRacer || {};
+        const mathCorrect = Number(safeRacer.mathCorrect) || 0;
+        const mathWrong = Number(safeRacer.mathWrong) || 0;
+        const totalQ = mathCorrect + mathWrong;
+        const acc = totalQ > 0 ? Math.round((mathCorrect / totalQ) * 100) : 100;
+
+        const laps = Math.max(1, Number(safeRacer.completedLaps || safeRacer.totalLapsTarget) || this._lastTotalLaps || 3);
+        const finalTime = (Number.isFinite(safeRacer.finishTime) && safeRacer.finishTime > 0)
+            ? safeRacer.finishTime
+            : Math.max(0, Number(raceTime) || 0);
+        const trackLength = (safeRacer.track && Number.isFinite(safeRacer.track.length) && safeRacer.track.length > 0)
+            ? safeRacer.track.length
+            : this._lastTrackLength;
+
+        const bestLapSec = (Number.isFinite(safeRacer.bestLapTime) && safeRacer.bestLapTime > 0)
+            ? safeRacer.bestLapTime
+            : (safeRacer.finished ? (finalTime / Math.max(1, laps)) : null);
+
+        const avgSpeedKmh = (Number.isFinite(safeRacer.avgSpeedKmh) && safeRacer.avgSpeedKmh > 0)
+            ? safeRacer.avgSpeedKmh
+            : (safeRacer.finished && trackLength > 0
+                ? ((trackLength * laps) / Math.max(0.1, finalTime)) * 3.6
+                : (Number.isFinite(safeRacer.totalDistance) && safeRacer.totalDistance > 0 && finalTime > 0.1
+                    ? (safeRacer.totalDistance / Math.max(0.1, finalTime)) * 3.6
+                    : 0));
+
         if (this.els['finish-subtitle']) this.els['finish-subtitle'].textContent = subtitle;
         if (this.els['finish-rank-title']) this.els['finish-rank-title'].textContent = title;
-        if (this.els['stat-math']) this.els['stat-math'].textContent = `${playerRacer.mathCorrect}/${totalQ} (${acc}%)`;
-        if (this.els['stat-fuel']) this.els['stat-fuel'].textContent = `${Math.round(playerRacer.fuel)}% (${playerRacer.fuelBottlesCollected} Bottles)`;
-        if (this.els['stat-time']) this.els['stat-time'].textContent = formatTime(raceTime);
-        if (this.els['stat-speed']) this.els['stat-speed'].textContent = `${Math.round(playerRacer.maxSpeedReached)} KM/H`;
+        if (this.els['stat-math']) this.els['stat-math'].textContent = `${mathCorrect}/${totalQ} (${acc}%)`;
+        if (this.els['stat-fuel']) this.els['stat-fuel'].textContent = `${Math.round(safeRacer.fuel || 0)}% (${safeRacer.fuelBottlesCollected || 0})`;
+        if (this.els['stat-time']) this.els['stat-time'].textContent = formatTime(finalTime);
+        if (this.els['stat-speed']) this.els['stat-speed'].textContent = `${Math.round(safeRacer.maxSpeedReached || 0)} KM/H`;
+        if (this.els['stat-best-lap']) this.els['stat-best-lap'].textContent = bestLapSec !== null ? formatTime(bestLapSec) : '--:--.--';
+        if (this.els['stat-avg-speed']) this.els['stat-avg-speed'].textContent = `${Math.round(avgSpeedKmh)} KM/H`;
+
+        if (playerRacer && playerRacer.finished && !this._recordedCurrentRun) {
+            this._recordedCurrentRun = true;
+            const spec = playerRacer.spec || VEHICLE_CATALOG[0];
+            const recorded = leaderboardStore.recordRun({
+                driverTag: leaderboardStore.getDriverTag(),
+                carId: spec.id,
+                carRosterIndex: spec.rosterIndex,
+                carName: spec.name,
+                carShortName: spec.shortName || spec.name,
+                carBadge: spec.badge || 'RALLY',
+                drivetrain: spec.drivetrainShort || (spec.drivetrain ? spec.drivetrain.split('_')[0] : '4WD'),
+                colorHex: spec.colorHex || '#ff4d00',
+                laps,
+                totalTimeSec: finalTime,
+                bestLapSec: bestLapSec !== null ? bestLapSec : (finalTime / Math.max(1, laps)),
+                topSpeedKmh: Math.round(playerRacer.maxSpeedReached || 0),
+                avgSpeedKmh: Math.round(avgSpeedKmh),
+                rankInRace: this._lastPlayerRank || 1,
+                mathCorrect,
+                mathTotal: totalQ
+            });
+            this.renderLeaderboard();
+
+            if (this.els['stat-lb-rank']) {
+                const rankEl = this.els['stat-lb-rank'];
+                const runId = recorded && recorded.entry ? recorded.entry.id : null;
+                rankEl.classList.remove('text-rose-400', 'text-[#00e5ff]');
+                if (recorded && recorded.lapRank) {
+                    rankEl.classList.add('text-[#00e5ff]');
+                    rankEl.textContent = `#${recorded.lapRank} / ${recorded.lapTotal} (${laps}L) · SAVED`;
+                } else {
+                    rankEl.classList.add('text-white');
+                    rankEl.textContent = 'RECORDED';
+                }
+                if (recorded && recorded.cloudPromise && typeof recorded.cloudPromise.then === 'function') {
+                    recorded.cloudPromise.then(res => {
+                        if (!this._recordedCurrentRun || leaderboardStore.lastAddedId !== runId) return;
+                        const updatedList = leaderboardStore.getSortedEntries(laps);
+                        const idx = updatedList.findIndex(e => e.id === runId || (recorded.entry.firestoreId && e.firestoreId === recorded.entry.firestoreId));
+                        const rankLabel = idx >= 0
+                            ? `#${idx + 1} / ${updatedList.length} (${laps}L)`
+                            : `#${recorded.lapRank || 1} / ${recorded.lapTotal || 1} (${laps}L)`;
+                        rankEl.textContent = res && res.ok
+                            ? `${rankLabel} · CLOUD SYNCED`
+                            : `${rankLabel} · SAVED (LOCAL)`;
+                    }).catch(() => {});
+                }
+            }
+        } else if (this.els['stat-lb-rank']) {
+            this.els['stat-lb-rank'].classList.remove('text-[#00e5ff]', 'text-rose-400');
+            if (!playerRacer || !playerRacer.finished) {
+                this.els['stat-lb-rank'].classList.add('text-rose-400');
+                this.els['stat-lb-rank'].textContent = 'DNF · NOT RANKED';
+            }
+        }
     }
 
     updateHUD({ playerRacer, racers, track, totalLaps, raceTime, playerRank }) {
         if (!playerRacer) return;
         const e = this.els;
 
-        if (e['hud-pos']) e['hud-pos'].textContent = ordinalShort(playerRank);
-        if (e['hud-lap']) e['hud-lap'].textContent = `LAP ${Math.min(playerRacer.currentLap, totalLaps)}/${totalLaps}`;
+        this._lastTotalLaps = Math.max(1, Number(totalLaps) || this._lastTotalLaps || 3);
+        if (track && Number.isFinite(track.length) && track.length > 0) {
+            this._lastTrackLength = track.length;
+        }
+        this._lastPlayerRank = Math.max(1, Number(playerRank) || 1);
+
+        if (e['hud-pos']) e['hud-pos'].textContent = ordinalShort(this._lastPlayerRank);
+        if (e['hud-total-racers'] && racers && racers.length) {
+            e['hud-total-racers'].textContent = `/${racers.length}`;
+        }
+        if (e['hud-lap']) {
+            const curLap = Math.max(1, Math.min(playerRacer.currentLap || 1, this._lastTotalLaps));
+            e['hud-lap'].textContent = `LAP ${curLap}/${this._lastTotalLaps}`;
+        }
         if (e['hud-time']) e['hud-time'].textContent = formatTime(raceTime);
-        if (e['hud-surface']) e['hud-surface'].textContent = playerRacer.currentSurface.label;
-        if (e['surface-dot']) e['surface-dot'].style.backgroundColor = playerRacer.currentSurface.dot;
+        if (e['hud-surface'] && playerRacer.currentSurface) e['hud-surface'].textContent = playerRacer.currentSurface.label;
+        if (e['surface-dot'] && playerRacer.currentSurface) e['surface-dot'].style.backgroundColor = playerRacer.currentSurface.dot;
+
         const totalMath = playerRacer.mathCorrect + playerRacer.mathWrong;
         if (e['hud-math-score']) e['hud-math-score'].textContent = `${playerRacer.mathCorrect}/${totalMath}`;
 
         const kmh = Math.round(playerRacer.speed * 3.6);
         if (e['hud-speed']) e['hud-speed'].textContent = kmh;
+
         const topKmh = playerRacer.spec.topSpeedKmh;
         if (e['hud-gear']) {
-            if (playerRacer.spec.isHybrid) {
+            if (playerRacer.spec.isEV) {
+                e['hud-gear'].textContent = 'EV';
+            } else if (playerRacer.spec.isHybrid) {
                 e['hud-gear'].textContent = kmh > 90 ? 'HYB' : 'EV';
             } else {
                 const maxG = playerRacer.spec.gearCount || 6;
                 const gIdx = Math.min(maxG, Math.max(1, Math.floor((kmh / (topKmh * 1.02)) * maxG) + 1));
-                const gPrefix = playerRacer.spec.transmission.includes('CVT') ? 'D' : 'G';
+                const gPrefix = playerRacer.spec.transmission && playerRacer.spec.transmission.includes('CVT') ? 'D' : 'G';
                 e['hud-gear'].textContent = `${gPrefix}${gIdx}`;
             }
         }
 
         const boostPct = Math.round(playerRacer.boostLevel * 100);
-        if (e['hud-boost-tag']) e['hud-boost-tag'].textContent = playerRacer.spec.isHybrid ? 'E-TORQ' : (playerRacer.spec.isTurbo ? 'TURBO' : 'VVT-i');
-        if (e['hud-boost-val']) e['hud-boost-val'].textContent = `${boostPct}%`;
-        if (e['hud-boost-bar']) {
-            e['hud-boost-bar'].style.width = `${boostPct}%`;
-            e['hud-boost-bar'].style.background = playerRacer.spec.isHybrid
-                ? 'linear-gradient(90deg, #06b6d4, #38bdf8)'
-                : (playerRacer.spec.isTurbo
-                    ? 'linear-gradient(90deg, #f59e0b, #ef4444)'
-                    : 'linear-gradient(90deg, #10b981, #34d399)');
+        if (e['hud-boost-tag']) {
+            e['hud-boost-tag'].textContent = playerRacer.spec.isEV
+                ? 'E-DRV'
+                : (playerRacer.spec.isHybrid ? 'E-TRQ' : (playerRacer.spec.isTurbo ? 'TURBO' : 'VVT'));
         }
+        if (e['hud-boost-val']) e['hud-boost-val'].textContent = `${boostPct}%`;
+        this._setBarFill(e['hud-boost-bar'], boostPct, playerRacer.spec.isEV ? 'a8-fill-cyan' : 'a8-fill-orange');
 
         const hp = Math.round(playerRacer.health);
-        if (e['health-fill']) {
-            e['health-fill'].style.width = `${hp}%`;
-            e['health-fill'].style.background = hp > 55
-                ? 'linear-gradient(90deg, #16a34a, #4ade80)'
-                : (hp > 25 ? 'linear-gradient(90deg, #d97706, #fbbf24)' : 'linear-gradient(90deg, #b91c1c, #f87171)');
-        }
+        this._setBarFill(e['health-fill'], hp, hp <= 30 ? 'a8-fill-danger' : 'a8-fill-green');
         if (e['health-pct']) e['health-pct'].textContent = `${hp}%`;
 
         const fuelPct = Math.round(playerRacer.fuel);
-        if (e['fuel-fill']) e['fuel-fill'].style.width = `${fuelPct}%`;
-        if (e['fuel-pct']) e['fuel-pct'].textContent = `${fuelPct}% • ${playerRacer.spec.fuelL100} L/100km`;
+        if (e['fuel-pct']) e['fuel-pct'].textContent = `${fuelPct}%`;
         if (e['fuel-fill'] && e['fuel-label'] && e['fuel-row']) {
-            if (fuelPct > 40) {
-                e['fuel-fill'].style.background = 'linear-gradient(90deg, #0284c7, #38bdf8)';
-                e['fuel-label'].textContent = 'FUEL';
-                e['fuel-row'].classList.remove('fuel-low-pulse');
-            } else if (fuelPct > 20) {
-                e['fuel-fill'].style.background = 'linear-gradient(90deg, #d97706, #fbbf24)';
+            if (fuelPct > 22) {
+                this._setBarFill(e['fuel-fill'], fuelPct, 'a8-fill-amber');
                 e['fuel-label'].textContent = 'FUEL';
                 e['fuel-row'].classList.remove('fuel-low-pulse');
             } else {
-                e['fuel-fill'].style.background = 'linear-gradient(90deg, #b91c1c, #ef4444)';
-                e['fuel-label'].textContent = 'LOW FUEL!';
+                this._setBarFill(e['fuel-fill'], fuelPct, 'a8-fill-danger');
+                e['fuel-label'].textContent = 'LOW!';
                 e['fuel-row'].classList.add('fuel-low-pulse');
             }
         }
 
         const pct = Math.round(playerRacer.nitro);
-        if (e['nitro-fill']) e['nitro-fill'].style.width = `${pct}%`;
         if (e['nitro-pct']) e['nitro-pct'].textContent = `${pct}%`;
 
         if (e['nitro-label'] && e['nitro-fill'] && e['bars-panel'] && e['shockwave-vignette']) {
             if (playerRacer.nitroState === 2) {
-                e['nitro-label'].textContent = 'SHOCKWAVE ACTIVE!';
-                e['nitro-fill'].style.background = 'linear-gradient(90deg, #a21caf, #e879f9, #ffffff)';
+                e['nitro-label'].textContent = 'SHOCKWAVE';
+                this._setBarFill(e['nitro-fill'], pct, 'a8-fill-shockwave');
                 e['bars-panel'].classList.add('shockwave-ready');
                 e['shockwave-vignette'].style.opacity = '1';
             } else if (pct >= 98) {
-                e['nitro-label'].textContent = 'SHOCKWAVE READY [SPACE]';
-                e['nitro-fill'].style.background = 'linear-gradient(90deg, #c026d3, #f0abfc)';
+                e['nitro-label'].textContent = 'SHOCKWAVE READY';
+                this._setBarFill(e['nitro-fill'], pct, 'a8-fill-shockwave');
                 e['bars-panel'].classList.add('shockwave-ready');
                 e['shockwave-vignette'].style.opacity = '0';
             } else if (playerRacer.nitroState === 1) {
-                e['nitro-label'].textContent = 'NITRO BOOST!';
-                e['nitro-fill'].style.background = 'linear-gradient(90deg, #0284c7, #38bdf8, #e0f2fe)';
+                e['nitro-label'].textContent = 'NITRO';
+                this._setBarFill(e['nitro-fill'], pct, 'a8-fill-orange');
                 e['bars-panel'].classList.remove('shockwave-ready');
                 e['shockwave-vignette'].style.opacity = '0';
             } else {
                 e['nitro-label'].textContent = 'NITRO';
-                e['nitro-fill'].style.background = 'linear-gradient(90deg, #ea580c, #f59e0b, #fde047)';
+                this._setBarFill(e['nitro-fill'], pct, 'a8-fill-cyan');
                 e['bars-panel'].classList.remove('shockwave-ready');
                 e['shockwave-vignette'].style.opacity = '0';
             }
@@ -424,9 +865,17 @@ class BorneoUI {
 
         const w = minimapCanvas.width;
         const h = minimapCanvas.height;
-        minimapCtx.clearRect(0, 0, w, h);
+        minimapCtx.fillStyle = '#0b0e14';
+        minimapCtx.fillRect(0, 0, w, h);
 
-        const pad = 14;
+        minimapCtx.strokeStyle = 'rgba(255, 255, 255, 0.06)';
+        minimapCtx.lineWidth = 1;
+        minimapCtx.beginPath();
+        minimapCtx.moveTo(w * 0.5, 0); minimapCtx.lineTo(w * 0.5, h);
+        minimapCtx.moveTo(0, h * 0.5); minimapCtx.lineTo(w, h * 0.5);
+        minimapCtx.stroke();
+
+        const pad = 12;
         const spanX = Math.max(1, track.maxX - track.minX);
         const spanZ = Math.max(1, track.maxZ - track.minZ);
         const scale = Math.min((w - pad * 2) / spanX, (h - pad * 2) / spanZ);
@@ -435,7 +884,8 @@ class BorneoUI {
         const mapX = x => offX + (x - track.minX) * scale;
         const mapZ = z => offZ + (z - track.minZ) * scale;
 
-        minimapCtx.lineWidth = 4.5;
+        minimapCtx.lineWidth = 3.5;
+        minimapCtx.lineCap = 'round';
         for (let i = 0; i < TRACK_SAMPLES; i += 6) {
             const f0 = track.frames[i];
             const f1 = track.frames[(i + 6) % TRACK_SAMPLES];
@@ -449,9 +899,11 @@ class BorneoUI {
         for (let i = racers.length - 1; i >= 0; i--) {
             const r = racers[i];
             const pos = track.getFrameAt(r.s).pos;
+            const px = mapX(pos.x);
+            const pz = mapZ(pos.z);
             minimapCtx.beginPath();
-            minimapCtx.arc(mapX(pos.x), mapZ(pos.z), r.isPlayer ? 4.5 : 3, 0, Math.PI * 2);
-            minimapCtx.fillStyle = r.isPlayer ? '#FF4D00' : '#F4F1EA';
+            minimapCtx.arc(px, pz, r.isPlayer ? 4.2 : 2.6, 0, Math.PI * 2);
+            minimapCtx.fillStyle = r.isPlayer ? '#ff4d00' : '#00e5ff';
             minimapCtx.fill();
             if (r.isPlayer) {
                 minimapCtx.strokeStyle = '#ffffff';

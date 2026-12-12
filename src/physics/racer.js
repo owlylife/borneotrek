@@ -1,8 +1,9 @@
-import { ROAD_WIDTH, HALF_ROAD, GRAVITY, SURFACE_ZONES, srgb } from '../data/catalog.js';
+import { ROAD_WIDTH, HALF_ROAD, SURFACE_ZONES, srgb } from '../data/catalog.js';
 import { createMalaysianVehicleMesh } from '../models/vehicles.js';
 import { audio } from '../audio/index.js';
 import { ui } from '../ui/index.js';
 
+/* =====================================================================
    9. RACER ENTITY (TERRAIN-AWARE PHYSICS, POTHOLES, RIVERS, FUEL & HEALTH)
    ===================================================================== */
 export class Racer {
@@ -26,6 +27,10 @@ export class Racer {
         this.tyreGripFactor = 0.86 + ((spec.tyreWidthMm - 175) / 90) * 0.24;
         this.cogRollMult = spec.cog === 'high' ? 1.32 : (spec.cog === 'medium_high' ? 1.15 : (spec.cog === 'medium' ? 1.02 : 0.78));
         this.isAWD = spec.drivetrain !== 'FWD';
+        this.is4WD = (spec.drivetrain || '').includes('4WD');
+        this.isEV = !!spec.isEV;
+        this.isHybrid = !!spec.isHybrid;
+        this.torquePerTon = spec.torqueNm / Math.max(0.75, spec.weightKg / 1000);
         this.traitSet = new Set(spec.traits || []);
 
         this.visual = createMalaysianVehicleMesh(spec, isPlayer);
@@ -38,6 +43,20 @@ export class Racer {
         return this.traitSet.has(name);
     }
 
+    _nearestGateLaneCenter() {
+        const laneCenters = [-ROAD_WIDTH / 3, 0, ROAD_WIDTH / 3];
+        let bestLane = 0;
+        let bestDist = Infinity;
+        for (let i = 0; i < laneCenters.length; i++) {
+            const d = Math.abs(laneCenters[i] - this.lateral);
+            if (d < bestDist) {
+                bestDist = d;
+                bestLane = laneCenters[i];
+            }
+        }
+        return bestLane;
+    }
+
     reset(gridIndex) {
         this.totalDistance = -14 - gridIndex * 10;
         this.lateral = (gridIndex % 2 === 0 ? -4.5 : 4.5);
@@ -45,6 +64,15 @@ export class Racer {
         this.vy = 0;
         this.speed = 0;
         this.lateralVel = 0;
+
+        // Grounded road-slope orientation state (100% planted — zero airborne / jump / skip physics)
+        this.isAirborne = false;
+        this.airborneTime = 0;
+        this.currentSlopeGrade = 0;
+        const initFrame = this.track.getFrameAt(this.s);
+        this.worldY = initFrame.pos.y + this.track.getSurfaceOffsetY(this.lateral);
+        this.visualQuat = new THREE.Quaternion();
+        this.visualQuatInit = false;
 
         this.throttleInput = 0;
         this.brakeInput = 0;
@@ -60,7 +88,7 @@ export class Racer {
         this.lowFuelWarned = false;
 
         // Real-World Turbo Lag & Spring-Mass Suspension Simulation State
-        this.boostLevel = this.spec.isTurbo ? 0.22 : 1.0;
+        this.boostLevel = this.isEV ? 1.0 : (this.spec.isTurbo ? 0.22 : 1.0);
         this.suspOffset = 0;
         this.suspVel = 0;
         this.chassisPitch = 0;
@@ -76,6 +104,14 @@ export class Racer {
         this.finishTime = 0;
         this.currentLap = 1;
         this.maxSpeedReached = 0;
+        this.stuckTimer = 0;
+
+        this.lapStartTime = 0;
+        this.lapTimes = [];
+        this.bestLapTime = null;
+        this.completedLaps = 0;
+        this.totalLapsTarget = 0;
+        this.avgSpeedKmh = 0;
 
         // Math Telemetry (Player)
         this.mathCorrect = 0;
@@ -135,7 +171,8 @@ export class Racer {
 
         this.throttleInput = throttle;
         this.brakeInput = brake;
-        this.steerInput = THREE.MathUtils.lerp(this.steerInput, steer, Math.min(1, dt * 11));
+        const steerLerp = 11 * Math.pow(1350 / Math.max(850, this.spec.weightKg), 0.40);
+        this.steerInput = THREE.MathUtils.lerp(this.steerInput, steer, Math.min(1, dt * steerLerp));
 
         // ---- REAL-WORLD FUEL ECONOMY & OUT-OF-FUEL LOGIC ----
         const hasFuel = !this.isPlayer || this.fuel > 0.01;
@@ -147,14 +184,18 @@ export class Racer {
             }
         }
 
-        // ---- REAL-WORLD TURBO LAG / BOOST SPOOL SIMULATION ----
-        if (this.spec.isTurbo) {
+        // ---- REAL-WORLD TURBO LAG / BOOST SPOOL SIMULATION (ICE, TURBO, HYBRID & PURE EV) ----
+        if (this.isEV) {
+            this.boostLevel = 1.0;
+        } else if (this.spec.isTurbo) {
             if (throttle > 0 && hasFuel) {
-                const spoolRate = 1.0 / Math.max(0.10, this.spec.turboLag * 1.45);
+                const antiLagBonus = this.hasTrait('baja_anti_lag_response') ? 1.45 : 1.0;
+                const spoolRate = (1.0 / Math.max(0.08, this.spec.turboLag * 1.45)) * antiLagBonus;
                 const loadBonus = this.nitroState > 0 ? 1.8 : 1.0;
                 this.boostLevel = Math.min(1.0, this.boostLevel + spoolRate * loadBonus * dt);
             } else {
-                this.boostLevel = Math.max(0.10, this.boostLevel - 1.5 * dt);
+                const minBoost = this.hasTrait('baja_anti_lag_response') ? 0.42 : 0.10;
+                this.boostLevel = Math.max(minBoost, this.boostLevel - 1.5 * dt);
             }
         } else {
             this.boostLevel = THREE.MathUtils.lerp(this.boostLevel, (throttle > 0 && hasFuel) ? 1.0 : 0.45, Math.min(1, dt * 15));
@@ -162,17 +203,27 @@ export class Racer {
 
         // ---- SURFACE-DEPENDENT SPEED & GRIP MULTIPLIERS ----
         let surfaceSpeedMult = 1.0;
-        let surfaceGripMult = 1.0;
+        let surfaceGripMult = 0.72 + ((this.spec.uiRoad || 75) / 100) * 0.34;
+        const offroadGripScale = 0.88 + ((this.spec.uiOffroad || 70) / 100) * 0.16;
 
         if (surfType === 'dirt') {
             surfaceSpeedMult = this.spec.dirtMult;
-            surfaceGripMult = this.isAWD ? 0.92 : (this.spec.cat === 'suv' ? 0.78 : 0.65);
+            surfaceGripMult = (this.isAWD ? 0.90 : (this.spec.cat === 'suv' ? 0.78 : 0.65)) * offroadGripScale;
         } else if (surfType === 'gravel') {
             surfaceSpeedMult = this.spec.gravelMult;
-            surfaceGripMult = this.isAWD ? 0.94 : (this.spec.cat === 'suv' ? 0.82 : 0.69);
+            surfaceGripMult = (this.isAWD ? 0.92 : (this.spec.cat === 'suv' ? 0.82 : 0.69)) * offroadGripScale;
         } else if (surfType === 'river') {
             surfaceSpeedMult = this.spec.riverMult;
-            surfaceGripMult = this.isAWD ? 0.86 : (this.spec.cat === 'suv' ? 0.72 : 0.56);
+            surfaceGripMult = (this.isAWD ? 0.84 : (this.spec.cat === 'suv' ? 0.72 : 0.56)) * offroadGripScale;
+        }
+
+        // Drivetrain-specific off-road & AWD traction bonuses across all 21 specs
+        if (this.spec.drivetrain === '4WD_Baja_AWD' || this.spec.drivetrain === '4WD_FrontRearLockers') {
+            if (surfType !== 'asphalt') surfaceGripMult *= 1.08;
+        } else if (this.spec.drivetrain === '4WD_LowRange') {
+            if (surfType !== 'asphalt') surfaceGripMult *= 1.07;
+        } else if (this.spec.drivetrain === 'AWD_TriMotor' || this.spec.drivetrain === 'AWD_DualMotor') {
+            surfaceGripMult *= 1.05;
         }
 
         // Grassy shoulder drag when running off the road edge
@@ -188,11 +239,14 @@ export class Racer {
         if (this.hasTrait('narrow_tyre_grip_limit')) {
             surfaceGripMult *= 0.94;
         }
-        if (this.hasTrait('wider_tyre_patch') || this.hasTrait('multilink_rear_grip')) {
+        if (this.hasTrait('wider_tyre_patch') || this.hasTrait('multilink_rear_grip') || this.hasTrait('wide_235_tarmac_grip')) {
             surfaceGripMult *= 1.05;
         }
+        if (this.hasTrait('wide_track_desert_stability') || this.hasTrait('wide_track_gravel_attack') || this.hasTrait('twin_diff_lock_traction')) {
+            if (surfType !== 'asphalt') surfaceGripMult *= 1.06;
+        }
 
-        // Drifting mechanics tuned for realistic rally speeds (55+ km/h)
+        // Drifting mechanics tuned for realistic rally speeds
         const autoLooseDrift = (surfType === 'dirt' || surfType === 'gravel') && Math.abs(steer) > 0.65 && this.speed > 24;
         if ((wantDrift || autoLooseDrift) && Math.abs(steer) > 0.08 && this.speed > 15) {
             this.isDrifting = true;
@@ -223,19 +277,45 @@ export class Racer {
             if (this.nitro <= 0) { this.nitro = 0; this.nitroState = 0; }
         }
 
-        // ---- REALISTIC TOP SPEED & 0-100 KM/H ACCELERATION CURVE ----
+        // ---- REALISTIC TOP SPEED, 0-100 KM/H ACCELERATION & MOUNTAIN SLOPE GRADE PHYSICS ----
         const weightRatio = this.spec.weightKg / 1500;
         const driftDrag = (this.isDrifting && this.nitroState === 0) ? 0.93 : 1.0;
-        // Natural top speed cap on current surface (BYD Shark 6 electronic 160 km/h governor, X50 195 km/h, Axia 150 km/h, etc.)
-        const targetTop = this.topSpeedMs * surfaceSpeedMult * nitroSpeedMult * driftDrag * (this.isPlayer ? 1.0 : this.skill);
+
+        // Real road slope grade dy/ds = frame.tangent.y (positive = uphill, negative = downhill)
+        const roadGrade = frame.tangent.y;
+        const effectiveGrade = roadGrade;
+        this.currentSlopeGrade = roadGrade;
+
+        // Torque & 4WD climb capability factor (high-torque 4x4 pickups & AWD EVs/hybrids visibly out-climb city hatches!)
+        const torqueNorm = THREE.MathUtils.clamp((this.spec.torqueNm - 90) / 520, 0, 1);
+        const torqueWeightNorm = THREE.MathUtils.clamp((this.torquePerTon - 100) / 180, 0, 1);
+        let climbResist = 0.12 + 0.34 * torqueNorm + 0.22 * torqueWeightNorm;
+        if (this.isAWD) climbResist += 0.14;
+        if (this.is4WD) climbResist += 0.08;
+        if (this.hasTrait('high_torque_climb') || this.hasTrait('strong_low_end_grunt') || this.hasTrait('hybrid_rock_crawl_torque')) {
+            climbResist += 0.14;
+        }
+        if (this.spec.drivetrain === '4WD_LowRange' || this.spec.drivetrain === '4WD_FrontRearLockers' || this.spec.drivetrain === '4WD_Baja_AWD') {
+            climbResist += 0.12;
+        }
+        if (this.isEV || this.isHybrid) climbResist += 0.08;
+        climbResist = THREE.MathUtils.clamp(climbResist, 0.12, 0.88);
+
+        // Downhill overspeed allowance & uphill speed ceiling based on grade vs torque!
+        const uphillGrade = Math.max(0, roadGrade);
+        const downhillGrade = Math.max(0, -roadGrade);
+        const uphillTopFactor = 1.0 - uphillGrade * (1.28 * (1.0 - climbResist * 0.72));
+        const downhillTopBonus = 1.0 + Math.min(0.14, downhillGrade * 0.65);
+
+        const targetTop = this.topSpeedMs * surfaceSpeedMult * nitroSpeedMult * driftDrag * uphillTopFactor * downhillTopBonus * (this.isPlayer ? 1.0 : this.skill);
 
         // Powerband & trait shaping (keeps true 0-100 time dead-on while feeling distinct per powertrain!)
         let powerCurveMult = 1.0;
-        if (this.spec.isTurbo) {
+        if (this.spec.isTurbo && !this.isEV && !this.isHybrid) {
             powerCurveMult *= (0.78 + 0.22 * this.boostLevel);
         }
-        if (this.hasTrait('instant_ev_launch') && this.speed < 20) {
-            powerCurveMult *= 1.06;
+        if ((this.hasTrait('instant_ev_launch') || this.hasTrait('instant_690nm_catapult') || this.hasTrait('explosive_dual_motor_launch') || this.hasTrait('tri_motor_awd_launch') || this.hasTrait('instant_315nm_corner_exit')) && this.speed < 22) {
+            powerCurveMult *= 1.08;
         }
         if (this.hasTrait('early_turbo_midrange_punch') && this.speed >= 9 && this.speed <= 24) {
             powerCurveMult *= 1.04;
@@ -246,42 +326,67 @@ export class Racer {
         if (this.hasTrait('front_wheel_slip_on_launch') && this.speed < 9 && surfType !== 'asphalt') {
             powerCurveMult *= 0.85;
         }
-        if (this.hasTrait('fast_dct_shifts') && this.speed > 14) {
+        if ((this.hasTrait('fast_dct_shifts') || this.hasTrait('crisp_7dct_downshifts')) && this.speed > 14) {
             powerCurveMult *= 1.03;
+        }
+        if (this.hasTrait('boxy_aero_drag') && this.speed > 36) {
+            powerCurveMult *= 0.94;
         }
 
         const prevSpeed = this.speed;
         if (throttle > 0) {
+            // Gravity force along road slope: uphill pulls back strongly on low-torque FWD, downhill accelerates!
+            let slopeAccel = 0;
+            if (effectiveGrade > 0.005) {
+                const rawGravityPull = effectiveGrade * 13.8;
+                const nitroClimbHelp = this.nitroState > 0 ? 0.45 : 1.0;
+                slopeAccel = -rawGravityPull * (1.0 - climbResist * 0.68) * nitroClimbHelp;
+            } else if (effectiveGrade < -0.005) {
+                slopeAccel = (-effectiveGrade) * 10.2;
+            }
+
             if (this.speed < targetTop) {
                 const vRatio = this.speed / Math.max(1, targetTop);
-                // Shark 6 pulls fiercely right up to its 160 km/h electronic cap; ICE cars taper smoothly via aero drag!
                 const dragExp = this.hasTrait('low_top_speed_cap') ? 2.8 : (this.hasTrait('low_aero_drag') ? 2.2 : 2.0);
                 const aeroDrop = Math.max(0.06, 1.0 - Math.pow(vRatio, dragExp));
-                const tractionMult = this.isAWD ? (0.82 + 0.18 * surfaceSpeedMult) : (0.68 + 0.32 * surfaceSpeedMult);
-                const accelStep = this.baseAccelMs2 * powerCurveMult * nitroAccelMult * tractionMult * aeroDrop;
-                this.speed = Math.min(targetTop, this.speed + accelStep * dt);
+                const tractionMult = this.isAWD ? (0.84 + 0.16 * surfaceSpeedMult) : (0.66 + 0.34 * surfaceSpeedMult);
+                // Extra low-end torque punch on steep climbs for high-torque 4x4s
+                const torqueClimbBoost = (uphillGrade > 0.08 && (this.isAWD || this.spec.torqueNm >= 400))
+                    ? (1.0 + uphillGrade * climbResist * 1.45)
+                    : 1.0;
+                const driveAccel = this.baseAccelMs2 * powerCurveMult * nitroAccelMult * tractionMult * aeroDrop * torqueClimbBoost;
+                const netAccel = driveAccel + slopeAccel;
+                this.speed = Math.min(targetTop, this.speed + netAccel * dt);
+                // Ensure even the weakest city hatch never stalls backwards on a 22% grade while on throttle
+                const minClimbSpeed = Math.min(targetTop, 13.5 + climbResist * 10.0);
+                if (this.speed < minClimbSpeed && netAccel < 0) {
+                    this.speed = Math.max(this.speed, minClimbSpeed * 0.85);
+                }
             } else {
-                const decelRate = (surfType === 'river') ? 3.2 : (onVerge ? 2.6 : 1.8);
+                const decelRate = (surfType === 'river') ? 3.2 : (onVerge ? 2.6 : (uphillGrade > 0.10 ? 2.4 : 1.6));
                 this.speed = THREE.MathUtils.lerp(this.speed, targetTop, Math.min(1, dt * decelRate));
             }
         } else if (brake > 0) {
-            // Realistic braking (~0.75G–0.95G) shaped by vehicle weight & braking traits!
+            // Realistic braking (~0.75G–0.95G) shaped by vehicle weight, EV regen & road slope!
             let brakePower = (11.5 / Math.pow(weightRatio, 0.22)) * this.tyreGripFactor * surfaceGripMult;
             if (this.hasTrait('heavy_braking_inertia')) brakePower *= 0.86;
             if (this.hasTrait('lightweight_braking')) brakePower *= 1.12;
-            this.speed = Math.max(0, this.speed - brakePower * dt);
+            if (this.isEV || this.isHybrid) brakePower *= 1.06;
+            brakePower += effectiveGrade * 8.5; // Uphill helps stop; downhill extends braking distance
+            this.speed = Math.max(0, this.speed - Math.max(4.0, brakePower) * dt);
         } else {
-            // Engine braking + aerodynamic rolling resistance
-            const coastDrag = (hasFuel ? 2.2 : 3.4) + 0.0028 * this.speed * this.speed;
+            // Engine braking + aerodynamic rolling resistance + slope gravity
+            const coastDrag = (hasFuel ? 2.2 : 3.4) + 0.0028 * this.speed * this.speed + effectiveGrade * 9.8;
             this.speed = Math.max(0, this.speed - coastDrag * dt);
         }
 
-        // Burn Fuel proportionally to real-world L/100km, tank capacity, terrain resistance & Nitro load
+        // Burn Fuel proportionally to real-world L/100km, tank capacity, terrain resistance, climb grade & Nitro load
         if (this.isPlayer && !this.finished && this.fuel > 0) {
             const terrainFuelMult = surfType === 'river' ? 1.50 : (surfType === 'dirt' ? 1.25 : (surfType === 'gravel' ? 1.15 : 1.0));
             const nitroFuelMult = this.nitroState === 2 ? 1.65 : (this.nitroState === 1 ? 1.32 : 1.0);
+            const climbFuelMult = 1.0 + Math.max(0, roadGrade) * 1.6;
             const throttleLoad = throttle > 0 ? (0.42 + 0.58 * (this.speed / Math.max(1, this.topSpeedMs))) : 0.10;
-            const burnPerSec = (this.spec.fuelL100 / Math.pow(this.spec.tankL, 0.42)) * 0.56 * throttleLoad * terrainFuelMult * nitroFuelMult;
+            const burnPerSec = (this.spec.fuelL100 / Math.pow(this.spec.tankL, 0.42)) * 1.22 * throttleLoad * terrainFuelMult * nitroFuelMult * climbFuelMult;
             this.fuel = Math.max(0, this.fuel - burnPerSec * dt);
 
             if (this.fuel < 22 && !this.lowFuelWarned) {
@@ -295,19 +400,21 @@ export class Racer {
         const kmh = this.speed * 3.6;
         if (kmh > this.maxSpeedReached) this.maxSpeedReached = kmh;
 
-        // Lateral Steering shaped by Wheelbase, Tyre Width, Weight & Traits!
-        const wbAgility = 2.75 / this.wheelbaseM; // Shorter wheelbase (Axia/Myvi/Saga) turns sharper; long Ranger is planted!
-        const baseHandling = 17.5 * Math.pow(wbAgility, 0.55) * this.tyreGripFactor;
-        const traitSteerBonus = (this.hasTrait('agile_turn_in') || this.hasTrait('tight_turning_circle')) ? 1.08 : 1.0;
+        // Lateral Steering shaped by Wheelbase, Tyre Width, Weight & Traits (heavier = harder to steer & corner)
+        const wbAgility = 2.75 / this.wheelbaseM; // Shorter wheelbase (Axia/Myvi/Saga/Jimny) turns sharper; long Ranger is planted!
+        const weightSteerFactor = Math.pow(1350 / Math.max(850, this.spec.weightKg), 0.48);
+        const baseHandling = 17.5 * Math.pow(wbAgility, 0.55) * this.tyreGripFactor * weightSteerFactor;
+        const traitSteerBonus = (this.hasTrait('agile_turn_in') || this.hasTrait('tight_turning_circle') || this.hasTrait('razor_sharp_turn_in') || this.hasTrait('unbeatable_tight_trail_agility')) ? 1.08 : 1.0;
         const steerPower = baseHandling * traitSteerBonus * surfaceGripMult * (this.isDrifting ? 1.22 : 1.0);
         const speedFactor = THREE.MathUtils.clamp(this.speed / 12, 0.25, 1.0);
         // Positive sign pushes car naturally toward the OUTSIDE of every turn (left turn -> +right, right turn -> -left)
-        const centrifugal = frame.curvature * (this.speed * this.speed) * (0.0032 * Math.pow(weightRatio, 0.30) / Math.max(0.55, surfaceGripMult * this.tyreGripFactor));
+        const centrifugal = frame.curvature * (this.speed * this.speed) * (0.0032 * Math.pow(weightRatio, 0.62) / Math.max(0.55, surfaceGripMult * this.tyreGripFactor));
         const desiredLatVel = this.steerInput * steerPower * speedFactor + centrifugal;
 
         const baseLatResp = (surfType === 'dirt' || surfType === 'gravel' || this.isDrifting) ? 5.6 : 10.2;
-        const latResponse = baseLatResp / Math.pow(weightRatio, 0.28);
+        const latResponse = baseLatResp / Math.pow(weightRatio, 0.52);
         this.lateralVel = THREE.MathUtils.lerp(this.lateralVel, desiredLatVel, Math.min(1, dt * latResponse));
+
         this.lateral += this.lateralVel * dt;
 
         // Allow driving onto the 5m grassy rally shoulder (so cars can physically meet & bounce off roadside boulders/trees!)
@@ -324,13 +431,42 @@ export class Racer {
         // Solid collision solver against ALL boulders, rainforest trees, arch pillars & math-gate pillars!
         this.resolveObstacleCollisions(features, mathGates, particles);
 
+        // Stuck-car recovery: if pinned against an obstacle/pillar/corner while on throttle, glide clear toward open lane or road centerline
+        if (throttle > 0 && hasFuel && !this.finished && gameState === 'RACING' && this.speed < 2.2) {
+            this.stuckTimer += dt;
+            if (this.stuckTimer > 1.2) {
+                let recovSign = this.lateral !== 0 ? -Math.sign(this.lateral) : 1;
+                if (mathGates && mathGates.active && Math.abs(mathGates.gateDistance - this.totalDistance) < 12) {
+                    const delta = this._nearestGateLaneCenter() - this.lateral;
+                    recovSign = Math.abs(delta) > 0.05 ? Math.sign(delta) : 1;
+                }
+                this.lateral += recovSign * 3.8 * dt;
+                this.lateralVel = recovSign * 4.5;
+                this.speed = Math.max(this.speed, 6.5);
+                this.resolveObstacleCollisions(features, mathGates, particles);
+                if (this.speed >= 5.0) this.stuckTimer = 0;
+            }
+        } else {
+            this.stuckTimer = 0;
+        }
+
         // Check lap progression
         const computedLap = Math.floor(Math.max(0, this.totalDistance) / this.track.length) + 1;
         if (computedLap > this.currentLap && !this.finished) {
+            const lapDuration = Math.max(0.01, raceTime - this.lapStartTime);
+            this.lapTimes.push(lapDuration);
+            this.lapStartTime = raceTime;
+            this.bestLapTime = this.bestLapTime === null ? lapDuration : Math.min(this.bestLapTime, lapDuration);
+            this.completedLaps = Math.min(totalLaps, this.lapTimes.length);
+            this.totalLapsTarget = totalLaps;
+
             if (computedLap > totalLaps) {
                 this.finished = true;
                 this.finishTime = raceTime;
                 this.currentLap = totalLaps;
+                this.completedLaps = totalLaps;
+                this.totalLapsTarget = totalLaps;
+                this.avgSpeedKmh = ((this.track.length * totalLaps) / Math.max(0.1, raceTime)) * 3.6;
                 if (this.isPlayer && gameState === 'RACING') {
                     this.hooks.onPlayerFinished && this.hooks.onPlayerFinished();
                 }
@@ -363,7 +499,7 @@ export class Racer {
         const longAccel = (this.speed - prevSpeed) / Math.max(0.001, dt);
         const targetPitch = THREE.MathUtils.clamp(-longAccel * (0.0032 + this.spec.suspTravel * 0.012), -0.075, 0.075);
         const rollScale = (0.035 + this.spec.suspTravel * 0.16) * this.cogRollMult * (this.hasTrait('higher_ride_height_roll') ? 1.14 : 1.0);
-        const targetRoll = THREE.MathUtils.clamp(this.steerInput * rollScale * THREE.MathUtils.clamp(this.speed / 28, 0.2, 1.25), -0.14, 0.14);
+        const targetRoll = THREE.MathUtils.clamp(-this.steerInput * rollScale * THREE.MathUtils.clamp(this.speed / 28, 0.2, 1.25), -0.14, 0.14);
         this.chassisPitch = THREE.MathUtils.lerp(this.chassisPitch, targetPitch, Math.min(1, dt * 8));
         this.chassisRoll = THREE.MathUtils.lerp(this.chassisRoll, targetRoll, Math.min(1, dt * 8));
 
@@ -410,7 +546,7 @@ export class Racer {
             }
         }
 
-        // ---- LITERAL 3D POTHOLE CRATER DIP & COLLISION CHECK (ASPHALT SECTIONS) ----
+        // ---- LITERAL 3D POTHOLE CRATER DIP & COLLISION CHECK (ASPHALT SECTIONS, 100% PLANTED) ----
         const rawHole = (surfType === 'asphalt' && !onVerge && features.samplePotholeDepth)
             ? features.samplePotholeDepth(this.s, this.lateral)
             : 0;
@@ -426,10 +562,14 @@ export class Racer {
                 if (ds < ph.radius && Math.abs(this.lateral - ph.lateral) < ph.radius) {
                     this.potholeCooldown = 0.75;
                     const impact = 1.0 - this.spec.potholeResist;
+                    const speedExcess = Math.max(0, this.speed - 10);
+                    const speedDmgFactor = Math.pow(speedExcess / 26, 1.65);
+                    const resistMult = 1.25 - this.spec.potholeResist * 0.72;
+                    const dmg = Math.max(2, Math.min(28, Math.round((3.5 + 15.0 * speedDmgFactor) * resistMult)));
+
                     this.speed *= (0.97 - impact * 0.22);
                     this.boostLevel *= (1.0 - impact * 0.42);
                     this.suspVel -= 3.8 + impact * 6.4;
-                    this.vy = 2.0 + impact * 4.2;
                     this.lateralVel += (Math.random() - 0.5) * (2.5 + impact * 8.5);
 
                     const pos = this.track.toWorld(curS, this.lateral, 0.22);
@@ -437,27 +577,26 @@ export class Racer {
                     particles.burst(pos, 0x38bdf8, 8); // Splash rainwater out of the recessed pothole!
 
                     if (this.isPlayer) {
+                        this.health = Math.max(0, this.health - dmg);
                         audio.playPothole();
-                        this.hooks.triggerCameraShake && this.hooks.triggerCameraShake(0.18 + impact * 0.42);
-                        if (impact > 0.5) {
-                            ui.showEventBanner('POTHOLE HIT!', 'text-amber-300', 'border-amber-500');
-                        }
+                        this.hooks.triggerCameraShake && this.hooks.triggerCameraShake(0.18 + impact * 0.42 + Math.min(0.25, speedDmgFactor * 0.14));
+                        ui.triggerImpactFlash('rgba(245, 158, 11, 0.36)');
+                        ui.showEventBanner(dmg >= 10 ? `HEAVY POTHOLE! -${dmg} HP` : `POTHOLE HIT! -${dmg} HP`, 'text-amber-300', 'border-amber-500');
+                        if (this.health <= 0) this.hooks.onPlayerWrecked && this.hooks.onPlayerWrecked();
                     }
                     break;
                 }
             }
         }
 
-        // Vertical bounce decay (pothole hops)
-        if (this.y > 0 || this.vy > 0) {
-            this.vy -= GRAVITY * dt;
-            this.y += this.vy * dt;
-            if (this.y <= 0) {
-                this.y = 0;
-                this.vy = 0;
-                this.suspVel -= 4.5;
-            }
-        }
+        // ---- 100% PLANTED GROUNDED TRACKING (ZERO AIRBORNE / ZERO SKIPPING / ZERO HOPPING) ----
+        const postFrame = this.track.getFrameAt(this.s);
+        const postVergeDrop = this.track.getSurfaceOffsetY(this.lateral);
+        this.worldY = postFrame.pos.y + postVergeDrop - (this.potholeDip || 0);
+        this.y = 0;
+        this.vy = 0;
+        this.isAirborne = false;
+        this.airborneTime = 0;
 
         // Check Road Pickups (Nitro Canisters, Repair Wrenches & Fuel Bottles!)
         this.checkPickups(features.nitroPickups, particles);
@@ -491,12 +630,17 @@ export class Racer {
 
             // Collect unique nearby static obstacles (rocks, trees, arch pillars)
             const candidates = [];
+            const seenObs = new Set();
             for (let ox = -1; ox <= 1; ox++) {
                 for (let oz = -1; oz <= 1; oz++) {
                     const bucket = grid.get(`${baseCX + ox},${baseCZ + oz}`);
                     if (!bucket) continue;
                     for (let b = 0; b < bucket.length; b++) {
-                        candidates.push(bucket[b]);
+                        const obs = bucket[b];
+                        if (!seenObs.has(obs)) {
+                            seenObs.add(obs);
+                            candidates.push(obs);
+                        }
                     }
                 }
             }
@@ -576,6 +720,18 @@ export class Racer {
 
                             this.speed = Math.max(0, nvx * f.tangent.x + nvz * f.tangent.z);
                             this.lateralVel = nvx * f.right.x + nvz * f.right.z;
+
+                            // Glancing deflection if stopped head-on against a tree, rock, or divider
+                            const headAlignment = Math.abs(nx * f.tangent.x + nz * f.tangent.z);
+                            if (headAlignment > 0.65 && this.speed < 2.5 && this.throttleInput > 0) {
+                                let slideDir = Math.abs(dLat) > 0.005 ? Math.sign(dLat) : (this.lateral >= 0 ? -1 : 1);
+                                if (obs.type === 'divider') {
+                                    const delta = this._nearestGateLaneCenter() - this.lateral;
+                                    if (Math.abs(delta) > 0.05) slideDir = Math.sign(delta);
+                                }
+                                this.lateral += slideDir * 0.18;
+                                this.lateralVel += slideDir * 4.2;
+                            }
                         }
                         resolvedAny = true;
                         break; // Re-read updated car position next pass
@@ -586,21 +742,29 @@ export class Racer {
             if (!resolvedAny) break;
         }
 
-        // Hard sealed exterior funnel around active Math Gates so bypassing outside is 100% impossible!
-        if (mathGatesRef && mathGatesRef.active && !mathGatesRef.resolved && Math.abs(mathGatesRef.gateDistance - this.totalDistance) < 11) {
-            const maxGateLat = HALF_ROAD - this.halfWidth - 0.15;
-            if (Math.abs(this.lateral) > maxGateLat) {
-                const sgn = Math.sign(this.lateral);
-                this.lateral = sgn * maxGateLat;
-                if (this.lateralVel * sgn > 0) this.lateralVel *= -0.35;
-                this.speed *= 0.90;
-                if (!hitType) {
-                    hitType = 'pillar';
-                    maxImpactSpeed = Math.max(maxImpactSpeed, 7.5);
-                    const gf = this.track.getFrameAt(this.s);
-                    hitWorldPos = gf.pos.clone()
-                        .addScaledVector(gf.right, this.lateral + sgn * this.halfWidth)
-                        .addScaledVector(gf.up, 1.0);
+        // Progressive exterior funnel around active Math Gates (smooth guide on approach, hard seal at gate plane)
+        if (mathGatesRef && mathGatesRef.active && !mathGatesRef.resolved) {
+            const gateRem = mathGatesRef.gateDistance - this.totalDistance;
+            if (gateRem < 11.5 && gateRem > -2.2) {
+                const maxGateLat = HALF_ROAD - this.halfWidth - 0.15;
+                if (Math.abs(this.lateral) > maxGateLat) {
+                    const sgn = Math.sign(this.lateral);
+                    if (gateRem <= 2.4) {
+                        this.lateral = sgn * maxGateLat;
+                    } else {
+                        const funnelFrac = THREE.MathUtils.clamp((11.5 - gateRem) / 9.1, 0.08, 0.55);
+                        this.lateral = THREE.MathUtils.lerp(this.lateral, sgn * maxGateLat, funnelFrac);
+                    }
+                    if (this.lateralVel * sgn > 0) this.lateralVel *= -0.35;
+                    this.speed *= 0.90;
+                    if (!hitType) {
+                        hitType = 'pillar';
+                        maxImpactSpeed = Math.max(maxImpactSpeed, 7.5);
+                        const gf = this.track.getFrameAt(this.s);
+                        hitWorldPos = gf.pos.clone()
+                            .addScaledVector(gf.right, this.lateral + sgn * this.halfWidth)
+                            .addScaledVector(gf.up, 1.0);
+                    }
                 }
             }
         }
@@ -731,25 +895,42 @@ export class Racer {
 
     syncVisual(dt) {
         const f = this.track.getFrameAt(this.s);
-        // Wheels stay firmly ON TOP of the road or gently sloped 5.2m grassy shoulder, and physically dip INTO literal 3D potholes!
-        const vergeDrop = this.track.getSurfaceOffsetY(this.lateral);
-        const worldPos = f.pos.clone()
-            .addScaledVector(f.right, this.lateral)
-            .addScaledVector(f.up, Math.max(0, this.y) + vergeDrop - (this.potholeDip || 0) + 0.02);
+        const halfWb = this.wheelbaseM * 0.5;
+        const fFront = this.track.getFrameAt(this.s + halfWb);
+        const fRear = this.track.getFrameAt(this.s - halfWb);
 
+        // Wheels stay 100% planted ON TOP of road, downhill slope, or 5.2m shoulder (zero airborne/skipping!)
+        const vergeDrop = this.track.getSurfaceOffsetY(this.lateral);
+        const axleAvgY = (fFront.pos.y + fRear.pos.y) * 0.5;
+        this.worldY = Math.max(f.pos.y, axleAvgY) + vergeDrop - (this.potholeDip || 0);
+        const finalY = this.worldY + 0.02;
+
+        const worldPos = f.pos.clone().addScaledVector(f.right, this.lateral);
+        worldPos.y = finalY;
         this.visual.root.position.copy(worldPos);
 
-        const leftAxis = f.right.clone().negate();
-        const basis = new THREE.Matrix4().makeBasis(leftAxis, f.up, f.tangent);
-        this.visual.root.quaternion.setFromRotationMatrix(basis);
+        // Smoothly match axle-to-axle road normal & slope tangent on every uphill, downhill, crest & valley
+        const axleTangent = new THREE.Vector3().subVectors(fFront.pos, fRear.pos).normalize();
+        const rightAxis = new THREE.Vector3().lerpVectors(fRear.right, fFront.right, 0.5).normalize();
+        const upAxis = new THREE.Vector3().crossVectors(rightAxis, axleTangent).normalize();
+        const leftAxis = rightAxis.clone().negate();
+        const basis = new THREE.Matrix4().makeBasis(leftAxis, upAxis, axleTangent);
+        const targetQuat = new THREE.Quaternion().setFromRotationMatrix(basis);
+        if (!this.visualQuatInit || dt <= 0) {
+            this.visualQuat.copy(targetQuat);
+            this.visualQuatInit = true;
+        } else {
+            this.visualQuat.slerp(targetQuat, Math.min(1, dt * 22.0));
+        }
+        this.visual.root.quaternion.copy(this.visualQuat);
 
         // Drift/steer yaw rotates whole vehicle + wheels together; sprung body rolls/pitches/bounces above unsprung wheels!
         this.visual.yawGroup.rotation.y = this.driftAngle - this.steerInput * 0.08;
         const cg = this.visual.chassisGroup;
-        cg.position.y = THREE.MathUtils.clamp(this.suspensionBounce * 0.50, -0.07, 0.16);
+        cg.position.y = THREE.MathUtils.clamp(this.suspensionBounce * 0.50, -0.10, 0.18);
         cg.rotation.y = 0;
         cg.rotation.z = this.chassisRoll;
-        cg.rotation.x = this.y > 0.05 ? -0.06 : this.chassisPitch;
+        cg.rotation.x = this.chassisPitch;
 
         const spinDelta = this.speed * dt * 2.3;
         for (let i = 0; i < this.visual.wheels.length; i++) {

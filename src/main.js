@@ -89,8 +89,6 @@ const fillLight = new THREE.DirectionalLight(srgb(0x818cf8), 0.58);
 fillLight.position.set(-180, 75, 220);
 scene.add(fillLight);
 
-const playerHeadlight = new THREE.PointLight(srgb(0xfff4d6), 3.0, 62, 1.35);
-scene.add(playerHeadlight);
 const garageKeyLight = new THREE.PointLight(srgb(0xfff1dc), 2.1, 24, 1.35);
 scene.add(garageKeyLight);
 const garageRimLight = new THREE.PointLight(srgb(0xff944d), 1.5, 22, 1.4);
@@ -177,6 +175,7 @@ function rebuildRacers() {
 
     const playerSpec = VEHICLE_CATALOG[selectedCarIndex];
     playerRacer = new Racer(scene, track, playerSpec, true, 5, 1.0, lifecycleHooks);
+    audio.setVehicle(playerSpec);
     racers.push(playerRacer);
 
     const rivalIndices = [];
@@ -317,6 +316,7 @@ function pauseRace() {
 
 function resumeRace() {
     if (gameState !== 'PAUSED') return;
+    audio.resume();
     gameState = 'RACING';
     ui.setScreen('RACING');
 }
@@ -408,15 +408,11 @@ function updateCamera(dt) {
         garageKeyLight.position.set(camX + (carWorld.x - camX) * 0.25, carWorld.y + 3.8, camZ + (carWorld.z - camZ) * 0.25);
         garageRimLight.intensity = 1.6;
         garageRimLight.position.set(carWorld.x - Math.sin(showcaseAngle) * 5.2, carWorld.y + 2.8, carWorld.z - Math.cos(showcaseAngle) * 5.2);
-        playerHeadlight.intensity = 1.25;
-        playerHeadlight.position.copy(carWorld).addScaledVector(f.tangent, 6.5).addScaledVector(f.up, 1.1);
         return;
     }
 
     garageKeyLight.intensity = 0;
     garageRimLight.intensity = 0;
-    playerHeadlight.intensity = 3.2;
-    playerHeadlight.position.copy(carWorld).addScaledVector(f.tangent, 12.5).addScaledVector(f.up, 1.8);
 
     const speedNorm = THREE.MathUtils.clamp(playerRacer.speed / 55, 0, 1.25);
     const targetFov = (cameraMode === 2 ? 74 : 62)
@@ -535,9 +531,23 @@ function animate(now) {
         particles.update(dt);
         ui.updateHUD({ playerRacer, racers, track, totalLaps, raceTime, playerRank: getPlayerRank() });
 
-        const speedRatio = THREE.MathUtils.clamp(playerRacer.speed / Math.max(36, playerRacer.topSpeedMs), 0, 1.3);
-        const isDiesel = playerRacer.spec.cat === 'ute' && playerRacer.spec.id !== 'shark6';
-        audio.update(speedRatio, playerRacer.isDrifting, playerRacer.nitroState, playerRacer.currentSurface.type, isDiesel, gameState === 'RACING');
+        const speedRatio = THREE.MathUtils.clamp(playerRacer.speed / Math.max(25, playerRacer.topSpeedMs), 0, 1.3);
+        audio.update({
+            speed: playerRacer.speed,
+            topSpeedMs: playerRacer.topSpeedMs,
+            speedRatio,
+            throttleInput: playerRacer.throttleInput,
+            brakeInput: playerRacer.brakeInput,
+            boostLevel: playerRacer.boostLevel,
+            isDrifting: playerRacer.isDrifting,
+            nitroState: playerRacer.nitroState,
+            surfaceType: playerRacer.currentSurface.type,
+            isAirborne: false,
+            airborneTime: 0,
+            spec: playerRacer.spec,
+            dt,
+            active: gameState === 'RACING'
+        });
     } else if (gameState === 'WRECKED') {
         particles.update(dt);
     }
@@ -559,6 +569,7 @@ window.addEventListener('resize', handleResize);
 
 function toggleSound() {
     const next = !audio.enabled;
+    if (next) audio.init();
     audio.setEnabled(next);
     ui.setSoundLabel(next);
 }

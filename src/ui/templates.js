@@ -1,415 +1,579 @@
+export const ICONS = {
+    ute: `<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 15h2m16 0h2v-4l-4-1-3-4H8L6 10H2v5"/><path d="M9 15h6"/><circle cx="6.5" cy="16.5" r="2.2"/><circle cx="17.5" cy="16.5" r="2.2"/></svg>`,
+    suv: `<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 15h2m16 0h2v-3.5l-3-1.5-2.5-4h-9L5 10l-3 1.5V15"/><path d="M9 15h6"/><circle cx="6.5" cy="16.5" r="2.2"/><circle cx="17.5" cy="16.5" r="2.2"/></svg>`,
+    car: `<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 15.5h2m16 0h2v-2.5l-3.5-1.2-3-3.3H9l-3 3.3-4 1.2v2.5"/><path d="M9 15.5h6"/><circle cx="6.5" cy="16.5" r="2"/><circle cx="17.5" cy="16.5" r="2"/></svg>`,
+    speed: `<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 13l4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/><circle cx="12" cy="13" r="1.5"/></svg>`,
+    stopwatch: `<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5"/><path d="M9.5 2h5"/><path d="M12 2v3"/></svg>`,
+    road: `<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19L8 5"/><path d="M20 19L16 5"/><path d="M12 7v2"/><path d="M12 12v2"/><path d="M12 17v2"/></svg>`,
+    offroad: `<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 19l6-11 4.5 7 3-4.5L21 19H3z"/></svg>`,
+    power: `<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 4 14 12 14 11 22 20 10 12 10 13 2"/></svg>`,
+    flag: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21V4"/><path d="M4 4h14l-2.5 4.5L18 13H4"/></svg>`,
+    pedal: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/></svg>`,
+    soundOn: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5.5a9.5 9.5 0 0 1 0 13"/></svg>`,
+    soundOff: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="22" y1="9" x2="16" y2="15"/><line x1="16" y1="9" x2="22" y2="15"/></svg>`,
+    cam: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>`,
+    pause: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>`,
+    shield: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>`,
+    fuel: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 22V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16"/><path d="M15 10h2a2 2 0 0 1 2 2v5a1.5 1.5 0 0 0 3 0V9l-3-3"/><path d="M7 10h4"/><path d="M2 22h14"/></svg>`,
+    nitro: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2c2 4 6 6.5 6 11a6 6 0 1 1-12 0c0-2.2 1-4.2 2.5-5.8.2 1.8 1.3 2.8 2.5 2.8-.6-2.5-.2-5.4 1-8z"/></svg>`,
+    math: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 4H6l6 8-6 8h12"/></svg>`,
+    chevLeft: `<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>`,
+    chevRight: `<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>`,
+    trophy: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>`,
+    close: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`,
+    refresh: `<svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>`,
+    trash: `<svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>`,
+    tag: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>`
+};
+
 export function getUITemplate() {
     return `    <div id="shockwave-vignette"></div>
     <div id="impact-flash"></div>
 
     <!-- =====================================================================
-         IN-RACE TELEMETRY HUD OVERLAY
+         IN-RACE ASPHALT 8: AIRBORNE-INSPIRED HUD
          ===================================================================== -->
-    <div id="hud-layer" class="fixed inset-0 z-10 hidden flex-col justify-between p-2.5 sm:p-4 pointer-events-none">
+    <div id="hud-layer" class="fixed inset-0 z-10 hidden flex-col justify-between p-2 sm:p-4 pointer-events-none">
 
-        <!-- TOP TELEMETRY ROW -->
-        <div class="w-full flex items-start justify-between gap-2">
+        <!-- TOP HUD ROW -->
+        <div class="w-full flex items-start justify-between gap-1.5 sm:gap-2">
 
-            <!-- TOP LEFT: Position, Lap, Timer, Surface & Math Score -->
-            <div class="flex flex-col gap-1.5">
-                <div class="skew-panel rounded-xl px-3 py-1.5 sm:px-4 sm:py-2 flex items-center gap-3">
-                    <div class="unskew flex items-baseline gap-1">
-                        <span id="hud-pos" class="font-display text-2xl sm:text-3xl font-black italic text-amber-300">6TH</span>
-                        <span class="font-display text-[10px] sm:text-xs font-bold text-slate-400">/6</span>
+            <!-- TOP LEFT: Rank, Lap, Timer, Surface & Math -->
+            <div class="flex flex-col gap-1.5 min-w-0">
+                <div class="a8-tile a8-tile-accent-orange px-2 sm:px-3 py-1 sm:py-1.5 flex items-center gap-2 sm:gap-3">
+                    <div class="a8-unskew flex items-baseline gap-0.5">
+                        <span id="hud-pos" class="font-display italic text-xl sm:text-3xl font-black text-[#ff4d00] leading-none">6TH</span>
+                        <span id="hud-total-racers" class="font-mono-tech text-[9px] sm:text-[10px] font-bold text-[#8b9bb4]">/6</span>
                     </div>
-                    <div class="w-px h-7 bg-white/15"></div>
-                    <div class="unskew flex flex-col leading-tight">
-                        <span id="hud-lap" class="font-display text-[11px] sm:text-xs font-extrabold text-white tracking-wider">LAP 1/3</span>
-                        <span id="hud-time" class="font-display text-[11px] sm:text-xs font-bold text-cyan-300">00:00.0</span>
+                    <div class="a8-hairline-v h-6 sm:h-7"></div>
+                    <div class="a8-unskew flex flex-col leading-tight">
+                        <span id="hud-lap" class="font-display text-[10px] sm:text-[11px] font-extrabold text-white tracking-wider">LAP 1/3</span>
+                        <span id="hud-time" class="font-mono-tech text-[11px] sm:text-xs font-bold text-[#00e5ff]">00:00.00</span>
                     </div>
                 </div>
 
-                <!-- Current Surface Indicator & Math Score -->
+                <!-- Surface & Math Pills -->
                 <div class="flex items-center gap-1.5 flex-wrap">
-                    <div class="skew-panel rounded-lg px-2.5 py-1 flex items-center gap-1.5">
-                        <span id="surface-dot" class="unskew w-2 h-2 rounded-full bg-amber-400 inline-block"></span>
-                        <span id="hud-surface" class="unskew font-display text-[9px] sm:text-[10px] font-bold tracking-wider text-slate-200">POTHOLE ASPHALT</span>
-                    </div>
-                    <div class="skew-panel rounded-lg px-2.5 py-1 flex items-center gap-1">
-                        <span class="unskew font-display text-[9px] sm:text-[10px] font-bold text-emerald-300">MATH:</span>
-                        <span id="hud-math-score" class="unskew font-display text-[9px] sm:text-[10px] font-black text-white">0/0</span>
-                    </div>
-                </div>
-            </div>
-
-            <!-- TOP CENTER: Health Bar, Fuel Bar, Nitro Bar & Speedometer -->
-            <div class="flex flex-col items-center gap-1.5 max-w-[46vw] sm:max-w-sm w-full">
-                <!-- Health + Fuel + Nitro Triple Telemetry Panel -->
-                <div id="bars-panel" class="w-full skew-panel rounded-xl p-1.5 sm:p-2 space-y-1">
-                    <!-- Car Health Bar -->
-                    <div>
-                        <div class="flex items-center justify-between px-1 unskew leading-none mb-0.5">
-                            <span class="font-display text-[9px] sm:text-[10px] font-extrabold tracking-widest text-emerald-300">CAR HEALTH</span>
-                            <span id="health-pct" class="font-display text-[9px] sm:text-[10px] font-bold text-white">100%</span>
-                        </div>
-                        <div class="w-full h-2 sm:h-2.5 bg-slate-900/95 rounded-md overflow-hidden border border-white/10">
-                            <div id="health-fill" class="h-full transition-all duration-200 rounded-md" style="width: 100%; background: linear-gradient(90deg, #16a34a, #4ade80);"></div>
+                    <div class="a8-tile px-2 sm:px-2.5 py-0.5 sm:py-1">
+                        <div class="a8-unskew flex items-center gap-1.5">
+                            <span id="surface-dot" class="w-2 h-2 rounded-full bg-[#ffb300] inline-block shrink-0"></span>
+                            <span id="hud-surface" class="font-mono-tech text-[9px] sm:text-[10px] font-bold tracking-wider text-slate-200 uppercase truncate max-w-[110px] sm:max-w-none">ASPHALT</span>
                         </div>
                     </div>
-
-                    <!-- Fuel Gauge Bar -->
-                    <div id="fuel-row" class="rounded-md border border-transparent transition-all">
-                        <div class="flex items-center justify-between px-1 unskew leading-none mb-0.5">
-                            <span id="fuel-label" class="font-display text-[9px] sm:text-[10px] font-extrabold tracking-widest text-sky-300">FUEL</span>
-                            <span id="fuel-pct" class="font-display text-[9px] sm:text-[10px] font-bold text-white">100% • 8.5 L/100km</span>
-                        </div>
-                        <div class="w-full h-2 sm:h-2.5 bg-slate-900/95 rounded-md overflow-hidden border border-white/10">
-                            <div id="fuel-fill" class="h-full transition-all duration-100 rounded-md" style="width: 100%; background: linear-gradient(90deg, #0284c7, #38bdf8);"></div>
-                        </div>
-                    </div>
-
-                    <!-- Nitro Bar -->
-                    <div>
-                        <div class="flex items-center justify-between px-1 unskew leading-none mb-0.5">
-                            <span id="nitro-label" class="font-display text-[9px] sm:text-[10px] font-extrabold tracking-widest text-amber-300">NITRO</span>
-                            <span id="nitro-pct" class="font-display text-[9px] sm:text-[10px] font-bold text-white">40%</span>
-                        </div>
-                        <div class="w-full h-2 sm:h-2.5 bg-slate-900/95 rounded-md overflow-hidden relative border border-white/10">
-                            <div id="nitro-fill" class="h-full transition-all duration-75 rounded-md" style="width: 40%; background: linear-gradient(90deg, #f59e0b, #fbbf24);"></div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Speed, Gear & Live Turbo/Boost Spool Indicator -->
-                <div class="skew-panel rounded-xl px-4 py-0.5 sm:px-5 sm:py-1 flex items-center gap-3">
-                    <div class="unskew flex items-baseline gap-1.5">
-                        <span id="hud-speed" class="font-display text-2xl sm:text-4xl font-black italic tracking-tight text-white">0</span>
-                        <div class="flex flex-col leading-none">
-                            <span class="text-[9px] sm:text-[10px] font-bold text-cyan-400 tracking-widest">KM/H</span>
-                            <span id="hud-gear" class="font-display text-[10px] sm:text-xs font-bold text-amber-400">G1</span>
-                        </div>
-                    </div>
-                    <div class="w-px h-7 bg-white/15 hidden sm:block"></div>
-                    <div class="unskew hidden sm:flex flex-col w-20">
-                        <div class="flex justify-between text-[8px] font-display font-bold tracking-wider">
-                            <span id="hud-boost-tag" class="text-orange-300">TURBO</span>
-                            <span id="hud-boost-val" class="text-white">0%</span>
-                        </div>
-                        <div class="w-full h-1.5 bg-slate-900 rounded-full overflow-hidden mt-0.5 border border-white/10">
-                            <div id="hud-boost-bar" class="h-full bg-gradient-to-r from-amber-500 to-rose-500" style="width: 0%;"></div>
+                    <div class="a8-tile a8-tile-accent-cyan px-2 sm:px-2.5 py-0.5 sm:py-1">
+                        <div class="a8-unskew flex items-center gap-1 sm:gap-1.5 text-[#00e5ff]">
+                            ${ICONS.math}
+                            <span id="hud-math-score" class="font-mono-tech text-[9px] sm:text-[10px] font-extrabold text-white">0/0</span>
                         </div>
                     </div>
                 </div>
             </div>
 
-            <!-- TOP RIGHT: Minimap & Utility Controls -->
-            <div class="flex flex-col items-end gap-1.5">
-                <div class="flex items-center gap-1.5 pointer-events-auto">
-                    <button id="btn-cam" title="Switch Camera (C)" class="arcade-btn btn-glass rounded-lg px-2.5 py-1.5 text-[10px] sm:text-xs text-cyan-200">
-                        <span class="unskew block">CAM</span>
+            <!-- TOP CENTER: Sleek Nitro + Health + Fuel Angled Bar Cluster -->
+            <div id="bars-panel" class="a8-panel px-2 sm:px-3 py-1.5 sm:py-2 w-[34vw] min-w-[116px] sm:w-[260px] md:w-[295px] flex flex-col gap-1 sm:gap-1.5 shrink-0">
+                <!-- Primary Nitro Bar -->
+                <div>
+                    <div class="flex items-center justify-between text-[9px] sm:text-[10px] leading-none mb-1">
+                        <span class="flex items-center gap-1 font-display font-extrabold tracking-wider text-[#00e5ff]">
+                            ${ICONS.nitro}
+                            <span id="nitro-label" class="truncate">NITRO</span>
+                        </span>
+                        <span id="nitro-pct" class="font-mono-tech font-extrabold text-white">40%</span>
+                    </div>
+                    <div class="a8-bar-track a8-bar-track-lg">
+                        <div id="nitro-fill" class="a8-bar-fill a8-fill-cyan" style="width:40%;"></div>
+                    </div>
+                </div>
+
+                <!-- Secondary Health & Fuel Row -->
+                <div class="grid grid-cols-2 gap-1.5 sm:gap-2.5 pt-0.5">
+                    <div>
+                        <div class="flex items-center justify-between text-[9px] leading-none mb-1 text-emerald-400">
+                            <span class="flex items-center gap-1 font-mono-tech font-bold">
+                                ${ICONS.shield}
+                            </span>
+                            <span id="health-pct" class="font-mono-tech font-extrabold text-slate-200">100%</span>
+                        </div>
+                        <div class="a8-bar-track a8-bar-track-sm">
+                            <div id="health-fill" class="a8-bar-fill a8-fill-green" style="width:100%;"></div>
+                        </div>
+                    </div>
+
+                    <div id="fuel-row" class="border border-transparent px-1 -mx-1 transition-colors">
+                        <div class="flex items-center justify-between text-[9px] leading-none mb-1 text-[#ffb300]">
+                            <span class="flex items-center gap-1 font-mono-tech font-bold">
+                                ${ICONS.fuel}
+                                <span id="fuel-label" class="hidden sm:inline text-[8px] tracking-wider">FUEL</span>
+                            </span>
+                            <span id="fuel-pct" class="font-mono-tech font-extrabold text-slate-200">100%</span>
+                        </div>
+                        <div class="a8-bar-track a8-bar-track-sm">
+                            <div id="fuel-fill" class="a8-bar-fill a8-fill-amber" style="width:100%;"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TOP RIGHT: Compact Icon Controls & Track Minimap -->
+            <div class="flex flex-col items-end gap-2 shrink-0">
+                <div class="flex items-center gap-1 sm:gap-1.5 pointer-events-auto">
+                    <button id="btn-cam" title="Camera (C)" class="a8-btn px-2 sm:px-2.5 py-1.5 text-[10px]">
+                        <span class="a8-unskew">${ICONS.cam}</span>
                     </button>
-                    <button id="btn-sound" title="Toggle Sound (M)" class="arcade-btn btn-glass rounded-lg px-2.5 py-1.5 text-[10px] sm:text-xs text-white">
-                        <span id="sound-icon" class="unskew block">SFX ON</span>
+                    <button id="btn-sound" title="Audio (M)" class="a8-btn px-2 sm:px-2.5 py-1.5 text-[10px]">
+                        <span id="sound-icon" class="a8-unskew">${ICONS.soundOn}</span>
                     </button>
-                    <button id="btn-pause" title="Pause (Esc)" class="arcade-btn btn-glass rounded-lg px-2.5 py-1.5 text-[10px] sm:text-xs text-rose-300">
-                        <span class="unskew block">II</span>
+                    <button id="btn-pause" title="Pause (Esc)" class="a8-btn px-2 sm:px-2.5 py-1.5 text-[10px] border-[#ff4d00]/60 text-[#ff4d00]">
+                        <span class="a8-unskew">${ICONS.pause}</span>
                     </button>
                 </div>
 
-                <!-- Live Track Minimap (Color-coded by Terrain!) -->
-                <div class="skew-panel rounded-xl p-1.5 hidden sm:block">
-                    <canvas id="minimap-canvas" width="126" height="126" class="unskew block rounded-lg"></canvas>
+                <!-- Compact Sleek Track Minimap -->
+                <div class="a8-panel hidden sm:block p-1 border-[#00e5ff]/25">
+                    <canvas id="minimap-canvas" width="112" height="112" class="block bg-[#0b0e14]/80"></canvas>
                 </div>
             </div>
         </div>
 
-        <!-- ===================================================================
-             CENTER COUNTDOWN + EVENT CALLOUTS (UNOBSTRUCTED WINDSHIELD!)
-             =================================================================== -->
+        <!-- CENTER COUNTDOWN + EVENT CALLOUTS -->
         <div class="flex flex-col items-center justify-start flex-1 pointer-events-none relative pt-2">
-            <!-- Countdown Number -->
-            <div id="countdown-display" class="font-display text-7xl sm:text-9xl font-black italic text-transparent bg-clip-text bg-gradient-to-b from-white via-amber-300 to-orange-500 drop-shadow-[0_6px_30px_rgba(249,115,22,0.75)] hidden mt-6"></div>
-
-            <!-- Dynamic Event Banners (Correct Nitro / Wrong Answer / Pothole / River / Fuel) -->
-            <div id="event-banners" class="flex flex-col items-center gap-1.5 mt-1"></div>
+            <div id="countdown-display" class="hidden mt-8 a8-panel-solid border-2 border-[#ff4d00] px-9 py-2.5 font-display italic text-6xl sm:text-8xl font-black text-white shadow-[0_0_40px_rgba(255,77,0,0.45)]"></div>
+            <div id="event-banners" class="flex flex-col items-center gap-1.5 mt-2"></div>
         </div>
 
-        <!-- MATH QUESTION POPUP: Docked cleanly at bottom-center BELOW car so 3D gate answer signs are NEVER blocked! -->
-        <div class="fixed left-1/2 -translate-x-1/2 bottom-20 md:bottom-3 z-20 pointer-events-none flex justify-center w-auto max-w-[92vw]">
-            <div id="math-popup" class="hidden flex-col items-center bg-slate-950/95 border-2 border-amber-400 rounded-2xl px-5 py-2 sm:px-7 sm:py-2.5 shadow-[0_0_32px_rgba(251,191,36,0.6)] backdrop-blur-md">
-                <div class="flex items-center gap-3 sm:gap-4">
-                    <div class="flex items-center gap-1.5">
-                        <span class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-ping"></span>
-                        <span class="font-display text-[10px] sm:text-xs font-extrabold tracking-[0.16em] text-amber-300 uppercase">SOLVE</span>
+        <!-- UNOBSTRUCTED BOTTOM-CENTER MATH GATE POPUP -->
+        <div class="fixed left-1/2 -translate-x-1/2 bottom-20 lg:bottom-4 z-20 pointer-events-none flex justify-center w-auto max-w-[92vw]">
+            <div id="math-popup" class="hidden flex-col a8-panel-solid border-[#00e5ff]/70 min-w-[230px] sm:min-w-[285px] overflow-hidden">
+                <div class="flex items-stretch">
+                    <div class="bg-gradient-to-br from-[#ff4d00] to-[#ff7b00] text-[#0b0e14] px-3 py-2 flex items-center justify-center">
+                        ${ICONS.math}
                     </div>
-                    <div id="math-question-text" class="font-display text-3xl sm:text-4xl font-black text-white tracking-wider drop-shadow-[0_2px_10px_rgba(255,255,255,0.45)]">
+                    <div id="math-question-text" class="flex-1 px-4 py-1.5 font-display italic text-2xl sm:text-3xl font-black text-white tracking-wider text-center">
                         5 + 5 = ?
                     </div>
                 </div>
-                <!-- Distance / Approach Progress Bar -->
-                <div class="w-48 sm:w-64 h-1.5 bg-slate-800 rounded-full overflow-hidden mt-1.5 border border-white/15">
-                    <div id="math-approach-bar" class="h-full bg-gradient-to-r from-cyan-400 via-amber-400 to-rose-500 transition-none" style="width: 100%;"></div>
+                <div class="px-2.5 py-1.5 bg-[#0b0e14]/90 border-t border-white/10">
+                    <div class="a8-bar-track a8-bar-track-sm">
+                        <div id="math-approach-bar" class="a8-bar-fill a8-fill-cyan" style="width:100%;"></div>
+                    </div>
                 </div>
             </div>
         </div>
 
-        <!-- BOTTOM CONTROLS ROW -->
-        <div class="w-full flex items-end justify-between gap-2 pb-1">
-            <!-- Mobile Touch Left/Right -->
-            <div class="flex items-center gap-2 sm:gap-3 pointer-events-auto">
-                <button id="touch-left" class="touch-pad-btn rounded-2xl w-16 h-16 md:hidden flex items-center justify-center text-white">
-                    <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+        <!-- BOTTOM HUD ROW: Controls (Left) + Asphalt 8 Speed/Gear/Boost Cluster (Right) -->
+        <div class="w-full flex items-end justify-between gap-2">
+            <!-- Mobile Touch Left/Right + Minimal Desktop Key Hints -->
+            <div class="flex items-center gap-2 pointer-events-auto">
+                <button id="touch-left" class="touch-pad-btn w-13 h-13 sm:w-14 sm:h-14 md:hidden flex items-center justify-center">
+                    <span class="a8-unskew">${ICONS.chevLeft}</span>
                 </button>
-                <button id="touch-right" class="touch-pad-btn rounded-2xl w-16 h-16 md:hidden flex items-center justify-center text-white">
-                    <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+                <button id="touch-right" class="touch-pad-btn w-13 h-13 sm:w-14 sm:h-14 md:hidden flex items-center justify-center">
+                    <span class="a8-unskew">${ICONS.chevRight}</span>
                 </button>
 
-                <!-- Desktop Controls Legend -->
-                <div class="hidden md:flex items-center gap-2 skew-panel rounded-xl px-3.5 py-2 text-xs text-slate-200">
-                    <div class="unskew flex items-center gap-3">
-                        <span><kbd class="px-1.5 py-0.5 rounded bg-white/15 font-display text-[10px] text-white">WASD / ARROWS</kbd> Steer</span>
-                        <span><kbd class="px-1.5 py-0.5 rounded bg-amber-500/30 font-display text-[10px] text-amber-200">SHIFT</kbd> Drift</span>
-                        <span><kbd class="px-1.5 py-0.5 rounded bg-fuchsia-500/35 font-display text-[10px] text-fuchsia-200">SPACE</kbd> Nitro</span>
-                        <span><kbd class="px-1.5 py-0.5 rounded bg-cyan-500/30 font-display text-[10px] text-cyan-200">C</kbd> Cam</span>
+                <div class="hidden md:flex items-center gap-2.5 a8-tile px-3 py-1 text-[10px] font-mono-tech text-[#8b9bb4] opacity-85">
+                    <div class="a8-unskew flex items-center gap-2.5">
+                        <span><kbd class="text-white font-bold">WASD</kbd></span>
+                        <span class="text-white/20">·</span>
+                        <span><kbd class="text-[#ffb300] font-bold">SHIFT</kbd> DRIFT</span>
+                        <span class="text-white/20">·</span>
+                        <span><kbd class="text-[#00e5ff] font-bold">SPACE</kbd> NITRO</span>
+                        <span class="text-white/20">·</span>
+                        <span><kbd class="text-white font-bold">C</kbd> CAM</span>
                     </div>
                 </div>
             </div>
 
-            <!-- Mobile Touch Action Buttons -->
-            <div class="flex items-center gap-2 sm:gap-3 pointer-events-auto md:hidden">
-                <button id="touch-drift" class="touch-pad-btn rounded-2xl px-4 h-16 flex flex-col items-center justify-center border-amber-400/60">
-                    <span class="font-display text-xs font-black text-amber-300">DRIFT</span>
-                </button>
-                <button id="touch-nitro" class="touch-pad-btn rounded-2xl px-4 h-16 flex flex-col items-center justify-center border-fuchsia-400/70 bg-fuchsia-950/50">
-                    <span class="font-display text-xs font-black text-fuchsia-300">NITRO</span>
-                </button>
-            </div>
+            <!-- Right: Mobile Drift/Nitro + Desktop Speedometer/Gear/Boost & Auto-Gas -->
+            <div class="flex items-end gap-2">
+                <!-- Mobile Touch Drift/Nitro -->
+                <div class="flex items-center gap-1.5 sm:gap-2 pointer-events-auto md:hidden">
+                    <button id="touch-drift" class="touch-pad-btn px-3 sm:px-3.5 h-13 sm:h-14 flex items-center justify-center">
+                        <span class="a8-unskew font-display text-[10px] sm:text-[11px] font-black">DRIFT</span>
+                    </button>
+                    <button id="touch-nitro" class="touch-pad-btn px-3 sm:px-3.5 h-13 sm:h-14 flex items-center justify-center border-[#ff4d00] text-[#ff4d00]">
+                        <span class="a8-unskew font-display text-[10px] sm:text-[11px] font-black flex items-center gap-1">${ICONS.nitro}</span>
+                    </button>
+                </div>
 
-            <!-- Desktop Auto-Gas Toggle -->
-            <div class="hidden md:flex items-center gap-2 pointer-events-auto">
-                <button id="hud-auto-btn" class="arcade-btn btn-glass rounded-xl px-3.5 py-2 text-xs text-cyan-300">
-                    <span id="hud-auto-label" class="unskew block">AUTO-GAS: ON</span>
-                </button>
+                <!-- Sleek Asphalt 8 Speed / Gear / Boost Cluster -->
+                <div class="flex flex-col items-end gap-1.5">
+                    <div class="hidden md:flex items-center pointer-events-auto">
+                        <button id="hud-auto-btn" class="a8-btn is-active px-2.5 py-1 text-[10px]">
+                            <span class="a8-unskew">
+                                ${ICONS.pedal}
+                                <span id="hud-auto-label">AUTO</span>
+                            </span>
+                        </button>
+                    </div>
+
+                    <div class="a8-tile a8-tile-accent-orange px-2.5 sm:px-3.5 py-1.5 sm:py-2 flex items-center gap-2 sm:gap-3">
+                        <div class="a8-unskew flex flex-col items-center justify-center bg-[#ff4d00]/15 border border-[#ff4d00]/40 px-1.5 sm:px-2 py-0.5 min-w-[32px] sm:min-w-[38px]">
+                            <span id="hud-gear" class="font-display italic text-sm sm:text-lg font-black text-[#ff4d00] leading-none">G1</span>
+                        </div>
+                        <div class="a8-unskew flex items-baseline gap-1">
+                            <span id="hud-speed" class="font-display italic text-2xl sm:text-5xl font-black text-white leading-none tracking-tight">0</span>
+                            <span class="font-mono-tech text-[8px] sm:text-[9px] font-extrabold text-[#00e5ff] tracking-widest">KM/H</span>
+                        </div>
+                        <div class="hidden sm:flex a8-unskew flex-col w-20 pl-2 border-l border-white/15">
+                            <div class="flex justify-between items-center font-mono-tech text-[8px] font-bold mb-1">
+                                <span id="hud-boost-tag" class="text-[#ffb300]">TURBO</span>
+                                <span id="hud-boost-val" class="text-white">0%</span>
+                            </div>
+                            <div class="a8-bar-track a8-bar-track-sm">
+                                <div id="hud-boost-bar" class="a8-bar-fill a8-fill-orange" style="width:0%;"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
             </div>
         </div>
     </div>
 
     <!-- =====================================================================
-         ASPHALT 8-STYLE EVENING SHOWCASE & GARAGE OVERLAY
+         ASPHALT 8: AIRBORNE-INSPIRED GARAGE OVERLAY (21 MALAYSIAN VEHICLES)
          ===================================================================== -->
-    <div id="menu-overlay" class="fixed inset-0 z-20 flex flex-col justify-between p-3 sm:p-5 pointer-events-none bg-gradient-to-t from-[#080716]/85 via-transparent to-[#0a081c]/75">
+    <div id="menu-overlay" class="fixed inset-0 z-20 flex flex-col justify-between pointer-events-none">
 
-        <!-- TOP BAR: Title, Category Tabs & Race Settings -->
-        <div class="flex flex-wrap items-center justify-between gap-2.5 pointer-events-auto">
-            <div class="flex items-center gap-3">
-                <div>
-                    <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-orange-500/25 border border-orange-400/50 text-amber-300 text-[10px] font-bold tracking-widest uppercase">
-                        <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
-                        Sabah Evening Rally • 11 Malaysian Rides
-                    </div>
-                    <h1 class="font-display text-2xl sm:text-4xl font-black italic tracking-tight leading-none mt-1">
-                        <span class="text-white">BORNEO</span><span class="text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-orange-400 to-rose-400">TREK</span>
-                    </h1>
-                </div>
-            </div>
-
-            <!-- Category Filter Tabs -->
-            <div class="flex items-center gap-1.5 flex-wrap">
-                <button data-cat="all" class="cat-tab active rounded-lg px-3 py-1.5 text-xs font-display font-bold tracking-wider">ALL (11)</button>
-                <button data-cat="ute" class="cat-tab rounded-lg px-3 py-1.5 text-xs font-display font-bold tracking-wider text-slate-200">4x4 UTES (5)</button>
-                <button data-cat="suv" class="cat-tab rounded-lg px-3 py-1.5 text-xs font-display font-bold tracking-wider text-slate-200">SUVs (3)</button>
-                <button data-cat="car" class="cat-tab rounded-lg px-3 py-1.5 text-xs font-display font-bold tracking-wider text-slate-200">ROAD CARS (3)</button>
-            </div>
-
-            <!-- Stage Options -->
+        <!-- SLIM FLOATING TOP BAR -->
+        <div class="w-full px-3 py-2 sm:px-5 sm:py-3 flex flex-wrap items-center justify-between gap-2 pointer-events-auto bg-gradient-to-b from-[#0b0e14]/85 via-[#0b0e14]/40 to-transparent">
+            <!-- Compact Angled Brand Wordmark -->
             <div class="flex items-center gap-2">
-                <button id="toggle-laps" class="arcade-btn btn-glass rounded-xl px-3.5 py-2 text-xs text-amber-300">
-                    <span id="laps-label" class="unskew block">LAPS: 3</span>
+                <span class="w-1.5 h-6 bg-[#ff4d00] a8-skew inline-block"></span>
+                <h1 class="font-display italic text-lg sm:text-2xl font-black tracking-wider leading-none uppercase">
+                    <span class="text-white">BORNEO</span><span class="text-[#ff4d00]">TREK</span>
+                </h1>
+            </div>
+
+            <!-- Icon-Driven Category Filter Pills -->
+            <div class="flex items-center gap-1 sm:gap-1.5 order-3 sm:order-2 w-full sm:w-auto justify-center sm:justify-start">
+                <button data-cat="all" class="cat-tab active px-2 sm:px-3 py-1 sm:py-1.5 text-[10px] sm:text-[11px]" title="All Vehicles">
+                    <span class="a8-unskew flex items-center gap-1 sm:gap-1.5">
+                        <span>ALL</span>
+                        <span id="cat-count-all" class="cat-count">21</span>
+                    </span>
                 </button>
-                <button id="toggle-auto" class="arcade-btn btn-glass rounded-xl px-3.5 py-2 text-xs text-cyan-300">
-                    <span id="auto-label" class="unskew block">AUTO-GAS: ON</span>
+                <button data-cat="ute" class="cat-tab px-2 sm:px-3 py-1 sm:py-1.5 text-[10px] sm:text-[11px]" title="4x4 Pickups">
+                    <span class="a8-unskew flex items-center gap-1 sm:gap-1.5">
+                        ${ICONS.ute}
+                        <span class="hidden md:inline">UTE</span>
+                        <span id="cat-count-ute" class="cat-count">8</span>
+                    </span>
+                </button>
+                <button data-cat="suv" class="cat-tab px-2 sm:px-3 py-1 sm:py-1.5 text-[10px] sm:text-[11px]" title="SUVs & EVs">
+                    <span class="a8-unskew flex items-center gap-1 sm:gap-1.5">
+                        ${ICONS.suv}
+                        <span class="hidden md:inline">SUV</span>
+                        <span id="cat-count-suv" class="cat-count">8</span>
+                    </span>
+                </button>
+                <button data-cat="car" class="cat-tab px-2 sm:px-3 py-1 sm:py-1.5 text-[10px] sm:text-[11px]" title="Road Cars">
+                    <span class="a8-unskew flex items-center gap-1 sm:gap-1.5">
+                        ${ICONS.car}
+                        <span class="hidden md:inline">CAR</span>
+                        <span id="cat-count-car" class="cat-count">5</span>
+                    </span>
+                </button>
+            </div>
+
+            <!-- Compact Icon Toggles: Leaderboard, Laps, Auto-Gas, Audio Mute -->
+            <div class="flex items-center gap-1.5 order-2 sm:order-3">
+                <button id="toggle-leaderboard" title="Track Leaderboard" class="a8-btn px-2 sm:px-2.5 py-1.5 text-[10px] sm:text-[11px]">
+                    <span class="a8-unskew">
+                        <span class="text-[#ffb300]">${ICONS.trophy}</span>
+                        <span class="hidden sm:inline font-mono-tech">RANKS</span>
+                    </span>
+                </button>
+                <button id="toggle-laps" title="Lap Count" class="a8-btn px-2 sm:px-2.5 py-1.5 text-[10px] sm:text-[11px]">
+                    <span class="a8-unskew">
+                        <span class="text-[#ffb300]">${ICONS.flag}</span>
+                        <span id="laps-label" class="font-mono-tech">3L</span>
+                    </span>
+                </button>
+                <button id="toggle-auto" title="Auto-Gas" class="a8-btn is-active px-2 sm:px-2.5 py-1.5 text-[10px] sm:text-[11px]">
+                    <span class="a8-unskew">
+                        ${ICONS.pedal}
+                        <span id="auto-label" class="font-mono-tech">AUTO</span>
+                    </span>
+                </button>
+                <button id="toggle-sound-garage" title="Mute Audio (M)" class="a8-btn px-2 sm:px-2.5 py-1.5 text-[10px] sm:text-[11px]">
+                    <span id="garage-sound-icon" class="a8-unskew">${ICONS.soundOn}</span>
                 </button>
             </div>
         </div>
 
-        <!-- MIDDLE SHOWCASE STAGE: Unobstructed Live 3D Car Preview (Left) + Asphalt 8 Specs Panel (Right) -->
-        <div class="flex-1 flex flex-col md:flex-row items-end md:items-center justify-end md:justify-between gap-3 my-2 min-h-0">
-            <!-- Left Open 3D Car Preview Hint -->
-            <div class="hidden md:flex flex-col justify-end self-end pb-1">
-                <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-950/65 border border-white/15 text-[11px] font-display tracking-wider text-slate-200 backdrop-blur-md">
-                    <svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 12a8 8 0 0114.93-4M20 12a8 8 0 01-14.93 4"/></svg>
-                    DRAG CAR TO SPIN 360°
+        <!-- MIDDLE SHOWCASE STAGE: Left Leaderboard + Open Center 3D Car + Right Floating Stat Cluster -->
+        <div class="relative flex-1 flex items-end md:items-center justify-between gap-3 px-3 sm:px-6 py-1.5 min-h-0">
+
+            <!-- LEFT: Toggleable Asphalt 8 Leaderboard Panel -->
+            <div id="leaderboard-panel" class="a8-panel absolute inset-x-3 top-1.5 bottom-1.5 z-20 md:static md:inset-auto md:z-auto md:w-[278px] lg:w-[324px] xl:w-[346px] max-h-full pointer-events-auto hidden flex-col gap-2 p-2.5 sm:p-3 border-l-2 border-l-[#00e5ff]">
+                <!-- Panel Header -->
+                <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-1.5 min-w-0">
+                        <span class="text-[#ffb300]">${ICONS.trophy}</span>
+                        <h2 class="font-display italic text-xs sm:text-sm font-black tracking-wider text-white uppercase truncate">LEADERBOARD</h2>
+                        <span id="lb-count-badge" class="font-mono-tech text-[9px] font-extrabold text-[#00e5ff] bg-[#00e5ff]/10 border border-[#00e5ff]/35 px-1.5 py-0.5">0</span>
+                        <span id="lb-sync-status" class="lb-status-pill lb-status-syncing font-mono-tech text-[8px] font-extrabold px-1.5 py-0.5 uppercase shrink-0">SYNC</span>
+                    </div>
+                    <div class="flex items-center gap-1 shrink-0">
+                        <button id="btn-refresh-leaderboard" title="Sync Online Leaderboard" class="a8-btn px-1.5 py-1 text-[9px] border-[#00e5ff]/40 text-[#00e5ff]">
+                            <span class="a8-unskew">${ICONS.refresh}</span>
+                        </button>
+                        <button id="btn-clear-leaderboard" title="Clear Local Cache" class="a8-btn px-2 py-1 text-[9px] border-rose-500/40 text-rose-300 hover:border-rose-400">
+                            <span class="a8-unskew">${ICONS.trash}<span>CLR</span></span>
+                        </button>
+                        <button id="btn-close-leaderboard" title="Collapse Leaderboard" class="a8-btn px-1.5 py-1 text-[10px]">
+                            <span class="a8-unskew">${ICONS.close}</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Editable Driver Tag Row -->
+                <div class="flex items-center gap-1.5 bg-[#0b0e14]/75 border border-white/10 px-2 py-1">
+                    <span class="text-[#00e5ff]" title="Driver Tag">${ICONS.tag}</span>
+                    <span class="font-display text-[9px] font-bold tracking-wider text-[#8b9bb4] shrink-0">TAG</span>
+                    <input id="driver-tag-input" type="text" maxlength="20" autocomplete="off" spellcheck="false" placeholder="SABAH_ACE" class="a8-lb-input flex-1 min-w-0 px-2 py-0.5" />
+                </div>
+
+                <!-- Lap Count Filter Tabs -->
+                <div id="lb-lap-filters" class="grid grid-cols-5 gap-1">
+                    <button data-lb-laps="all" class="lb-tab active py-1"><span class="a8-unskew">ALL</span></button>
+                    <button data-lb-laps="1" class="lb-tab py-1"><span class="a8-unskew">1L</span></button>
+                    <button data-lb-laps="2" class="lb-tab py-1"><span class="a8-unskew">2L</span></button>
+                    <button data-lb-laps="3" class="lb-tab py-1"><span class="a8-unskew">3L</span></button>
+                    <button data-lb-laps="5" class="lb-tab py-1"><span class="a8-unskew">5L</span></button>
+                </div>
+
+                <div class="a8-hairline-h"></div>
+
+                <!-- Scrollable Leaderboard Entries -->
+                <div id="leaderboard-list" class="flex-1 min-h-0 overflow-y-auto lb-scroll flex flex-col gap-1.5 pr-1">
+                    <!-- Populated dynamically by src/ui/index.js -->
                 </div>
             </div>
 
-            <!-- Asphalt 8-Style Right Specs & Performance Telemetry Card -->
-            <div id="selected-car-summary" class="a8-specs-panel rounded-2xl p-4 sm:p-5 w-full md:w-[340px] lg:w-[385px] pointer-events-auto flex flex-col gap-3 max-h-[62vh] md:max-h-full overflow-y-auto garage-scroll">
-                <!-- Header: Class Badge, Color Swatch & Name -->
-                <div>
-                    <div class="flex items-center justify-between gap-2 mb-1">
-                        <span id="sel-badge" class="px-2 py-0.5 rounded bg-orange-500/25 border border-orange-400/40 text-orange-300 text-[10px] font-display font-extrabold tracking-widest">4x4 UTE</span>
+            <!-- CENTER SPACER (Unobstructed 3D Car) -->
+            <div class="hidden md:block flex-1 pointer-events-none"></div>
+
+            <!-- RIGHT: Compact Floating Car Stats Card -->
+            <div id="selected-car-summary" class="a8-panel ml-auto w-[264px] md:w-[264px] lg:w-[298px] max-h-full overflow-y-auto lb-scroll pointer-events-auto flex flex-col gap-2 sm:gap-2.5 p-3 sm:p-3.5 border-r-2 border-r-[#ff4d00]">
+                <!-- Vehicle Name + Paint Accent + Drivetrain Badge -->
+                <div class="flex flex-col gap-1">
+                    <div class="flex items-center justify-between gap-2">
                         <div class="flex items-center gap-1.5">
-                            <span id="sel-color-dot" class="w-3 h-3 rounded-full border border-white/60 inline-block" style="background:#706743;"></span>
-                            <span id="sel-color-name" class="text-[10px] font-display font-bold text-slate-300 uppercase">BRONZE OXIDE</span>
+                            <span id="sel-color-dot" class="w-4 h-1.5 a8-skew inline-block border border-white/20" style="background:#7c7240;"></span>
+                            <span id="sel-drivetrain" class="a8-skew bg-[#00e5ff]/15 border border-[#00e5ff]/50 text-[#00e5ff] px-2 py-0.5 text-[10px] font-display font-black tracking-wider">
+                                <span class="a8-unskew inline-block">4WD</span>
+                            </span>
+                            <span id="sel-power-tag" class="hidden a8-skew bg-[#ffb300]/15 border border-[#ffb300]/50 text-[#ffb300] px-1.5 py-0.5 text-[9px] font-mono-tech font-extrabold">
+                                <span class="a8-unskew inline-block">EV</span>
+                            </span>
                         </div>
+                        <span id="sel-chassis-idx" class="font-mono-tech text-[10px] font-extrabold text-[#8b9bb4]">#01</span>
                     </div>
-                    <h2 id="sel-name" class="font-display text-lg sm:text-xl font-black italic text-white leading-tight tracking-wide">TOYOTA HILUX 2.8 ROGUE</h2>
-                    <div id="sel-specs-line" class="text-[11px] font-semibold text-amber-300 mt-0.5">2.8L VNT Turbo Diesel (6AT) • 4WD</div>
+                    <h2 id="sel-name" class="font-display italic text-sm sm:text-base font-black text-white leading-tight tracking-wide uppercase">
+                        TOYOTA HILUX 2.8 ROGUE
+                    </h2>
                 </div>
 
-                <!-- 4 Asphalt 8 Performance Stat Bars -->
-                <div class="space-y-2 border-y border-white/10 py-2.5">
-                    <div>
-                        <div class="flex justify-between text-[11px] font-display font-bold mb-0.5">
-                            <span class="text-slate-300">TOP SPEED</span>
-                            <span id="a8-val-top" class="text-cyan-300">175 KM/H</span>
+                <div class="a8-hairline-h"></div>
+
+                <!-- 5 Labeled Icon Stat Rows with Angled Fill Bars -->
+                <div class="flex flex-col gap-1.5 sm:gap-2">
+                    <!-- 1. Top Speed -->
+                    <div class="flex flex-col gap-1">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="flex items-center gap-1.5 text-[#00e5ff]">
+                                ${ICONS.speed}
+                                <span class="font-display text-[9px] font-bold tracking-wider text-[#8b9bb4]">TOP SPEED</span>
+                            </span>
+                            <span id="a8-val-top" class="font-mono-tech text-xs font-extrabold text-white">175 KM/H</span>
                         </div>
-                        <div class="w-full h-2 bg-slate-900 rounded-full overflow-hidden border border-white/10">
-                            <div id="a8-bar-top" class="spec-bar-fill h-full bg-gradient-to-r from-cyan-500 to-sky-300" style="width: 82%;"></div>
-                        </div>
-                    </div>
-                    <div>
-                        <div class="flex justify-between text-[11px] font-display font-bold mb-0.5">
-                            <span class="text-slate-300">0–100 ACCEL</span>
-                            <span id="a8-val-accel" class="text-amber-300">10.0 s</span>
-                        </div>
-                        <div class="w-full h-2 bg-slate-900 rounded-full overflow-hidden border border-white/10">
-                            <div id="a8-bar-accel" class="spec-bar-fill h-full bg-gradient-to-r from-orange-500 to-amber-300" style="width: 65%;"></div>
+                        <div class="a8-bar-track">
+                            <div id="a8-bar-top" class="a8-bar-fill a8-fill-cyan" style="width:65%;"></div>
                         </div>
                     </div>
-                    <div>
-                        <div class="flex justify-between text-[11px] font-display font-bold mb-0.5">
-                            <span class="text-slate-300">OFF-ROAD GRIP</span>
-                            <span id="a8-val-offroad" class="text-emerald-300">96 / 100</span>
+
+                    <!-- 2. 0-100 Accel -->
+                    <div class="flex flex-col gap-1">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="flex items-center gap-1.5 text-[#ff4d00]">
+                                ${ICONS.stopwatch}
+                                <span class="font-display text-[9px] font-bold tracking-wider text-[#8b9bb4]">0-100 KM/H</span>
+                            </span>
+                            <span id="a8-val-accel" class="font-mono-tech text-xs font-extrabold text-white">10.0s</span>
                         </div>
-                        <div class="w-full h-2 bg-slate-900 rounded-full overflow-hidden border border-white/10">
-                            <div id="a8-bar-offroad" class="spec-bar-fill h-full bg-gradient-to-r from-emerald-500 to-lime-300" style="width: 96%;"></div>
+                        <div class="a8-bar-track">
+                            <div id="a8-bar-accel" class="a8-bar-fill a8-fill-orange" style="width:55%;"></div>
                         </div>
                     </div>
-                    <div>
-                        <div class="flex justify-between text-[11px] font-display font-bold mb-0.5">
-                            <span class="text-slate-300">FUEL ECONOMY</span>
-                            <span id="a8-val-fuel" class="text-fuchsia-300">8.5 L/100km</span>
+
+                    <!-- 3. On-Road Grip -->
+                    <div class="flex flex-col gap-1">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="flex items-center gap-1.5 text-emerald-400">
+                                ${ICONS.road}
+                                <span class="font-display text-[9px] font-bold tracking-wider text-[#8b9bb4]">ON-ROAD GRIP</span>
+                            </span>
+                            <span id="a8-val-road" class="font-mono-tech text-xs font-extrabold text-white">58</span>
                         </div>
-                        <div class="w-full h-2 bg-slate-900 rounded-full overflow-hidden border border-white/10">
-                            <div id="a8-bar-fuel" class="spec-bar-fill h-full bg-gradient-to-r from-fuchsia-500 to-pink-300" style="width: 52%;"></div>
+                        <div class="a8-bar-track">
+                            <div id="a8-bar-road" class="a8-bar-fill a8-fill-green" style="width:58%;"></div>
+                        </div>
+                    </div>
+
+                    <!-- 4. Off-Road Grip -->
+                    <div class="flex flex-col gap-1">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="flex items-center gap-1.5 text-[#ffb300]">
+                                ${ICONS.offroad}
+                                <span class="font-display text-[9px] font-bold tracking-wider text-[#8b9bb4]">OFF-ROAD GRIP</span>
+                            </span>
+                            <span id="a8-val-offroad" class="font-mono-tech text-xs font-extrabold text-white">100</span>
+                        </div>
+                        <div class="a8-bar-track">
+                            <div id="a8-bar-offroad" class="a8-bar-fill a8-fill-amber" style="width:100%;"></div>
+                        </div>
+                    </div>
+
+                    <!-- 5. Power (HP & Torque) -->
+                    <div class="flex flex-col gap-1">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="flex items-center gap-1.5 text-[#00e5ff]">
+                                ${ICONS.power}
+                                <span class="font-display text-[9px] font-bold tracking-wider text-[#8b9bb4]">POWER</span>
+                            </span>
+                            <span id="a8-val-power" class="font-mono-tech text-[11px] font-extrabold text-white">201 HP · 500 Nm</span>
+                        </div>
+                        <div class="a8-bar-track">
+                            <div id="a8-bar-power" class="a8-bar-fill a8-fill-cyan" style="width:60%;"></div>
                         </div>
                     </div>
                 </div>
 
-                <!-- 6 Engineering Spec Tiles -->
-                <div class="grid grid-cols-3 gap-1.5 text-center">
-                    <div class="bg-slate-900/80 border border-white/10 rounded-lg py-1.5 px-1">
-                        <div class="text-[9px] text-slate-400 font-bold tracking-wider">POWER</div>
-                        <div id="a8-spec-hp" class="font-display text-xs font-extrabold text-white">201 HP</div>
-                    </div>
-                    <div class="bg-slate-900/80 border border-white/10 rounded-lg py-1.5 px-1">
-                        <div class="text-[9px] text-slate-400 font-bold tracking-wider">TORQUE</div>
-                        <div id="a8-spec-nm" class="font-display text-xs font-extrabold text-white">500 Nm</div>
-                    </div>
-                    <div class="bg-slate-900/80 border border-white/10 rounded-lg py-1.5 px-1">
-                        <div class="text-[9px] text-slate-400 font-bold tracking-wider">WEIGHT</div>
-                        <div id="a8-spec-kg" class="font-display text-xs font-extrabold text-white">2,120 kg</div>
-                    </div>
-                    <div class="bg-slate-900/80 border border-white/10 rounded-lg py-1.5 px-1">
-                        <div class="text-[9px] text-slate-400 font-bold tracking-wider">TANK</div>
-                        <div id="a8-spec-tank" class="font-display text-xs font-extrabold text-sky-300">80 L</div>
-                    </div>
-                    <div class="bg-slate-900/80 border border-white/10 rounded-lg py-1.5 px-1">
-                        <div class="text-[9px] text-slate-400 font-bold tracking-wider">TYRES</div>
-                        <div id="a8-spec-tyre" class="font-display text-xs font-extrabold text-amber-300">265 mm</div>
-                    </div>
-                    <div class="bg-slate-900/80 border border-white/10 rounded-lg py-1.5 px-1">
-                        <div class="text-[9px] text-slate-400 font-bold tracking-wider">SIZE</div>
-                        <div id="a8-spec-size" class="font-display text-[11px] font-extrabold text-slate-200">5.3×1.9m</div>
-                    </div>
-                </div>
-
-                <!-- Handling Trait Chips + Description -->
-                <div id="a8-traits" class="flex flex-wrap gap-1"></div>
-                <p id="sel-desc" class="text-slate-300 text-[11px] leading-snug"></p>
-
-                <!-- Prominent Asphalt 8 Launch Race Button -->
-                <button id="btn-start-race" class="arcade-btn btn-primary rounded-xl py-3 text-sm sm:text-base text-white w-full mt-0.5">
-                    <span class="unskew flex items-center justify-center gap-2">
-                        START BORNEOTREK
-                        <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                <!-- Bold Angled RACE Button -->
+                <button id="btn-start-race" class="a8-btn-race py-2 sm:py-2.5 text-sm sm:text-base mt-0.5">
+                    <span class="a8-unskew flex items-center justify-center gap-2">
+                        <span>RACE</span>
+                        <span class="text-xs leading-none">&#9654;</span>
                     </span>
                 </button>
             </div>
         </div>
 
-        <!-- BOTTOM BAR: Slim Asphalt 8 Vehicle Carousel Strip (leaves center 3D car 100% unobstructed!) -->
-        <div class="flex items-center gap-2 pointer-events-auto">
-            <button id="btn-prev-car" title="Previous Car" class="arcade-btn btn-glass rounded-xl px-3 py-3 text-amber-300 shrink-0">
-                <span class="unskew block font-display text-sm">&lt;</span>
-            </button>
-            <div id="garage-cards" class="garage-scroll flex gap-2 overflow-x-auto py-1 flex-1">
-                <!-- Dynamically populated compact Asphalt 8 vehicle tiles -->
+        <!-- BOTTOM 21-CAR 2-TIER SELECTOR GRID -->
+        <div class="garage-selector-bar pointer-events-auto px-2 sm:px-4 py-2">
+            <div class="flex items-center gap-2">
+                <button id="btn-prev-car" title="Previous Vehicle" class="a8-btn w-8 sm:w-9 h-[138px] sm:h-[150px] shrink-0">
+                    <span class="a8-unskew">${ICONS.chevLeft}</span>
+                </button>
+
+                <div id="garage-cards" class="garage-scroll garage-grid-2tier overflow-x-auto flex-1 py-1.5 px-3">
+                    <!-- Populated dynamically with all 21 compact 2-tier parallelogram cards -->
+                </div>
+
+                <button id="btn-next-car" title="Next Vehicle" class="a8-btn w-8 sm:w-9 h-[138px] sm:h-[150px] shrink-0">
+                    <span class="a8-unskew">${ICONS.chevRight}</span>
+                </button>
             </div>
-            <button id="btn-next-car" title="Next Car" class="arcade-btn btn-glass rounded-xl px-3 py-3 text-amber-300 shrink-0">
-                <span class="unskew block font-display text-sm">&gt;</span>
-            </button>
         </div>
     </div>
 
     <!-- =====================================================================
          PAUSE MODAL OVERLAY
          ===================================================================== -->
-    <div id="pause-overlay" class="fixed inset-0 z-30 hidden items-center justify-center bg-slate-950/75 backdrop-blur-md p-4">
-        <div class="skew-panel rounded-3xl p-7 sm:p-8 max-w-md w-full border-white/20">
-            <div class="unskew flex flex-col items-center text-center gap-4">
-                <h2 class="font-display text-3xl font-black italic text-white">BORNEOTREK PAUSED</h2>
-                <div class="flex flex-col w-full gap-3">
-                    <button id="btn-resume" class="arcade-btn btn-emerald rounded-xl py-3.5 text-base text-white w-full">
-                        <span class="unskew block">RESUME TREK</span>
-                    </button>
-                    <button id="btn-restart-pause" class="arcade-btn btn-cyan rounded-xl py-3.5 text-base text-white w-full">
-                        <span class="unskew block">RESTART STAGE</span>
-                    </button>
-                    <button id="btn-back-garage" class="arcade-btn btn-glass rounded-xl py-3.5 text-base text-slate-200 w-full">
-                        <span class="unskew block">MALAYSIAN GARAGE</span>
-                    </button>
-                </div>
+    <div id="pause-overlay" class="fixed inset-0 z-30 hidden items-center justify-center bg-[#0b0e14]/80 backdrop-blur-sm p-4">
+        <div class="a8-panel-solid border-t-2 border-t-[#ff4d00] max-w-sm w-full p-6 flex flex-col gap-5">
+            <div class="flex items-center justify-between">
+                <h2 class="font-display italic text-2xl font-black text-white tracking-wider uppercase">PAUSED</h2>
+                <span class="font-mono-tech text-[10px] font-bold text-[#8b9bb4] border border-white/15 px-2 py-0.5">ESC</span>
+            </div>
+            <div class="a8-hairline-h"></div>
+            <div class="flex flex-col gap-2.5 px-1">
+                <button id="btn-resume" class="a8-btn-race py-3 text-sm">
+                    <span class="a8-unskew flex items-center gap-2">RESUME &#9654;</span>
+                </button>
+                <button id="btn-restart-pause" class="a8-btn-secondary py-3 text-xs sm:text-sm w-full">
+                    <span class="a8-unskew">RESTART</span>
+                </button>
+                <button id="btn-back-garage" class="a8-btn-secondary py-3 text-xs sm:text-sm w-full border-white/15 text-[#8b9bb4]">
+                    <span class="a8-unskew">GARAGE</span>
+                </button>
             </div>
         </div>
     </div>
 
     <!-- =====================================================================
-         FINISH / WRECKED / OUT-OF-FUEL RESULTS OVERLAY (INCLUDES MATH & FUEL!)
+         STAGE FINISH / WRECKED / OUT-OF-FUEL MODAL OVERLAY
          ===================================================================== -->
-    <div id="finish-overlay" class="fixed inset-0 z-30 hidden items-center justify-center bg-slate-950/80 backdrop-blur-md p-4">
-        <div class="skew-panel rounded-3xl p-6 sm:p-8 max-w-lg w-full border-amber-400/40">
-            <div class="unskew flex flex-col items-center text-center">
-                <span id="finish-subtitle" class="text-xs font-display tracking-[0.25em] text-emerald-300 uppercase mb-1">BORNEOTREK STAGE COMPLETE</span>
-                <h2 id="finish-rank-title" class="font-display text-4xl sm:text-5xl font-black italic text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-yellow-200 to-orange-400 mb-5">
+    <div id="finish-overlay" class="fixed inset-0 z-30 hidden items-center justify-center bg-[#0b0e14]/82 backdrop-blur-sm p-4">
+        <div class="a8-panel-solid border-t-2 border-t-[#ff4d00] max-w-md w-full max-h-[92vh] overflow-y-auto lb-scroll p-5 sm:p-6 flex flex-col gap-3.5 sm:gap-4">
+            <div class="flex flex-col gap-1">
+                <span id="finish-subtitle" class="font-mono-tech text-[10px] font-bold tracking-widest text-[#00e5ff] uppercase">STAGE COMPLETE</span>
+                <h2 id="finish-rank-title" class="font-display italic text-3xl sm:text-4xl font-black text-[#ff4d00] tracking-wider uppercase">
                     1ST PLACE!
                 </h2>
+            </div>
 
-                <!-- Telemetry + Math Accuracy + Fuel Grid -->
-                <div class="grid grid-cols-2 gap-2.5 w-full mb-5">
-                    <div class="bg-slate-900/85 border border-white/10 rounded-xl p-3">
-                        <div class="text-[11px] uppercase tracking-wider text-slate-400 font-bold">Math Accuracy</div>
-                        <div id="stat-math" class="font-display text-xl font-bold text-emerald-400 mt-0.5">0/0 (0%)</div>
-                    </div>
-                    <div class="bg-slate-900/85 border border-white/10 rounded-xl p-3">
-                        <div class="text-[11px] uppercase tracking-wider text-slate-400 font-bold">Fuel Left / Bottles</div>
-                        <div id="stat-fuel" class="font-display text-xl font-bold text-sky-400 mt-0.5">100% (0)</div>
-                    </div>
-                    <div class="bg-slate-900/85 border border-white/10 rounded-xl p-3">
-                        <div class="text-[11px] uppercase tracking-wider text-slate-400 font-bold">Race Time</div>
-                        <div id="stat-time" class="font-display text-xl font-bold text-white mt-0.5">00:00.0</div>
-                    </div>
-                    <div class="bg-slate-900/85 border border-white/10 rounded-xl p-3">
-                        <div class="text-[11px] uppercase tracking-wider text-slate-400 font-bold">Top Speed</div>
-                        <div id="stat-speed" class="font-display text-xl font-bold text-cyan-400 mt-0.5">0 KM/H</div>
-                    </div>
-                </div>
+            <div class="a8-hairline-h"></div>
 
-                <!-- End Actions -->
-                <div class="flex flex-col sm:flex-row w-full gap-3">
-                    <button id="btn-restart-finish" class="arcade-btn btn-primary rounded-xl py-3.5 text-base text-white flex-1">
-                        <span class="unskew block">RACE AGAIN</span>
-                    </button>
-                    <button id="btn-garage-finish" class="arcade-btn btn-glass rounded-xl py-3.5 text-base text-slate-200 flex-1">
-                        <span class="unskew block">MALAYSIAN GARAGE</span>
-                    </button>
+            <!-- 6 Compact Telemetry Result Tiles -->
+            <div class="grid grid-cols-2 gap-2.5">
+                <div class="bg-[#0b0e14]/70 border border-white/10 border-l-2 border-l-[#ff4d00] p-2.5">
+                    <div class="flex items-center gap-1.5 text-[#ff4d00] text-[10px] font-mono-tech font-bold">
+                        ${ICONS.stopwatch} <span>TOTAL TIME</span>
+                    </div>
+                    <div id="stat-time" class="font-mono-tech text-base font-extrabold text-white mt-1">00:00.00</div>
                 </div>
+                <div class="bg-[#0b0e14]/70 border border-white/10 border-l-2 border-l-[#00e5ff] p-2.5">
+                    <div class="flex items-center gap-1.5 text-[#00e5ff] text-[10px] font-mono-tech font-bold">
+                        ${ICONS.flag} <span>BEST LAP</span>
+                    </div>
+                    <div id="stat-best-lap" class="font-mono-tech text-base font-extrabold text-white mt-1">--:--.--</div>
+                </div>
+                <div class="bg-[#0b0e14]/70 border border-white/10 border-l-2 border-l-[#00e5ff] p-2.5">
+                    <div class="flex items-center gap-1.5 text-[#00e5ff] text-[10px] font-mono-tech font-bold">
+                        ${ICONS.speed} <span>TOP SPEED</span>
+                    </div>
+                    <div id="stat-speed" class="font-mono-tech text-base font-extrabold text-white mt-1">0 KM/H</div>
+                </div>
+                <div class="bg-[#0b0e14]/70 border border-white/10 border-l-2 border-l-emerald-400 p-2.5">
+                    <div class="flex items-center gap-1.5 text-emerald-400 text-[10px] font-mono-tech font-bold">
+                        ${ICONS.road} <span>AVG SPEED</span>
+                    </div>
+                    <div id="stat-avg-speed" class="font-mono-tech text-base font-extrabold text-white mt-1">0 KM/H</div>
+                </div>
+                <div class="bg-[#0b0e14]/70 border border-white/10 border-l-2 border-l-[#00e5ff] p-2.5">
+                    <div class="flex items-center gap-1.5 text-[#00e5ff] text-[10px] font-mono-tech font-bold">
+                        ${ICONS.math} <span>MATH</span>
+                    </div>
+                    <div id="stat-math" class="font-mono-tech text-base font-extrabold text-white mt-1">0/0 (0%)</div>
+                </div>
+                <div class="bg-[#0b0e14]/70 border border-white/10 border-l-2 border-l-[#ffb300] p-2.5">
+                    <div class="flex items-center gap-1.5 text-[#ffb300] text-[10px] font-mono-tech font-bold">
+                        ${ICONS.fuel} <span>FUEL</span>
+                    </div>
+                    <div id="stat-fuel" class="font-mono-tech text-base font-extrabold text-white mt-1">100% (0)</div>
+                </div>
+            </div>
+
+            <!-- Leaderboard Rank Feedback Banner -->
+            <div class="bg-[#0b0e14]/80 border border-[#ffb300]/35 px-3 py-2 flex items-center justify-between gap-2">
+                <span class="flex items-center gap-1.5 text-[#ffb300] font-display text-[10px] font-bold tracking-wider uppercase">
+                    ${ICONS.trophy}
+                    <span>LEADERBOARD</span>
+                </span>
+                <span id="stat-lb-rank" class="font-mono-tech text-xs font-extrabold text-white uppercase">--</span>
+            </div>
+
+            <!-- Post-Stage Actions -->
+            <div class="flex flex-col sm:flex-row gap-2.5 pt-1 px-1">
+                <button id="btn-restart-finish" class="a8-btn-race py-3 text-sm flex-1">
+                    <span class="a8-unskew flex items-center gap-2">RACE AGAIN &#9654;</span>
+                </button>
+                <button id="btn-garage-finish" class="a8-btn-secondary py-3 text-sm flex-1">
+                    <span class="a8-unskew">GARAGE</span>
+                </button>
             </div>
         </div>
     </div>

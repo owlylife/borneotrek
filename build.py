@@ -21,10 +21,23 @@ def strip_js_comments_and_strings(code):
             while i < n and code[i] != '\n':
                 i += 1
         elif ch == '/' and nxt == '*':
+            start_pos = i
             i += 2
-            while i + 1 < n and not (code[i] == '*' and code[i + 1] == '/'):
+            closed = False
+            while i + 1 < n:
+                if code[i] == '*' and code[i + 1] == '/':
+                    closed = True
+                    i += 2
+                    break
+                if code[i] == '\n':
+                    out.append('\n')
                 i += 1
-            i += 2
+            if not closed:
+                ln = code[:start_pos].count('\n') + 1
+                raise SyntaxError(f"Line {ln}: Unterminated block comment '/*'")
+        elif ch == '*' and nxt == '/':
+            ln = code[:i].count('\n') + 1
+            raise SyntaxError(f"Line {ln}: Unexpected closing block comment '*/'")
         elif ch in ("'", '"', '`'):
             quote = ch
             out.append(quote)
