@@ -699,6 +699,50 @@ function toggleSound() {
     ui.setSoundLabel(next);
 }
 
+function isFullscreenActive() {
+    return Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+}
+
+function syncFullscreenUI() {
+    ui.setFullscreenState(isFullscreenActive());
+}
+
+function toggleFullscreen() {
+    try {
+        if (isFullscreenActive()) {
+            if (typeof document.exitFullscreen === 'function') {
+                const res = document.exitFullscreen();
+                if (res && typeof res.catch === 'function') res.catch(() => {});
+            } else if (typeof document.webkitExitFullscreen === 'function') {
+                document.webkitExitFullscreen();
+            }
+        } else {
+            const root = document.documentElement;
+            if (!root) return;
+            if (typeof root.requestFullscreen === 'function') {
+                const res = root.requestFullscreen();
+                if (res && typeof res.then === 'function') {
+                    res.then(() => {
+                        if (isTouchDevice() && screen && screen.orientation && typeof screen.orientation.lock === 'function') {
+                            screen.orientation.lock('landscape').catch(() => {});
+                        }
+                    }).catch(() => {});
+                }
+            } else if (typeof root.webkitRequestFullscreen === 'function') {
+                root.webkitRequestFullscreen();
+            }
+        }
+    } catch (_) {}
+}
+
+function onFullscreenChange() {
+    syncFullscreenUI();
+    handleResize();
+    setTimeout(handleResize, 60);
+}
+document.addEventListener('fullscreenchange', onFullscreenChange);
+document.addEventListener('webkitfullscreenchange', onFullscreenChange);
+
 function toggleAutoGas() {
     autoGas = !autoGas;
     input.autoGas = autoGas;
@@ -720,6 +764,7 @@ window.addEventListener('keydown', e => {
     if (e.code === 'KeyR' && !e.repeat && gameState === 'RACING' && playerRacer) playerRacer.recoverToTrack();
     if (e.code === 'KeyC' && !e.repeat) cameraMode = (cameraMode + 1) % 3;
     if (e.code === 'KeyM' && !e.repeat) toggleSound();
+    if (e.code === 'KeyF' && !e.repeat) toggleFullscreen();
     if (e.code === 'Escape' && !e.repeat) {
         if (gameState === 'RACING') pauseRace();
         else if (gameState === 'PAUSED') resumeRace();
@@ -775,6 +820,7 @@ ui.mount({
     onStartRace: startRace,
     onCycleCam: () => { cameraMode = (cameraMode + 1) % 3; },
     onToggleSound: toggleSound,
+    onToggleFullscreen: toggleFullscreen,
     onPause: pauseRace,
     onResume: resumeRace,
     onReturnGarage: returnToGarage,
@@ -789,6 +835,7 @@ ui.mount({
 });
 
 audio.bindUnlockGestures();
+syncFullscreenUI();
 handleResize();
 refreshGarageUI();
 rebuildRacers();

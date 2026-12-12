@@ -111,6 +111,7 @@ class BorneoUI {
             'a8-val-road', 'a8-bar-road', 'a8-val-offroad', 'a8-bar-offroad',
             'a8-val-power', 'a8-bar-power',
             'sound-icon', 'garage-sound-icon', 'btn-sound', 'toggle-sound-garage',
+            'btn-fullscreen-garage', 'garage-fs-icon', 'btn-fullscreen-hud', 'hud-fs-icon',
             'toggle-auto', 'hud-auto-btn', 'auto-label', 'hud-auto-label',
             'laps-label', 'finish-subtitle', 'finish-rank-title',
             'finish-sync-status', 'finish-car-pill', 'finish-leaderboard-section',
@@ -247,9 +248,11 @@ class BorneoUI {
         onClick('toggle-auto', () => cb.onToggleAutoGas && cb.onToggleAutoGas());
         onClick('hud-auto-btn', () => cb.onToggleAutoGas && cb.onToggleAutoGas());
         onClick('toggle-sound-garage', () => cb.onToggleSound && cb.onToggleSound());
+        onClick('btn-fullscreen-garage', () => cb.onToggleFullscreen && cb.onToggleFullscreen());
         onClick('btn-start-race', () => cb.onStartRace && cb.onStartRace());
         onClick('btn-cam', () => cb.onCycleCam && cb.onCycleCam());
         onClick('btn-sound', () => cb.onToggleSound && cb.onToggleSound());
+        onClick('btn-fullscreen-hud', () => cb.onToggleFullscreen && cb.onToggleFullscreen());
         onClick('btn-pause', () => cb.onPause && cb.onPause());
         onClick('btn-resume', () => cb.onResume && cb.onResume());
         onClick('btn-restart-pause', () => cb.onStartRace && cb.onStartRace());
@@ -779,6 +782,22 @@ class BorneoUI {
         if (this.els['garage-sound-icon']) this.els['garage-sound-icon'].innerHTML = svg;
         if (this.els['btn-sound']) this.els['btn-sound'].classList.toggle('is-muted', !enabled);
         if (this.els['toggle-sound-garage']) this.els['toggle-sound-garage'].classList.toggle('is-muted', !enabled);
+    }
+
+    setFullscreenState(isFullscreen) {
+        const active = Boolean(isFullscreen);
+        const svg = active ? ICONS.fullscreenExit : ICONS.fullscreenEnter;
+        const title = active ? 'Exit Fullscreen (F)' : 'Fullscreen (F)';
+        if (this.els['garage-fs-icon']) this.els['garage-fs-icon'].innerHTML = svg;
+        if (this.els['hud-fs-icon']) this.els['hud-fs-icon'].innerHTML = svg;
+        if (this.els['btn-fullscreen-garage']) {
+            this.els['btn-fullscreen-garage'].classList.toggle('is-active', active);
+            this.els['btn-fullscreen-garage'].title = title;
+        }
+        if (this.els['btn-fullscreen-hud']) {
+            this.els['btn-fullscreen-hud'].classList.toggle('is-active', active);
+            this.els['btn-fullscreen-hud'].title = title;
+        }
     }
 
     setAutoGasLabel(autoGas) {

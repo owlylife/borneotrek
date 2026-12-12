@@ -26,7 +26,9 @@ export const ICONS = {
     tag: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>`,
     gamepad: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="12" x2="10" y2="12"/><line x1="8" y1="10" x2="8" y2="14"/><line x1="15" y1="13" x2="15.01" y2="13"/><line x1="18" y1="11" x2="18.01" y2="11"/><rect x="2" y="6" width="20" height="12" rx="3"/></svg>`,
     recover: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>`,
-    rotatePhone: `<svg class="w-16 h-16 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2" width="10" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>`
+    rotatePhone: `<svg class="w-16 h-16 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2" width="10" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>`,
+    fullscreenEnter: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>`,
+    fullscreenExit: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v3a2 2 0 0 1-2 2H3"/><path d="M21 8h-3a2 2 0 0 1-2-2V3"/><path d="M3 16h3a2 2 0 0 1 2 2v3"/><path d="M16 21v-3a2 2 0 0 1 2-2h3"/></svg>`
 };
 
 export function getUITemplate() {
@@ -128,6 +130,9 @@ export function getUITemplate() {
                     </button>
                     <button id="btn-sound" title="Audio (M)" class="a8-btn px-2 sm:px-2.5 py-1.5 text-[10px]">
                         <span id="sound-icon" class="a8-unskew">${ICONS.soundOn}</span>
+                    </button>
+                    <button id="btn-fullscreen-hud" title="Fullscreen (F)" aria-label="Toggle Fullscreen" class="a8-btn px-2 sm:px-2.5 py-1.5 text-[10px]">
+                        <span id="hud-fs-icon" class="a8-unskew">${ICONS.fullscreenEnter}</span>
                     </button>
                     <button id="btn-pause" title="Pause (Esc)" class="a8-btn px-2 sm:px-2.5 py-1.5 text-[10px] border-[#ff4d00]/60 text-[#ff4d00]">
                         <span class="a8-unskew">${ICONS.pause}</span>
@@ -317,8 +322,8 @@ export function getUITemplate() {
                 </button>
             </div>
 
-            <!-- Compact Icon Toggles: Leaderboard, Laps, Auto-Gas, Audio Mute -->
-            <div class="flex items-center gap-1.5 order-2 sm:order-3">
+            <!-- Compact Icon Toggles: Leaderboard, Laps, Auto-Gas, Audio Mute, Fullscreen -->
+            <div class="garage-topbar-toggles flex items-center gap-1.5 order-2 sm:order-3">
                 <button id="toggle-leaderboard" title="Track Leaderboard" class="a8-btn px-2 sm:px-2.5 py-1.5 text-[10px] sm:text-[11px]">
                     <span class="a8-unskew">
                         <span class="text-[#ffb300]">${ICONS.trophy}</span>
@@ -339,6 +344,9 @@ export function getUITemplate() {
                 </button>
                 <button id="toggle-sound-garage" title="Mute Audio (M)" class="a8-btn px-2 sm:px-2.5 py-1.5 text-[10px] sm:text-[11px]">
                     <span id="garage-sound-icon" class="a8-unskew">${ICONS.soundOn}</span>
+                </button>
+                <button id="btn-fullscreen-garage" title="Fullscreen (F)" aria-label="Toggle Fullscreen" class="a8-btn px-2 sm:px-2.5 py-1.5 text-[10px] sm:text-[11px]">
+                    <span id="garage-fs-icon" class="a8-unskew">${ICONS.fullscreenEnter}</span>
                 </button>
             </div>
         </div>
