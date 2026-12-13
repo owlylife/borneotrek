@@ -968,6 +968,10 @@ export class EngineSynth {
         this.evFilter = null;
         this.evGain = null;
 
+        this._engineVolume = 1.0;
+        this._envVolume = 1.0;
+        this.engineGain = null;
+        this.envGain = null;
         this.outputGain = null;
     }
 
@@ -1182,6 +1186,8 @@ export class EngineSynth {
         stopAndDisconnect(this.evFilter);
         stopAndDisconnect(this.evGain);
         stopAndDisconnect(this.evSubGain);
+        stopAndDisconnect(this.engineGain);
+        stopAndDisconnect(this.envGain);
         stopAndDisconnect(this.outputGain);
 
         this.pulseWorkletNode = null;
@@ -1201,6 +1207,8 @@ export class EngineSynth {
         this.evOscPrimary = null;
         this.evOscHarmonic = null;
         this.evSubOsc = null;
+        this.engineGain = null;
+        this.envGain = null;
         this.outputGain = null;
         this.ready = false;
         this._initPromise = null;
@@ -1236,6 +1244,15 @@ export class EngineSynth {
         this.outputGain = ctx.createGain();
         this.outputGain.gain.value = 0.88;
         this.outputGain.connect(destination);
+
+        // Separate sub-buses for engine/drivetrain/boost vs surface/environment/impact
+        this.engineGain = ctx.createGain();
+        this.engineGain.gain.value = this._engineVolume;
+        this.engineGain.connect(this.outputGain);
+
+        this.envGain = ctx.createGain();
+        this.envGain.gain.value = this._envVolume;
+        this.envGain.connect(this.outputGain);
 
         // 1. Sub-bass chest resonance shelf before nonlinear exhaust saturation
         this.preDriveFilter = ctx.createBiquadFilter();
@@ -1275,7 +1292,7 @@ export class EngineSynth {
         this.convolver.connect(this.wetGain);
         this.dryGain.connect(this.engineBusGain);
         this.wetGain.connect(this.engineBusGain);
-        this.engineBusGain.connect(this.outputGain);
+        this.engineBusGain.connect(this.engineGain);
 
         // 5. Procedural Turbocharger Spool Whistle (High-Q airflow bandpass + soft lowpass + turbine vane sine)
         this.turboBandpass = ctx.createBiquadFilter();
@@ -1297,7 +1314,7 @@ export class EngineSynth {
         this.turboNoiseSource.connect(this.turboBandpass);
         this.turboBandpass.connect(this.turboLowpass);
         this.turboLowpass.connect(this.turboNoiseGain);
-        this.turboNoiseGain.connect(this.outputGain);
+        this.turboNoiseGain.connect(this.engineGain);
         this.turboNoiseSource.start();
 
         this.turboWhineOsc = ctx.createOscillator();
@@ -1306,7 +1323,7 @@ export class EngineSynth {
         this.turboWhineGain = ctx.createGain();
         this.turboWhineGain.gain.value = 0.0;
         this.turboWhineOsc.connect(this.turboWhineGain);
-        this.turboWhineGain.connect(this.outputGain);
+        this.turboWhineGain.connect(this.engineGain);
         this.turboWhineOsc.start();
 
         // 5b. Surface-Aware Tire, Gravel, Dirt, Mud & River Synthesis Buses
@@ -1329,7 +1346,7 @@ export class EngineSynth {
         this.tarmacHumSource.connect(this.tarmacHumBandpass);
         this.tarmacHumBandpass.connect(this.tarmacHumLowpass);
         this.tarmacHumLowpass.connect(this.tarmacHumGain);
-        this.tarmacHumGain.connect(this.outputGain);
+        this.tarmacHumGain.connect(this.envGain);
         this.tarmacHumSource.start();
 
         // (b) Tarmac Rubber Tire-Screech Harmonic (750-1,150 Hz, slip-gated)
@@ -1362,7 +1379,7 @@ export class EngineSynth {
         this.tarmacScreechOsc.connect(this.tarmacScreechOscGain);
         this.tarmacScreechOscGain.connect(this.tarmacScreechGain);
 
-        this.tarmacScreechGain.connect(this.outputGain);
+        this.tarmacScreechGain.connect(this.envGain);
         this.tarmacScreechSource.start();
         this.tarmacScreechOsc.start();
 
@@ -1397,7 +1414,7 @@ export class EngineSynth {
         this.gravelSubSource.connect(this.gravelSubBp);
         this.gravelSubBp.connect(this.gravelCrunchGain);
 
-        this.gravelCrunchGain.connect(this.outputGain);
+        this.gravelCrunchGain.connect(this.envGain);
         this.gravelCrunchSource.start();
         this.gravelSubSource.start();
 
@@ -1415,7 +1432,7 @@ export class EngineSynth {
         this.mudSquelchSource.loop = true;
         this.mudSquelchSource.connect(this.mudSquelchBp);
         this.mudSquelchBp.connect(this.mudSquelchGain);
-        this.mudSquelchGain.connect(this.outputGain);
+        this.mudSquelchGain.connect(this.envGain);
         this.mudSquelchSource.start();
 
         this.mudSquelchLfo = ctx.createOscillator();
@@ -1440,7 +1457,7 @@ export class EngineSynth {
         this.mudSpraySource.loop = true;
         this.mudSpraySource.connect(this.mudSprayBp);
         this.mudSprayBp.connect(this.mudSprayGain);
-        this.mudSprayGain.connect(this.outputGain);
+        this.mudSprayGain.connect(this.envGain);
         this.mudSpraySource.start();
 
         // 6. Pure EV / PHEV / HEV Traction-Inverter & Transfer-Case Harmonic Whine Bus
@@ -1476,7 +1493,7 @@ export class EngineSynth {
         this.evSubOsc.connect(this.evSubGain);
         this.evSubGain.connect(this.evFilter);
         this.evFilter.connect(this.evGain);
-        this.evGain.connect(this.outputGain);
+        this.evGain.connect(this.engineGain);
 
         this.evOscPrimary.start();
         this.evOscHarmonic.start();
@@ -1732,6 +1749,22 @@ export class EngineSynth {
         }
         this.surfaceDebugState.boostPressure = 0;
         this.surfaceDebugState.turboHz = 0;
+    }
+
+    setEngineVolume(vol) {
+        const v = Number(vol);
+        const clamped = Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 1.0;
+        this._engineVolume = clamped;
+        if (!this.ready || !this.ctx || !this.engineGain) return;
+        this.engineGain.gain.setTargetAtTime(clamped, this.ctx.currentTime, 0.025);
+    }
+
+    setEnvVolume(vol) {
+        const v = Number(vol);
+        const clamped = Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 1.0;
+        this._envVolume = clamped;
+        if (!this.ready || !this.ctx || !this.envGain) return;
+        this.envGain.gain.setTargetAtTime(clamped, this.ctx.currentTime, 0.025);
     }
 
     mute() {
@@ -2287,7 +2320,8 @@ export class EngineSynth {
     }
 
     _triggerBoostSurge(isShockwave = false) {
-        if (!this.ready || !this.ctx || !this.outputGain) return;
+        const dest = this.engineGain || this.outputGain;
+        if (!this.ready || !this.ctx || !dest) return;
         const ctx = this.ctx;
         const now = ctx.currentTime;
 
@@ -2305,7 +2339,7 @@ export class EngineSynth {
         gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
 
         osc.connect(gain);
-        gain.connect(this.outputGain);
+        gain.connect(dest);
         osc.onended = () => {
             try { osc.disconnect(); gain.disconnect(); } catch (_) {}
         };
@@ -2330,7 +2364,7 @@ export class EngineSynth {
 
             noise.connect(bp);
             bp.connect(nGain);
-            nGain.connect(this.outputGain);
+            nGain.connect(dest);
             noise.onended = () => {
                 try { noise.disconnect(); bp.disconnect(); nGain.disconnect(); } catch (_) {}
             };
@@ -2339,7 +2373,8 @@ export class EngineSynth {
     }
 
     _triggerLandingLoadThump(intensity = 0.6) {
-        if (!this.ready || !this.ctx || !this.outputGain) return;
+        const dest = this.envGain || this.outputGain;
+        if (!this.ready || !this.ctx || !dest) return;
         const ctx = this.ctx;
         const now = ctx.currentTime;
         const amp = Math.max(0.25, Math.min(1.0, intensity));
@@ -2356,7 +2391,7 @@ export class EngineSynth {
         gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
 
         osc.connect(gain);
-        gain.connect(this.outputGain);
+        gain.connect(dest);
         osc.onended = () => {
             try { osc.disconnect(); gain.disconnect(); } catch (_) {}
         };
@@ -2380,7 +2415,7 @@ export class EngineSynth {
 
             noise.connect(lp);
             lp.connect(nGain);
-            nGain.connect(this.outputGain);
+            nGain.connect(dest);
             noise.onended = () => {
                 try { noise.disconnect(); lp.disconnect(); nGain.disconnect(); } catch (_) {}
             };
@@ -2456,7 +2491,8 @@ export class EngineSynth {
     }
 
     _triggerBlowOffOrChirp(intensity, isUpshift = false) {
-        if (!this.ready || !this.ctx || !this.outputGain) return;
+        const dest = this.engineGain || this.outputGain;
+        if (!this.ready || !this.ctx || !dest) return;
         const p = this.profile;
         if (!p.hasTurbo || !p.bovGain || p.bovGain <= 0.001) return;
 
@@ -2520,13 +2556,13 @@ export class EngineSynth {
             noise.connect(hp);
             hp.connect(bp);
             bp.connect(env);
-            env.connect(this.outputGain);
+            env.connect(dest);
             noise.onended = () => {
                 try { noise.disconnect(); hp.disconnect(); bp.disconnect(); env.disconnect(); } catch (_) {}
             };
 
             chirpOsc.connect(chirpGain);
-            chirpGain.connect(this.outputGain);
+            chirpGain.connect(dest);
             chirpOsc.onended = () => {
                 try { chirpOsc.disconnect(); chirpGain.disconnect(); } catch (_) {}
             };
@@ -2570,13 +2606,13 @@ export class EngineSynth {
             noise.connect(hp);
             hp.connect(bp);
             bp.connect(env);
-            env.connect(this.outputGain);
+            env.connect(dest);
             noise.onended = () => {
                 try { noise.disconnect(); hp.disconnect(); bp.disconnect(); env.disconnect(); } catch (_) {}
             };
 
             chirpOsc.connect(chirpGain);
-            chirpGain.connect(this.outputGain);
+            chirpGain.connect(dest);
             chirpOsc.onended = () => {
                 try { chirpOsc.disconnect(); chirpGain.disconnect(); } catch (_) {}
             };
@@ -2588,7 +2624,8 @@ export class EngineSynth {
     }
 
     playImpact(intensity = 0.6, surfaceOrObjectType = 'rock') {
-        if (!this.ready || !this.ctx || !this.outputGain) return;
+        const dest = this.envGain || this.outputGain;
+        if (!this.ready || !this.ctx || !dest) return;
         const ctx = this.ctx;
         const now = ctx.currentTime;
         if (this._lastImpactTime >= 0 && (now - this._lastImpactTime) < this._impactDebounceSec) {
@@ -2619,7 +2656,7 @@ export class EngineSynth {
             sineGain.gain.exponentialRampToValueAtTime(0.001, now + thudDur);
 
             sineOsc.connect(sineGain);
-            sineGain.connect(this.outputGain);
+            sineGain.connect(dest);
             sineOsc.onended = () => {
                 try { sineOsc.disconnect(); sineGain.disconnect(); } catch (_) {}
             };
@@ -2638,7 +2675,7 @@ export class EngineSynth {
             triGain.gain.exponentialRampToValueAtTime(0.001, now + triDur);
 
             triOsc.connect(triGain);
-            triGain.connect(this.outputGain);
+            triGain.connect(dest);
             triOsc.onended = () => {
                 try { triOsc.disconnect(); triGain.disconnect(); } catch (_) {}
             };
@@ -2665,7 +2702,7 @@ export class EngineSynth {
 
                 rattle.connect(bp);
                 bp.connect(rGain);
-                rGain.connect(this.outputGain);
+                rGain.connect(dest);
                 rattle.onended = () => {
                     try { rattle.disconnect(); bp.disconnect(); rGain.disconnect(); } catch (_) {}
                 };
@@ -2686,7 +2723,7 @@ export class EngineSynth {
                     clackGain.gain.exponentialRampToValueAtTime(0.001, ct + 0.036);
 
                     clackOsc.connect(clackGain);
-                    clackGain.connect(this.outputGain);
+                    clackGain.connect(dest);
                     clackOsc.onended = () => {
                         try { clackOsc.disconnect(); clackGain.disconnect(); } catch (_) {}
                     };
@@ -2713,7 +2750,7 @@ export class EngineSynth {
 
                     splash.connect(sBp);
                     sBp.connect(sGain);
-                    sGain.connect(this.outputGain);
+                    sGain.connect(dest);
                     splash.onended = () => {
                         try { splash.disconnect(); sBp.disconnect(); sGain.disconnect(); } catch (_) {}
                     };
@@ -2741,7 +2778,7 @@ export class EngineSynth {
             knockGain.gain.exponentialRampToValueAtTime(0.001, now + knockDur);
 
             knockOsc.connect(knockGain);
-            knockGain.connect(this.outputGain);
+            knockGain.connect(dest);
             knockOsc.onended = () => {
                 try { knockOsc.disconnect(); knockGain.disconnect(); } catch (_) {}
             };
@@ -2766,7 +2803,7 @@ export class EngineSynth {
 
                 scrape.connect(bp);
                 bp.connect(sGain);
-                sGain.connect(this.outputGain);
+                sGain.connect(dest);
                 scrape.onended = () => {
                     try { scrape.disconnect(); bp.disconnect(); sGain.disconnect(); } catch (_) {}
                 };
@@ -2804,7 +2841,7 @@ export class EngineSynth {
         punchGain.connect(shaper);
         shaper.connect(crunchLp);
         crunchLp.connect(crunchOut);
-        crunchOut.connect(this.outputGain);
+        crunchOut.connect(dest);
         punchOsc.onended = () => {
             try { punchOsc.disconnect(); punchGain.disconnect(); shaper.disconnect(); crunchLp.disconnect(); crunchOut.disconnect(); } catch (_) {}
         };
@@ -2856,7 +2893,7 @@ export class EngineSynth {
 
             scrape.connect(sBp);
             sBp.connect(sGain);
-            sGain.connect(this.outputGain);
+            sGain.connect(dest);
             scrape.onended = () => {
                 try { scrape.disconnect(); sBp.disconnect(); sGain.disconnect(); } catch (_) {}
             };
@@ -2883,7 +2920,7 @@ export class EngineSynth {
 
                 skid.connect(skidBp);
                 skidBp.connect(skidGain);
-                skidGain.connect(this.outputGain);
+                skidGain.connect(dest);
                 skid.onended = () => {
                     try { skid.disconnect(); skidBp.disconnect(); skidGain.disconnect(); } catch (_) {}
                 };
@@ -2909,7 +2946,7 @@ export class EngineSynth {
 
                         dSrc.connect(dBp);
                         dBp.connect(dGain);
-                        dGain.connect(this.outputGain);
+                        dGain.connect(dest);
                         dSrc.onended = () => {
                             try { dSrc.disconnect(); dBp.disconnect(); dGain.disconnect(); } catch (_) {}
                         };

@@ -823,6 +823,7 @@ export function buildBorneoWorld(scene, track) {
     let spIdx = 0;
     let bpIdx = 0;
     let brIdx = 0;
+    const canopyTents = [];
     const spectatorClusters = [];
     const safeClearSq = (HALF_ROAD + 5.2) * (HALF_ROAD + 5.2);
 
@@ -893,6 +894,7 @@ export function buildBorneoWorld(scene, track) {
                         tentGrp.add(pole);
                     });
                     world.add(tentGrp);
+                    canopyTents.push(tentGrp);
                 });
             }
 
@@ -974,8 +976,12 @@ export function buildBorneoWorld(scene, track) {
     finalizeInstancedMesh(barrierRailInst, brIdx);
     world.add(barrierPostInst, barrierRailInst, specBodyInst, specHeadInst, specArmInst);
 
+    const fullSpecCount = spIdx;
+    let activeSpecCount = fullSpecCount;
+    let spectatorsEnabled = true;
+
     function updateSpectators(timeSec, focusPos) {
-        if (!focusPos || !Number.isFinite(timeSec) || !Number.isFinite(focusPos.x) || !Number.isFinite(focusPos.z) || spectatorClusters.length === 0) return;
+        if (!spectatorsEnabled || !focusPos || !Number.isFinite(timeSec) || !Number.isFinite(focusPos.x) || !Number.isFinite(focusPos.z) || spectatorClusters.length === 0) return;
         let touched = false;
         for (let c = 0; c < spectatorClusters.length; c++) {
             const cl = spectatorClusters[c];
@@ -988,6 +994,7 @@ export function buildBorneoWorld(scene, track) {
             const items = cl.items;
             for (let i = 0; i < items.length; i++) {
                 const it = items[i];
+                if (it.idx >= activeSpecCount) continue;
                 const t = timeSec * it.speed * (excited > 1 ? 1.25 : 0.9) + it.phase;
                 const hop = Math.max(0, Math.sin(t)) * 0.17 * excited;
                 const wave = 0.25 + Math.sin(t * 1.7) * 0.55 * excited;
@@ -1068,7 +1075,178 @@ export function buildBorneoWorld(scene, track) {
         });
     }
 
-    return { potholes, samplePotholeDepth, nitroPickups, fuelPickups, riverWaterTex, obstacles, obstacleGrid, obstacleCellSize, updateSpectators };
+    const defaultSceneBackground = scene ? scene.background : null;
+    const defaultFogDensity = (scene && scene.fog && typeof scene.fog.density === 'number') ? scene.fog.density : 0.00225;
+    const defaultSkyVisible = skyDome.visible;
+    const defaultSunVisible = sunGroup.visible;
+    const fullCanopy2Count = tIdx;
+
+    function applyGraphicsSettings(settings = {}, ctx = {}) {
+        const rawQuality = typeof settings.quality === 'string' ? settings.quality.toLowerCase() : 'medium';
+        const quality = (rawQuality === 'low' || rawQuality === 'medium' || rawQuality === 'high') ? rawQuality : 'medium';
+        const shadowsRequested = settings.shadows !== undefined ? Boolean(settings.shadows) : true;
+        const showFps = Boolean(settings.showFps);
+
+        const renderer = ctx.renderer || null;
+        const camera = ctx.camera || null;
+        const targetScene = ctx.scene || scene || null;
+        const sunLight = ctx.sunLight || null;
+
+        let dprCap = 1.5;
+        let far = 2400;
+        let fogDensity = defaultFogDensity;
+        let shadowSize = 1024;
+        let shadowType = (typeof THREE !== 'undefined' && THREE.PCFShadowMap !== undefined) ? THREE.PCFShadowMap : 1;
+
+        if (quality === 'low') {
+            dprCap = 1.0;
+            far = 1400;
+            fogDensity = 0.0036;
+            shadowSize = 512;
+            shadowType = (typeof THREE !== 'undefined' && THREE.PCFShadowMap !== undefined) ? THREE.PCFShadowMap : 1;
+
+            spectatorsEnabled = false;
+            activeSpecCount = 0;
+            specBodyInst.visible = false;
+            specHeadInst.visible = false;
+            specArmInst.visible = false;
+
+            canopy2Inst.visible = false;
+            for (let i = 0; i < canopyTents.length; i++) {
+                canopyTents[i].visible = false;
+            }
+        } else if (quality === 'medium') {
+            dprCap = 1.5;
+            far = 2400;
+            fogDensity = 0.00245;
+            shadowSize = 1024;
+            shadowType = (typeof THREE !== 'undefined' && THREE.PCFShadowMap !== undefined) ? THREE.PCFShadowMap : 1;
+
+            const medSpecCount = Math.min(fullSpecCount, Math.ceil(fullSpecCount * 0.55));
+            spectatorsEnabled = medSpecCount > 0;
+            activeSpecCount = medSpecCount;
+            specBodyInst.count = medSpecCount;
+            specHeadInst.count = medSpecCount;
+            specArmInst.count = medSpecCount;
+            const specVis = medSpecCount > 0;
+            specBodyInst.visible = specVis;
+            specHeadInst.visible = specVis;
+            specArmInst.visible = specVis;
+
+            canopy2Inst.visible = fullCanopy2Count > 0;
+            for (let i = 0; i < canopyTents.length; i++) {
+                canopyTents[i].visible = true;
+            }
+        } else {
+            dprCap = 2.0;
+            far = 3400;
+            fogDensity = 0.0021;
+            shadowSize = 2048;
+            shadowType = (typeof THREE !== 'undefined' && THREE.PCFSoftShadowMap !== undefined) ? THREE.PCFSoftShadowMap : 2;
+
+            spectatorsEnabled = fullSpecCount > 0;
+            activeSpecCount = fullSpecCount;
+            specBodyInst.count = fullSpecCount;
+            specHeadInst.count = fullSpecCount;
+            specArmInst.count = fullSpecCount;
+            const specVis = fullSpecCount > 0;
+            specBodyInst.visible = specVis;
+            specHeadInst.visible = specVis;
+            specArmInst.visible = specVis;
+
+            canopy2Inst.visible = fullCanopy2Count > 0;
+            for (let i = 0; i < canopyTents.length; i++) {
+                canopyTents[i].visible = true;
+            }
+        }
+
+        skyDome.visible = defaultSkyVisible;
+        sunGroup.visible = defaultSunVisible;
+
+        if (renderer && typeof renderer.setPixelRatio === 'function') {
+            const devDpr = (typeof window !== 'undefined' && window.devicePixelRatio) ? window.devicePixelRatio : 1;
+            renderer.setPixelRatio(Math.min(devDpr, dprCap));
+        }
+
+        if (camera) {
+            if (camera.far !== far) {
+                camera.far = far;
+                if (typeof camera.updateProjectionMatrix === 'function') {
+                    camera.updateProjectionMatrix();
+                }
+            }
+        }
+
+        if (targetScene) {
+            if (targetScene.fog && typeof targetScene.fog.density === 'number') {
+                targetScene.fog.density = fogDensity;
+                if (far < 2800 && targetScene.fog.color) {
+                    targetScene.background = targetScene.fog.color;
+                } else {
+                    targetScene.background = defaultSceneBackground;
+                }
+            }
+        }
+
+        const shadowsEffective = shadowsRequested;
+        const prevShadowEnabled = renderer && renderer.shadowMap ? Boolean(renderer.shadowMap.enabled) : null;
+        const prevShadowType = renderer && renderer.shadowMap ? renderer.shadowMap.type : null;
+
+        if (renderer && renderer.shadowMap) {
+            renderer.shadowMap.enabled = shadowsEffective;
+            if (shadowsEffective) {
+                renderer.shadowMap.type = shadowType;
+            }
+            renderer.shadowMap.needsUpdate = true;
+        }
+
+        if (sunLight) {
+            sunLight.castShadow = shadowsEffective;
+            if (shadowsEffective && sunLight.shadow && sunLight.shadow.mapSize) {
+                const sizeChanged = sunLight.shadow.mapSize.width !== shadowSize || sunLight.shadow.mapSize.height !== shadowSize;
+                if (sizeChanged) {
+                    sunLight.shadow.mapSize.width = shadowSize;
+                    sunLight.shadow.mapSize.height = shadowSize;
+                    if (sunLight.shadow.map) {
+                        if (typeof sunLight.shadow.map.dispose === 'function') {
+                            sunLight.shadow.map.dispose();
+                        }
+                        sunLight.shadow.map = null;
+                    }
+                }
+                sunLight.shadow.needsUpdate = true;
+            }
+        }
+
+        trunkInst.castShadow = shadowsEffective;
+        canopy1Inst.castShadow = shadowsEffective;
+        rockInst.castShadow = shadowsEffective;
+
+        const shadowStateToggled = prevShadowEnabled !== null && (
+            prevShadowEnabled !== shadowsEffective || (shadowsEffective && prevShadowType !== shadowType)
+        );
+        if (shadowStateToggled) {
+            const matRoot = targetScene || world;
+            if (matRoot && typeof matRoot.traverse === 'function') {
+                const seenMats = new Set();
+                matRoot.traverse(obj => {
+                    if (!obj || !obj.material) return;
+                    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+                    for (let i = 0; i < mats.length; i++) {
+                        const m = mats[i];
+                        if (m && !seenMats.has(m)) {
+                            seenMats.add(m);
+                            m.needsUpdate = true;
+                        }
+                    }
+                });
+            }
+        }
+
+        return { quality, dprCap, shadowsEffective, showFps };
+    }
+
+    return { potholes, samplePotholeDepth, nitroPickups, fuelPickups, riverWaterTex, obstacles, obstacleGrid, obstacleCellSize, updateSpectators, applyGraphicsSettings };
 }
 
 /* =====================================================================

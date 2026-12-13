@@ -2,6 +2,16 @@ import { TRACK_SAMPLES, VEHICLE_CATALOG } from '../data/catalog.js';
 import { ICONS, getUITemplate } from './templates.js';
 import { leaderboardStore, createCurrentRaceMockupRivals, sanitizeDriverTag } from './leaderboard.js';
 
+const SETTINGS_STORAGE_KEY = 'borneotrek_settings_v1';
+const DEFAULT_SETTINGS = Object.freeze({
+    soundEnabled: true,
+    engineVolume: 1.0,
+    envVolume: 1.0,
+    quality: 'medium',
+    shadows: true,
+    showFps: false
+});
+
 export function formatTime(sec) {
     const safe = Number.isFinite(sec) && sec > 0 ? sec : 0;
     const totalCs = Math.floor(safe * 100 + 1e-6);
@@ -65,6 +75,8 @@ class BorneoUI {
         this._touchNitroTimer = null;
         this._bannerTimers = new Set();
         this._clearTouchHoldCallbacks = [];
+        this._settings = { ...DEFAULT_SETTINGS };
+        this._settingsOpen = false;
     }
 
     _detectTouchDevice() {
@@ -139,11 +151,18 @@ class BorneoUI {
             'btn-touch-toggle', 'touch-steer-zones', 'touch-zone-left', 'touch-zone-right',
             'hud-speed-cluster', 'desktop-key-hints', 'touch-brake',
             'touch-boost', 'touch-boost-bar', 'touch-boost-sub',
-            'rotate-overlay', 'btn-lock-landscape'
+            'rotate-overlay', 'btn-lock-landscape',
+            'btn-settings-garage', 'btn-settings-hud', 'hud-fps-badge',
+            'settings-overlay', 'settings-modal-card', 'btn-close-settings',
+            'setting-master-mute', 'setting-engine-vol', 'setting-engine-vol-val',
+            'setting-env-vol', 'setting-env-vol-val',
+            'setting-shadows', 'setting-show-fps'
         ];
         ids.forEach(id => {
             this.els[id] = document.getElementById(id);
         });
+
+        this._loadSettings();
 
         if (this.els['minimap-canvas']) {
             this.minimapCtx = this.els['minimap-canvas'].getContext('2d');
@@ -165,9 +184,11 @@ class BorneoUI {
 
         this._bindEvents();
         this._bindGlobalListeners();
+        this._syncSettingsUI();
         this._applyLeaderboardOpenState();
         this._applyTouchControlsVisibility();
         this.setFullscreenState(this.isFullscreenActive());
+        this._emitSettingsChange();
         if (this._unsubLeaderboard) {
             this._unsubLeaderboard();
         }
@@ -477,6 +498,13 @@ class BorneoUI {
         document.addEventListener('visibilitychange', () => {
             if (document.hidden) this.clearTouchInputs();
         });
+        window.addEventListener('keydown', e => {
+            if (e.code === 'Escape' && !e.repeat && this._settingsOpen) {
+                e.preventDefault();
+                e.stopPropagation();
+                this.closeSettings();
+            }
+        });
     }
 
     _resetTransientHudState() {
@@ -673,6 +701,82 @@ class BorneoUI {
         });
         onClick('btn-lock-landscape', () => {
             cb.onRequestLandscapeLock && cb.onRequestLandscapeLock();
+        });
+
+        // Settings Modal Controls (Garage & HUD Gear Buttons, Close, Backdrop, Audio & Graphics)
+        onClick('btn-settings-garage', () => this.openSettings());
+        onClick('btn-settings-hud', () => this.openSettings());
+        onClick('btn-close-settings', () => this.closeSettings());
+
+        const settingsOverlay = this.els['settings-overlay'];
+        if (settingsOverlay) {
+            settingsOverlay.addEventListener('click', e => {
+                if (e.target === settingsOverlay) {
+                    this.closeSettings();
+                }
+            });
+            settingsOverlay.addEventListener('pointerdown', e => e.stopPropagation());
+        }
+
+        onClick('setting-master-mute', () => {
+            this._settings.soundEnabled = !this._settings.soundEnabled;
+            this._saveSettings();
+            this._syncSoundButtons(this._settings.soundEnabled);
+            this._emitSettingsChange();
+        });
+
+        const bindVolumeSlider = (id, key, valId) => {
+            const slider = this.els[id];
+            if (!slider) return;
+            const updateFromSlider = () => {
+                const pct = Math.max(0, Math.min(100, Math.round(Number(slider.value) || 0)));
+                slider.style.setProperty('--range-pct', `${pct}%`);
+                if (this.els[valId]) this.els[valId].textContent = `${pct}%`;
+                this._settings[key] = pct / 100;
+                this._saveSettings();
+                this._emitSettingsChange();
+            };
+            slider.addEventListener('input', updateFromSlider);
+            slider.addEventListener('change', updateFromSlider);
+            slider.addEventListener('keydown', e => {
+                if (e.code === 'Escape') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    this.closeSettings();
+                    return;
+                }
+                e.stopPropagation();
+            });
+            slider.addEventListener('keyup', e => e.stopPropagation());
+            slider.addEventListener('pointerdown', e => e.stopPropagation());
+        };
+        bindVolumeSlider('setting-engine-vol', 'engineVolume', 'setting-engine-vol-val');
+        bindVolumeSlider('setting-env-vol', 'envVolume', 'setting-env-vol-val');
+
+        document.querySelectorAll('[data-gfx-quality]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const q = btn.dataset.gfxQuality;
+                if (!['low', 'medium', 'high'].includes(q)) return;
+                this._settings.quality = q;
+                this._settings.shadows = q !== 'low';
+                this._saveSettings();
+                this._syncSettingsUI();
+                this._emitSettingsChange();
+            });
+        });
+
+        onClick('setting-shadows', () => {
+            this._settings.shadows = !this._settings.shadows;
+            this._saveSettings();
+            this._syncSettingsUI();
+            this._emitSettingsChange();
+        });
+
+        onClick('setting-show-fps', () => {
+            this._settings.showFps = !this._settings.showFps;
+            this._saveSettings();
+            this._syncSettingsUI();
+            this._emitSettingsChange();
         });
 
         this._clearTouchHoldCallbacks = [];
@@ -1206,12 +1310,195 @@ class BorneoUI {
         badge.textContent = text;
     }
 
-    setSoundLabel(enabled) {
-        const svg = enabled ? ICONS.soundOn : ICONS.soundOff;
+    _sanitizeSettings(raw) {
+        const src = raw && typeof raw === 'object' ? raw : {};
+        const quality = (typeof src.quality === 'string' && ['low', 'medium', 'high'].includes(src.quality))
+            ? src.quality
+            : DEFAULT_SETTINGS.quality;
+
+        const clampVol = (val, fallback) => {
+            const num = Number(val);
+            if (!Number.isFinite(num)) return fallback;
+            return Math.max(0, Math.min(1, Math.round(num * 100) / 100));
+        };
+
+        return {
+            soundEnabled: typeof src.soundEnabled === 'boolean' ? src.soundEnabled : DEFAULT_SETTINGS.soundEnabled,
+            engineVolume: clampVol(src.engineVolume, DEFAULT_SETTINGS.engineVolume),
+            envVolume: clampVol(src.envVolume, DEFAULT_SETTINGS.envVolume),
+            quality,
+            shadows: typeof src.shadows === 'boolean' ? src.shadows : (quality !== 'low'),
+            showFps: typeof src.showFps === 'boolean' ? src.showFps : DEFAULT_SETTINGS.showFps
+        };
+    }
+
+    _loadSettings() {
+        let parsed = null;
+        try {
+            if (typeof localStorage !== 'undefined') {
+                const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
+                if (raw) {
+                    parsed = JSON.parse(raw);
+                }
+            }
+        } catch (_) {
+            parsed = null;
+        }
+        this._settings = this._sanitizeSettings(parsed);
+        return this._settings;
+    }
+
+    _saveSettings() {
+        try {
+            if (typeof localStorage !== 'undefined') {
+                localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(this._settings));
+            }
+        } catch (_) {}
+    }
+
+    _emitSettingsChange() {
+        if (this.callbacks && typeof this.callbacks.onSettingsChange === 'function') {
+            this.callbacks.onSettingsChange(this.getSettings());
+        }
+    }
+
+    _syncSoundButtons(enabled) {
+        const isOn = Boolean(enabled);
+        const svg = isOn ? ICONS.soundOn : ICONS.soundOff;
         if (this.els['sound-icon']) this.els['sound-icon'].innerHTML = svg;
         if (this.els['garage-sound-icon']) this.els['garage-sound-icon'].innerHTML = svg;
-        if (this.els['btn-sound']) this.els['btn-sound'].classList.toggle('is-muted', !enabled);
-        if (this.els['toggle-sound-garage']) this.els['toggle-sound-garage'].classList.toggle('is-muted', !enabled);
+        if (this.els['btn-sound']) this.els['btn-sound'].classList.toggle('is-muted', !isOn);
+        if (this.els['toggle-sound-garage']) this.els['toggle-sound-garage'].classList.toggle('is-muted', !isOn);
+
+        const muteBtn = this.els['setting-master-mute'];
+        if (muteBtn) {
+            muteBtn.classList.toggle('is-active', isOn);
+            muteBtn.classList.toggle('is-muted', !isOn);
+            muteBtn.setAttribute('aria-pressed', isOn ? 'true' : 'false');
+            const inner = muteBtn.firstElementChild;
+            const html = `${svg}<span>${isOn ? 'ON' : 'OFF'}</span>`;
+            if (inner) inner.innerHTML = html;
+            else muteBtn.innerHTML = html;
+        }
+    }
+
+    _syncSettingsUI() {
+        const s = this._settings;
+        this._syncSoundButtons(s.soundEnabled);
+
+        const engPct = Math.round(s.engineVolume * 100);
+        const envPct = Math.round(s.envVolume * 100);
+
+        const engSlider = this.els['setting-engine-vol'];
+        if (engSlider) {
+            engSlider.value = String(engPct);
+            engSlider.style.setProperty('--range-pct', `${engPct}%`);
+        }
+        if (this.els['setting-engine-vol-val']) {
+            this.els['setting-engine-vol-val'].textContent = `${engPct}%`;
+        }
+
+        const envSlider = this.els['setting-env-vol'];
+        if (envSlider) {
+            envSlider.value = String(envPct);
+            envSlider.style.setProperty('--range-pct', `${envPct}%`);
+        }
+        if (this.els['setting-env-vol-val']) {
+            this.els['setting-env-vol-val'].textContent = `${envPct}%`;
+        }
+
+        document.querySelectorAll('[data-gfx-quality]').forEach(btn => {
+            const active = (btn.dataset.gfxQuality || '') === s.quality;
+            btn.classList.toggle('is-active', active);
+            btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+        });
+
+        const shadowsBtn = this.els['setting-shadows'];
+        if (shadowsBtn) {
+            shadowsBtn.classList.toggle('is-active', s.shadows);
+            shadowsBtn.classList.toggle('is-muted', !s.shadows);
+            shadowsBtn.setAttribute('aria-pressed', s.shadows ? 'true' : 'false');
+            const inner = shadowsBtn.firstElementChild;
+            if (inner) inner.textContent = s.shadows ? 'ON' : 'OFF';
+            else shadowsBtn.textContent = s.shadows ? 'ON' : 'OFF';
+        }
+
+        const fpsBtn = this.els['setting-show-fps'];
+        if (fpsBtn) {
+            fpsBtn.classList.toggle('is-active', s.showFps);
+            fpsBtn.classList.toggle('is-muted', !s.showFps);
+            fpsBtn.setAttribute('aria-pressed', s.showFps ? 'true' : 'false');
+            const inner = fpsBtn.firstElementChild;
+            if (inner) inner.textContent = s.showFps ? 'ON' : 'OFF';
+            else fpsBtn.textContent = s.showFps ? 'ON' : 'OFF';
+        }
+
+        if (!s.showFps) {
+            this.updateFps(null);
+        }
+    }
+
+    getSettings() {
+        return { ...this._settings };
+    }
+
+    isSettingsOpen() {
+        return Boolean(this._settingsOpen);
+    }
+
+    openSettings() {
+        const overlay = this.els['settings-overlay'];
+        if (!overlay) return;
+        const wasOpen = this._settingsOpen;
+        this._settingsOpen = true;
+        this._syncSettingsUI();
+        overlay.classList.remove('hidden');
+        overlay.classList.add('flex');
+        this.clearTouchInputs();
+        if (!wasOpen && this.callbacks && typeof this.callbacks.onSettingsOpen === 'function') {
+            this.callbacks.onSettingsOpen();
+        }
+    }
+
+    closeSettings() {
+        const overlay = this.els['settings-overlay'];
+        const wasOpen = this._settingsOpen;
+        this._settingsOpen = false;
+        if (overlay) {
+            overlay.classList.add('hidden');
+            overlay.classList.remove('flex');
+        }
+        if (wasOpen && this.callbacks && typeof this.callbacks.onSettingsClose === 'function') {
+            this.callbacks.onSettingsClose();
+        }
+    }
+
+    updateFps(fps) {
+        const badge = this.els['hud-fps-badge'];
+        if (!badge) return;
+        const show = Boolean(this._settings && this._settings.showFps)
+            && typeof fps === 'number'
+            && Number.isFinite(fps);
+        badge.classList.toggle('hidden', !show);
+        if (show) {
+            const rounded = Math.max(0, Math.round(fps));
+            const label = `${rounded} FPS`;
+            const inner = badge.firstElementChild;
+            if (inner) inner.textContent = label;
+            else badge.textContent = label;
+            badge.classList.toggle('is-fps-low', rounded < 30);
+            badge.classList.toggle('is-fps-mid', rounded >= 30 && rounded < 50);
+        }
+    }
+
+    setSoundLabel(enabled) {
+        const isOn = Boolean(enabled);
+        const changed = this._settings.soundEnabled !== isOn;
+        this._settings.soundEnabled = isOn;
+        this._syncSoundButtons(isOn);
+        if (changed) {
+            this._saveSettings();
+        }
     }
 
     setFullscreenState(isFullscreen) {

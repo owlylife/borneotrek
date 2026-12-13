@@ -69,8 +69,8 @@ export class Racer {
         this.isAirborne = false;
         this.airborneTime = 0;
         this.currentSlopeGrade = 0;
-        const initFrame = this.track.getFrameAt(this.s);
-        this.worldY = initFrame.pos.y + this.track.getSurfaceOffsetY(this.lateral);
+        const initGround = this._sampleGroundPoint(this.s, this.lateral);
+        this.worldY = Number.isFinite(initGround.y) ? initGround.y : 0;
         this.visualQuat = new THREE.Quaternion();
         this.visualQuatInit = false;
 
@@ -130,8 +130,36 @@ export class Racer {
         this.syncVisual(0.016);
     }
 
+    _sampleGroundPoint(s, lat) {
+        const safeS = Number.isFinite(s) ? s : 0;
+        const safeLat = Number.isFinite(lat) ? lat : 0;
+        const f = this.track.getFrameAt(safeS);
+        const surfOffset = this.track.getSurfaceOffsetY(safeLat);
+        return f.pos.clone()
+            .addScaledVector(f.right, safeLat)
+            .addScaledVector(f.up, Number.isFinite(surfOffset) ? surfOffset : 0);
+    }
+
+    _sanitizePhysicsState() {
+        if (!Number.isFinite(this.totalDistance)) this.totalDistance = 0;
+        if (!Number.isFinite(this.speed)) this.speed = 0;
+        if (!Number.isFinite(this.lateral)) this.lateral = 0;
+        if (!Number.isFinite(this.lateralVel)) this.lateralVel = 0;
+        if (!Number.isFinite(this.steerInput)) this.steerInput = 0;
+        if (!Number.isFinite(this.boostLevel)) this.boostLevel = this.isEV ? 1.0 : 0.22;
+        if (!Number.isFinite(this.suspOffset)) this.suspOffset = 0;
+        if (!Number.isFinite(this.suspVel)) this.suspVel = 0;
+        if (!Number.isFinite(this.suspensionBounce)) this.suspensionBounce = 0;
+        if (!Number.isFinite(this.potholeDip)) this.potholeDip = 0;
+        if (!Number.isFinite(this.chassisPitch)) this.chassisPitch = 0;
+        if (!Number.isFinite(this.chassisRoll)) this.chassisRoll = 0;
+        if (!Number.isFinite(this.worldY)) this.worldY = 0;
+    }
+
     get s() {
-        return ((this.totalDistance % this.track.length) + this.track.length) % this.track.length;
+        const len = this.track && Number.isFinite(this.track.length) && this.track.length > 0 ? this.track.length : 1;
+        const dist = Number.isFinite(this.totalDistance) ? this.totalDistance : 0;
+        return ((dist % len) + len) % len;
     }
 
     activateNitro() {
@@ -172,6 +200,9 @@ export class Racer {
     }
 
     update(dt, input, features, particles, allRacers, totalLaps, raceTime, mathGates, gameState) {
+        this._sanitizePhysicsState();
+        if (!Number.isFinite(dt) || dt <= 0) return;
+
         if (this.potholeCooldown > 0) this.potholeCooldown -= dt;
         if (this.obstacleCooldown > 0) this.obstacleCooldown -= dt;
         if (this.recoverCooldown > 0) this.recoverCooldown -= dt;
@@ -539,13 +570,39 @@ export class Racer {
                 bumpForce = Math.sin(raceTime * 13) * 4.5;
             }
         }
-        const springAccel = -this.spec.suspStiff * this.suspOffset - this.spec.suspDamp * this.suspVel + bumpForce;
-        this.suspVel += springAccel * dt;
-        const rawNextSusp = this.suspOffset + this.suspVel * dt;
-        if (this.isPlayer && rawNextSusp <= -this.spec.suspTravel * 0.94 && this.suspVel < -2.6 && this.speed > 8) {
-            audio.playImpact(THREE.MathUtils.clamp((-this.suspVel - 2.2) / 9.0, 0.20, 0.88), 'suspension');
+        const maxTravel = Math.max(0.05, this.spec.suspTravel || 0.2);
+        const suspSubSteps = Math.max(1, Math.ceil(dt / 0.01));
+        const suspDt = dt / suspSubSteps;
+        let bottomedOutAudio = false;
+        let worstBottomVel = 0;
+        if (!Number.isFinite(this.suspOffset)) this.suspOffset = 0;
+        if (!Number.isFinite(this.suspVel)) this.suspVel = 0;
+
+        for (let si = 0; si < suspSubSteps; si++) {
+            const springAccel = -this.spec.suspStiff * this.suspOffset - this.spec.suspDamp * this.suspVel + bumpForce;
+            this.suspVel = THREE.MathUtils.clamp(this.suspVel + springAccel * suspDt, -5.5, 5.5);
+            const rawNextSusp = this.suspOffset + this.suspVel * suspDt;
+            if (rawNextSusp <= -maxTravel) {
+                if (rawNextSusp <= -maxTravel * 0.94 && this.suspVel < -2.6) {
+                    bottomedOutAudio = true;
+                    worstBottomVel = Math.min(worstBottomVel, this.suspVel);
+                }
+                this.suspOffset = -maxTravel;
+                if (this.suspVel < 0) this.suspVel = 0;
+            } else if (rawNextSusp >= maxTravel) {
+                this.suspOffset = maxTravel;
+                if (this.suspVel > 0) this.suspVel = 0;
+            } else {
+                if (rawNextSusp <= -maxTravel * 0.94 && this.suspVel < -2.6) {
+                    bottomedOutAudio = true;
+                    worstBottomVel = Math.min(worstBottomVel, this.suspVel);
+                }
+                this.suspOffset = rawNextSusp;
+            }
         }
-        this.suspOffset = THREE.MathUtils.clamp(rawNextSusp, -this.spec.suspTravel, this.spec.suspTravel);
+        if (this.isPlayer && bottomedOutAudio && this.speed > 8) {
+            audio.playImpact(THREE.MathUtils.clamp((-worstBottomVel - 2.2) / 9.0, 0.20, 0.88), 'suspension');
+        }
         this.suspensionBounce = this.suspOffset;
 
         const longAccel = (this.speed - prevSpeed) / Math.max(0.001, dt);
@@ -625,7 +682,7 @@ export class Racer {
 
                     this.speed *= (0.97 - impact * 0.22);
                     this.boostLevel *= (1.0 - impact * 0.42);
-                    this.suspVel -= 3.8 + impact * 6.4;
+                    this.suspVel = THREE.MathUtils.clamp(this.suspVel - (3.8 + impact * 6.4), -5.5, 5.5);
                     this.lateralVel += (Math.random() - 0.5) * (2.5 + impact * 8.5);
 
                     const pos = this.track.toWorld(curS, this.lateral, 0.22);
@@ -647,13 +704,16 @@ export class Racer {
         }
 
         // ---- 100% PLANTED GROUNDED TRACKING (ZERO AIRBORNE / ZERO SKIPPING / ZERO HOPPING) ----
-        const postFrame = this.track.getFrameAt(this.s);
-        const postVergeDrop = this.track.getSurfaceOffsetY(this.lateral);
-        this.worldY = postFrame.pos.y + postVergeDrop - (this.potholeDip || 0);
+        const postGround = this._sampleGroundPoint(this.s, this.lateral);
+        const safePostDip = (surfType === 'asphalt' && !onVerge && Number.isFinite(this.potholeDip))
+            ? THREE.MathUtils.clamp(this.potholeDip, 0, 0.22)
+            : 0;
+        this.worldY = (Number.isFinite(postGround.y) ? postGround.y : 0) - safePostDip;
         this.y = 0;
         this.vy = 0;
         this.isAirborne = false;
         this.airborneTime = 0;
+        this._sanitizePhysicsState();
 
         // Check Road Pickups (Nitro Canisters, Repair Wrenches & Fuel Bottles!)
         this.checkPickups(features.nitroPickups, particles);
@@ -748,8 +808,8 @@ export class Racer {
                         // Convert hard positional push-out into track coordinates (lateral & s)
                         const dLat = pushX * f.right.x + pushZ * f.right.z;
                         const dS = pushX * f.tangent.x + pushZ * f.tangent.z;
-                        this.lateral += dLat;
-                        this.totalDistance += dS;
+                        if (Number.isFinite(dLat)) this.lateral += dLat;
+                        if (Number.isFinite(dS)) this.totalDistance += dS;
 
                         // Reflect & damp closing velocity so car slides/bounces off rock/tree cleanly
                         const vx = f.tangent.x * this.speed + f.right.x * this.lateralVel;
@@ -775,8 +835,10 @@ export class Racer {
                             nvx *= scrub;
                             nvz *= scrub;
 
-                            this.speed = Math.max(0, nvx * f.tangent.x + nvz * f.tangent.z);
-                            this.lateralVel = nvx * f.right.x + nvz * f.right.z;
+                            const nextSpeed = Math.max(0, nvx * f.tangent.x + nvz * f.tangent.z);
+                            const nextLatVel = nvx * f.right.x + nvz * f.right.z;
+                            if (Number.isFinite(nextSpeed)) this.speed = nextSpeed;
+                            if (Number.isFinite(nextLatVel)) this.lateralVel = nextLatVel;
 
                             // Glancing deflection if stopped head-on against a tree, rock, or divider
                             const headAlignment = Math.abs(nx * f.tangent.x + nz * f.tangent.z);
@@ -842,7 +904,7 @@ export class Racer {
         // Trigger tactile impact feedback (sparks/bark particles, shake & crash HP on hard hits!)
         if (hitType && maxImpactSpeed > 3.5 && this.obstacleCooldown <= 0) {
             this.obstacleCooldown = 0.55;
-            this.suspVel -= Math.min(8, maxImpactSpeed * 0.35);
+            this.suspVel = THREE.MathUtils.clamp(this.suspVel - Math.min(8, maxImpactSpeed * 0.35), -5.5, 5.5);
 
             const pColor = hitType === 'tree' ? 0x6b4423 : (hitType === 'rock' ? 0x94a3b8 : 0xfbbf24);
             if (hitWorldPos) particles.burst(hitWorldPos, pColor, Math.min(20, Math.round(maxImpactSpeed * 0.9)));
@@ -958,45 +1020,93 @@ export class Racer {
     }
 
     syncVisual(dt) {
-        const f = this.track.getFrameAt(this.s);
+        this._sanitizePhysicsState();
+        const safeDt = Number.isFinite(dt) ? Math.max(0, dt) : 0;
+        const curS = this.s;
+        const curLat = this.lateral;
+        const f = this.track.getFrameAt(curS);
         const halfWb = this.wheelbaseM * 0.5;
-        const fFront = this.track.getFrameAt(this.s + halfWb);
-        const fRear = this.track.getFrameAt(this.s - halfWb);
+        const halfW = this.halfWidth;
 
-        // Wheels stay 100% planted ON TOP of road, downhill slope, or 5.2m shoulder (zero airborne/skipping!)
-        const vergeDrop = this.track.getSurfaceOffsetY(this.lateral);
-        const axleAvgY = (fFront.pos.y + fRear.pos.y) * 0.5;
-        this.worldY = Math.max(f.pos.y, axleAvgY) + vergeDrop - (this.potholeDip || 0);
-        const finalY = this.worldY + 0.02;
+        // Sample all 4 wheel contact ground points & center point on the actual banked/verge road surface
+        const pFL = this._sampleGroundPoint(curS + halfWb, curLat - halfW);
+        const pFR = this._sampleGroundPoint(curS + halfWb, curLat + halfW);
+        const pRL = this._sampleGroundPoint(curS - halfWb, curLat - halfW);
+        const pRR = this._sampleGroundPoint(curS - halfWb, curLat + halfW);
+        const pCenter = this._sampleGroundPoint(curS, curLat);
 
-        const worldPos = f.pos.clone().addScaledVector(f.right, this.lateral);
-        worldPos.y = finalY;
-        this.visual.root.position.copy(worldPos);
+        const pFront = pFL.clone().add(pFR).multiplyScalar(0.5);
+        const pRear = pRL.clone().add(pRR).multiplyScalar(0.5);
+        const pLeft = pFL.clone().add(pRL).multiplyScalar(0.5);
+        const pRight = pFR.clone().add(pRR).multiplyScalar(0.5);
 
-        // Smoothly match axle-to-axle road normal & slope tangent on every uphill, downhill, crest & valley
-        const axleTangent = new THREE.Vector3().subVectors(fFront.pos, fRear.pos).normalize();
-        const rightAxis = new THREE.Vector3().lerpVectors(fRear.right, fFront.right, 0.5).normalize();
-        const upAxis = new THREE.Vector3().crossVectors(rightAxis, axleTangent).normalize();
-        const leftAxis = rightAxis.clone().negate();
+        // Smoothly match 4-wheel contact plane normal & axle tangent on banked turns, crests & valleys
+        const axleTangent = new THREE.Vector3().subVectors(pFront, pRear);
+        if (axleTangent.lengthSq() < 1e-6) axleTangent.copy(f.tangent);
+        axleTangent.normalize();
+
+        const rightAxis = new THREE.Vector3().subVectors(pRight, pLeft);
+        if (rightAxis.lengthSq() < 1e-6) rightAxis.copy(f.right);
+        rightAxis.normalize();
+
+        const upAxis = new THREE.Vector3().crossVectors(rightAxis, axleTangent);
+        if (upAxis.lengthSq() < 1e-6) upAxis.copy(f.up);
+        upAxis.normalize();
+
+        const leftAxis = new THREE.Vector3().crossVectors(upAxis, axleTangent);
+        if (leftAxis.lengthSq() < 1e-6) leftAxis.copy(rightAxis).negate();
+        leftAxis.normalize();
+
         const basis = new THREE.Matrix4().makeBasis(leftAxis, upAxis, axleTangent);
         const targetQuat = new THREE.Quaternion().setFromRotationMatrix(basis);
-        if (!this.visualQuatInit || dt <= 0) {
+        if (!this.visualQuatInit || safeDt <= 0) {
             this.visualQuat.copy(targetQuat);
             this.visualQuatInit = true;
         } else {
-            this.visualQuat.slerp(targetQuat, Math.min(1, dt * 22.0));
+            this.visualQuat.slerp(targetQuat, Math.min(1, safeDt * 22.0));
         }
         this.visual.root.quaternion.copy(this.visualQuat);
+
+        // Compute exact wheel-contact floor using current visual orientation so tires never clip on banked turns/crests/valleys
+        const offFL = new THREE.Vector3(halfW, 0, halfWb).applyQuaternion(this.visualQuat);
+        const offFR = new THREE.Vector3(-halfW, 0, halfWb).applyQuaternion(this.visualQuat);
+        const offRL = new THREE.Vector3(halfW, 0, -halfWb).applyQuaternion(this.visualQuat);
+        const offRR = new THREE.Vector3(-halfW, 0, -halfWb).applyQuaternion(this.visualQuat);
+        const maxCornerFloor = Math.max(
+            pFL.y - offFL.y,
+            pFR.y - offFR.y,
+            pRL.y - offRL.y,
+            pRR.y - offRR.y
+        );
+
+        const isAsphalt = this.currentSurface && this.currentSurface.type === 'asphalt' && !this.onVerge;
+        const safePotholeDip = isAsphalt && Number.isFinite(this.potholeDip)
+            ? THREE.MathUtils.clamp(this.potholeDip, 0, 0.22)
+            : 0;
+
+        const floorY = Math.max(pCenter.y, (pFront.y + pRear.y) * 0.5, maxCornerFloor);
+        this.worldY = (Number.isFinite(floorY) ? floorY : pCenter.y) - safePotholeDip;
+        const finalY = this.worldY + 0.03;
+
+        const worldPos = pCenter.clone();
+        if (Number.isFinite(finalY)) worldPos.y = finalY;
+        this.visual.root.position.copy(worldPos);
 
         // Steer yaw rotates whole vehicle + wheels together; sprung body rolls/pitches/bounces above unsprung wheels!
         this.visual.yawGroup.rotation.y = -this.steerInput * 0.08;
         const cg = this.visual.chassisGroup;
-        cg.position.y = THREE.MathUtils.clamp(this.suspensionBounce * 0.50, -0.10, 0.18);
+        const safePitch = Number.isFinite(this.chassisPitch) ? this.chassisPitch : 0;
+        const safeRoll = Number.isFinite(this.chassisRoll) ? this.chassisRoll : 0;
+        const safeBounce = Number.isFinite(this.suspensionBounce) ? this.suspensionBounce : 0;
+        const tiltLift = Math.abs(safePitch) * (this.halfLength * 0.35) + Math.abs(safeRoll) * (this.halfWidth * 0.35);
+        const minCgY = -Math.min(0.05, this.spec.suspTravel * 0.25) + tiltLift;
+        const maxCgY = 0.18 + tiltLift;
+        cg.position.y = THREE.MathUtils.clamp(safeBounce * 0.50 + tiltLift, minCgY, maxCgY);
         cg.rotation.y = 0;
-        cg.rotation.z = this.chassisRoll;
-        cg.rotation.x = this.chassisPitch;
+        cg.rotation.z = safeRoll;
+        cg.rotation.x = safePitch;
 
-        const spinDelta = this.speed * dt * 2.3;
+        const spinDelta = this.speed * safeDt * 2.3;
         for (let i = 0; i < this.visual.wheels.length; i++) {
             this.visual.wheels[i].rotation.x += spinDelta;
         }

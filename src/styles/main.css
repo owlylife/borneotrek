@@ -122,6 +122,7 @@ body.pseudo-fullscreen {
 .pseudo-fullscreen #menu-overlay,
 .pseudo-fullscreen #pause-overlay,
 .pseudo-fullscreen #finish-overlay,
+.pseudo-fullscreen #settings-overlay,
 .pseudo-fullscreen #rotate-overlay {
     position: fixed;
     top: 0;
@@ -813,6 +814,7 @@ body.pseudo-fullscreen {
 #menu-overlay,
 #pause-overlay,
 #finish-overlay,
+#settings-overlay,
 #rotate-overlay {
     position: fixed;
     top: 0;
@@ -1204,4 +1206,86 @@ body.pseudo-fullscreen {
         min-height: 66px;
         padding: 0.4rem 0.75rem;
     }
+
+    #settings-modal-card {
+        padding: 0.75rem 0.9rem;
+        gap: 0.55rem;
+    }
+}
+
+/* =====================================================================
+   TOP HUD FPS COUNTER BADGE & GRAPHICS/AUDIO SETTINGS MODAL
+   ===================================================================== */
+.a8-fps-badge {
+    border-left: 3px solid var(--a8-cyan);
+    color: var(--a8-cyan);
+    line-height: 1.15;
+    white-space: nowrap;
+}
+
+.a8-fps-badge.is-fps-mid {
+    border-left-color: var(--a8-amber);
+    color: var(--a8-amber);
+}
+
+.a8-fps-badge.is-fps-low {
+    border-left-color: var(--a8-danger);
+    color: var(--a8-danger);
+}
+
+.a8-setting-row {
+    background: linear-gradient(135deg, rgba(11, 14, 20, 0.82) 0%, rgba(21, 27, 38, 0.72) 100%);
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    border-left: 2px solid rgba(255, 255, 255, 0.18);
+}
+
+.a8-quality-btn.is-active {
+    border-color: var(--a8-orange);
+    background: linear-gradient(135deg, rgba(255, 77, 0, 0.28) 0%, rgba(21, 27, 38, 0.95) 100%);
+    color: #ffffff;
+    box-shadow: 0 0 14px rgba(255, 77, 0, 0.28);
+}
+
+.a8-range {
+    -webkit-appearance: none;
+    appearance: none;
+    height: 8px;
+    background: linear-gradient(
+        90deg,
+        var(--a8-cyan) 0%,
+        var(--a8-cyan) var(--range-pct, 100%),
+        rgba(255, 255, 255, 0.12) var(--range-pct, 100%),
+        rgba(255, 255, 255, 0.12) 100%
+    );
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    outline: none;
+    cursor: pointer;
+    touch-action: pan-x;
+}
+
+.a8-range::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 14px;
+    height: 18px;
+    background: var(--a8-orange);
+    border: 1px solid #ffffff;
+    cursor: pointer;
+    box-shadow: 0 0 8px rgba(255, 77, 0, 0.55);
+}
+
+.a8-range::-moz-range-track {
+    height: 8px;
+    background: transparent;
+    border: none;
+}
+
+.a8-range::-moz-range-thumb {
+    width: 14px;
+    height: 18px;
+    border-radius: 0;
+    background: var(--a8-orange);
+    border: 1px solid #ffffff;
+    cursor: pointer;
+    box-shadow: 0 0 8px rgba(255, 77, 0, 0.55);
 }

@@ -19,6 +19,10 @@ export class BorneoAudio {
         this.compressor = null;
         this.limiter = null;
         this.masterGain = null;
+        this.engineGain = null;
+        this.envGain = null;
+        this._engineVolume = 1.0;
+        this._envVolume = 1.0;
         this.noiseBuffer = null;
 
         // Discrete cylinder firing combustion synthesizer
@@ -31,6 +35,11 @@ export class BorneoAudio {
         this.nitroSubOsc = null;
         this.nitroSubGain = null;
         this.nitroGain = null;
+
+        // Subtle procedural wind-rush bus
+        this.windSource = null;
+        this.windBandpass = null;
+        this.windGain = null;
     }
 
     init() {
@@ -69,6 +78,14 @@ export class BorneoAudio {
             this.masterGain = ctx.createGain();
             this.masterGain.gain.value = this.enabled ? 0.72 : 0.0;
 
+            this.engineGain = ctx.createGain();
+            this.engineGain.gain.value = this._engineVolume;
+            this.engineGain.connect(this.masterGain);
+
+            this.envGain = ctx.createGain();
+            this.envGain.gain.value = this._envVolume;
+            this.envGain.connect(this.masterGain);
+
             this.masterGain.connect(this.compressor);
             this.compressor.connect(this.limiter);
             this.limiter.connect(ctx.destination);
@@ -90,7 +107,7 @@ export class BorneoAudio {
             this.nitroSource.playbackRate.value = 1.28;
             this.nitroSource.connect(this.nitroBandpass);
             this.nitroBandpass.connect(this.nitroGain);
-            this.nitroGain.connect(this.masterGain);
+            this.nitroGain.connect(this.engineGain);
             this.nitroSource.start();
 
             this.nitroSubOsc = ctx.createOscillator();
@@ -99,18 +116,40 @@ export class BorneoAudio {
             this.nitroSubGain = ctx.createGain();
             this.nitroSubGain.gain.value = 0.0;
             this.nitroSubOsc.connect(this.nitroSubGain);
-            this.nitroSubGain.connect(this.masterGain);
+            this.nitroSubGain.connect(this.engineGain);
             this.nitroSubOsc.start();
+
+            // --- SUBTLE PROCEDURAL WIND-RUSH BUS ---
+            this.windBandpass = ctx.createBiquadFilter();
+            this.windBandpass.type = 'bandpass';
+            this.windBandpass.frequency.value = 340;
+            this.windBandpass.Q.value = 0.75;
+
+            this.windGain = ctx.createGain();
+            this.windGain.gain.value = 0.0;
+
+            this.windSource = ctx.createBufferSource();
+            this.windSource.buffer = this.noiseBuffer;
+            this.windSource.loop = true;
+            this.windSource.playbackRate.value = 1.05;
+            this.windSource.connect(this.windBandpass);
+            this.windBandpass.connect(this.windGain);
+            this.windGain.connect(this.envGain);
+            this.windSource.start();
 
             if (this.currentSpec) {
                 this.engineSynth.setVehicle(this.currentSpec);
             }
+            this.engineSynth.setEngineVolume(this._engineVolume);
+            this.engineSynth.setEnvVolume(this._envVolume);
 
             this.initialized = true;
             this._initPromise = this.engineSynth.init(ctx, this.masterGain, this.noiseBuffer).then(() => {
                 if (this.currentSpec) {
                     this.engineSynth.setVehicle(this.currentSpec);
                 }
+                this.engineSynth.setEngineVolume(this._engineVolume);
+                this.engineSynth.setEnvVolume(this._envVolume);
             }).catch(() => {});
 
             return this._initPromise;
@@ -225,6 +264,37 @@ export class BorneoAudio {
         }
     }
 
+    setEngineVolume(vol) {
+        const v = Number(vol);
+        const clamped = Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 1.0;
+        this._engineVolume = clamped;
+        this.engineSynth.setEngineVolume(clamped);
+        if (!this.initialized || !this.ctx || !this.engineGain) return;
+        this.engineGain.gain.setTargetAtTime(clamped, this.ctx.currentTime, 0.025);
+    }
+
+    setEnvVolume(vol) {
+        const v = Number(vol);
+        const clamped = Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 1.0;
+        this._envVolume = clamped;
+        this.engineSynth.setEnvVolume(clamped);
+        if (!this.initialized || !this.ctx || !this.envGain) return;
+        this.envGain.gain.setTargetAtTime(clamped, this.ctx.currentTime, 0.025);
+    }
+
+    applyAudioSettings(settings = {}) {
+        if (!settings || typeof settings !== 'object') return;
+        if (settings.engineVolume !== undefined) {
+            this.setEngineVolume(settings.engineVolume);
+        }
+        if (settings.envVolume !== undefined) {
+            this.setEnvVolume(settings.envVolume);
+        }
+        if (settings.soundEnabled !== undefined) {
+            this.setEnabled(settings.soundEnabled);
+        }
+    }
+
     muteContinuous() {
         if (!this.initialized || !this.ctx) return;
         try {
@@ -232,6 +302,7 @@ export class BorneoAudio {
             this.engineSynth.mute();
             this.nitroGain.gain.setTargetAtTime(0.0, now, 0.045);
             this.nitroSubGain.gain.setTargetAtTime(0.0, now, 0.045);
+            if (this.windGain) this.windGain.gain.setTargetAtTime(0.0, now, 0.045);
         } catch (_) {}
     }
 
@@ -276,10 +347,11 @@ export class BorneoAudio {
             // 1. Update discrete cylinder combustion / hybrid / EV + turbo + surface-aware EngineSynth
             this.engineSynth.update(telemetry);
 
-            // During 3-2-1 grid countdown, keep engine idle hum active while muting nitro bus
+            // During 3-2-1 grid countdown, keep engine idle hum active while muting nitro & wind buses
             if (telemetry.countdown) {
                 this.nitroGain.gain.setTargetAtTime(0.0, now, 0.04);
                 this.nitroSubGain.gain.setTargetAtTime(0.0, now, 0.04);
+                if (this.windGain) this.windGain.gain.setTargetAtTime(0.0, now, 0.04);
                 return;
             }
 
@@ -296,6 +368,16 @@ export class BorneoAudio {
             } else {
                 this.nitroGain.gain.setTargetAtTime(0.0, now, 0.06);
                 this.nitroSubGain.gain.setTargetAtTime(0.0, now, 0.06);
+            }
+
+            // 3. Subtle speed-squared procedural wind rush
+            if (this.windGain && this.windBandpass) {
+                const srClamped = Math.max(0, Math.min(1.25, speedRatio));
+                const windQuad = srClamped * srClamped;
+                const windVol = srClamped > 0.03 ? Math.min(0.11, 0.075 * windQuad) : 0.0;
+                const windHz = 280 + srClamped * 680;
+                this.windBandpass.frequency.setTargetAtTime(windHz, now, 0.06);
+                this.windGain.gain.setTargetAtTime(windVol, now, 0.06);
             }
         } catch (_) {}
     }
@@ -325,7 +407,7 @@ export class BorneoAudio {
         env.gain.exponentialRampToValueAtTime(0.0008, tEnd);
 
         osc.connect(env);
-        env.connect(this.masterGain);
+        env.connect(this.envGain || this.masterGain);
         osc.onended = () => {
             try { osc.disconnect(); env.disconnect(); } catch (_) {}
         };

@@ -28,7 +28,8 @@ export const ICONS = {
     recover: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>`,
     rotatePhone: `<svg class="w-16 h-16 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2" width="10" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>`,
     fullscreenEnter: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>`,
-    fullscreenExit: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v3a2 2 0 0 1-2 2H3"/><path d="M21 8h-3a2 2 0 0 1-2-2V3"/><path d="M3 16h3a2 2 0 0 1 2 2v3"/><path d="M16 21v-3a2 2 0 0 1 2-2h3"/></svg>`
+    fullscreenExit: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v3a2 2 0 0 1-2 2H3"/><path d="M21 8h-3a2 2 0 0 1-2-2V3"/><path d="M3 16h3a2 2 0 0 1 2 2v3"/><path d="M16 21v-3a2 2 0 0 1 2-2h3"/></svg>`,
+    settings: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`
 };
 
 export function getUITemplate() {
@@ -160,14 +161,23 @@ export function getUITemplate() {
                     <button id="btn-fullscreen-hud" title="Fullscreen (F)" aria-label="Toggle Fullscreen" class="a8-btn hud-quick-btn px-2 sm:px-2.5 py-1.5 text-[10px]">
                         <span id="hud-fs-icon" class="a8-unskew">${ICONS.fullscreenEnter}</span>
                     </button>
+                    <button id="btn-settings-hud" title="Settings" aria-label="Open Settings" class="a8-btn hud-quick-btn px-2 sm:px-2.5 py-1.5 text-[10px]">
+                        <span class="a8-unskew">${ICONS.settings}</span>
+                    </button>
                     <button id="btn-pause" title="Pause (Esc)" aria-label="Pause Race" class="a8-btn hud-quick-btn px-2 sm:px-2.5 py-1.5 text-[10px] border-[#ff4d00]/60 text-[#ff4d00]">
                         <span class="a8-unskew">${ICONS.pause}</span>
                     </button>
                 </div>
 
-                <!-- Compact Sleek Track Minimap -->
-                <div class="a8-panel hidden sm:block p-1 border-[#00e5ff]/25">
-                    <canvas id="minimap-canvas" width="112" height="112" class="block bg-[#0b0e14]/80"></canvas>
+                <!-- Optional FPS Counter + Compact Sleek Track Minimap -->
+                <div class="flex items-start gap-1.5 sm:gap-2">
+                    <div id="hud-fps-badge" class="hidden a8-tile a8-fps-badge px-2 py-0.5">
+                        <span class="a8-unskew font-mono-tech text-[9px] sm:text-[10px] font-extrabold tracking-wider">60 FPS</span>
+                    </div>
+
+                    <div class="a8-panel hidden sm:block p-1 border-[#00e5ff]/25">
+                        <canvas id="minimap-canvas" width="112" height="112" class="block bg-[#0b0e14]/80"></canvas>
+                    </div>
                 </div>
             </div>
         </div>
@@ -287,8 +297,8 @@ export function getUITemplate() {
                     <h1 class="font-display italic text-base sm:text-2xl font-black tracking-wider leading-none uppercase">
                         <span class="text-white">BORNEO</span><span class="text-[#ff4d00]">TREK</span>
                     </h1>
-                    <span id="app-version-badge" class="a8-version-badge font-mono-tech text-[9px] sm:text-[10px] font-bold tracking-wider text-[#8b9bb4] border border-white/15 bg-[#0b0e14]/75 px-1.5 py-0.5 shrink-0" title="BorneoTrek Version 1.0">
-                        <span class="a8-unskew inline-block">Version 1.0</span>
+                    <span id="app-version-badge" class="a8-version-badge font-mono-tech text-[9px] sm:text-[10px] font-bold tracking-wider text-[#8b9bb4] border border-white/15 bg-[#0b0e14]/75 px-1.5 py-0.5 shrink-0" title="BorneoTrek Version 1.2">
+                        <span class="a8-unskew inline-block">Version 1.2</span>
                     </span>
                 </div>
                 <div id="home-driver-box" class="a8-skew flex items-center gap-1.5 bg-[#0b0e14]/85 border border-[#00e5ff]/35 px-2 py-1 min-w-[128px] sm:min-w-[168px]">
@@ -354,6 +364,9 @@ export function getUITemplate() {
                 </button>
                 <button id="btn-fullscreen-garage" title="Fullscreen (F)" aria-label="Toggle Fullscreen" class="a8-btn px-2 sm:px-2.5 py-1.5 text-[10px] sm:text-[11px]">
                     <span id="garage-fs-icon" class="a8-unskew">${ICONS.fullscreenEnter}</span>
+                </button>
+                <button id="btn-settings-garage" title="Settings" aria-label="Open Settings" class="a8-btn px-2 sm:px-2.5 py-1.5 text-[10px] sm:text-[11px]">
+                    <span class="a8-unskew">${ICONS.settings}</span>
                 </button>
             </div>
         </div>
@@ -666,6 +679,118 @@ export function getUITemplate() {
                 <button id="btn-garage-finish" class="a8-btn-secondary sm:col-span-3 py-2.5 text-xs sm:text-sm">
                     <span class="a8-unskew">MAIN GARAGE</span>
                 </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- =====================================================================
+         GRAPHICS & AUDIO SETTINGS MODAL OVERLAY
+         ===================================================================== -->
+    <div id="settings-overlay" class="fixed inset-0 z-40 hidden items-center justify-center bg-[#0b0e14]/82 backdrop-blur-sm p-3 sm:p-4 pointer-events-auto">
+        <div id="settings-modal-card" class="a8-panel-solid border-t-2 border-t-[#00e5ff] max-w-md w-full max-h-[92vh] overflow-y-auto lb-scroll p-4 sm:p-5 flex flex-col gap-3.5">
+            <!-- Header -->
+            <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                    <span class="text-[#00e5ff]">${ICONS.settings}</span>
+                    <div class="flex flex-col leading-tight">
+                        <h2 class="font-display italic text-lg sm:text-xl font-black text-white tracking-wider uppercase">SETTINGS</h2>
+                        <span class="font-mono-tech text-[9px] font-bold tracking-[0.16em] text-[#8b9bb4] uppercase">AUDIO &amp; GRAPHICS</span>
+                    </div>
+                </div>
+                <button id="btn-close-settings" type="button" title="Close Settings (Esc)" aria-label="Close Settings" class="a8-btn px-2.5 py-1.5 text-[10px]">
+                    <span class="a8-unskew">${ICONS.close}</span>
+                </button>
+            </div>
+
+            <div class="a8-hairline-h"></div>
+
+            <!-- AUDIO SECTION -->
+            <div class="flex flex-col gap-2.5">
+                <div class="flex items-center justify-between">
+                    <span class="font-display text-[10px] font-extrabold tracking-[0.18em] text-[#ff4d00] uppercase">AUDIO</span>
+                    <span class="font-mono-tech text-[9px] text-[#8b9bb4]">LIVE DSP MIXER</span>
+                </div>
+
+                <!-- Master Sound Toggle -->
+                <div class="a8-setting-row flex items-center justify-between gap-3 px-3 py-2">
+                    <div class="flex flex-col leading-tight">
+                        <span class="font-display text-[11px] font-bold tracking-wider text-white uppercase">MASTER SOUND</span>
+                        <span class="font-mono-tech text-[9px] text-[#8b9bb4]">GLOBAL AUDIO OUTPUT (M)</span>
+                    </div>
+                    <button id="setting-master-mute" type="button" class="a8-btn is-active min-w-[76px] px-3 py-1.5 text-[10px]">
+                        <span class="a8-unskew">ON</span>
+                    </button>
+                </div>
+
+                <!-- Engine Volume Slider -->
+                <div class="a8-setting-row flex flex-col gap-1.5 px-3 py-2">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="font-display text-[11px] font-bold tracking-wider text-white uppercase">ENGINE VOLUME</span>
+                        <span id="setting-engine-vol-val" class="font-mono-tech text-[11px] font-extrabold text-[#00e5ff]">100%</span>
+                    </div>
+                    <input id="setting-engine-vol" type="range" min="0" max="100" step="1" value="100" aria-label="Engine Volume" class="a8-range w-full" />
+                </div>
+
+                <!-- Environment & SFX Volume Slider -->
+                <div class="a8-setting-row flex flex-col gap-1.5 px-3 py-2">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="font-display text-[11px] font-bold tracking-wider text-white uppercase">ENVIRONMENT &amp; SFX</span>
+                        <span id="setting-env-vol-val" class="font-mono-tech text-[11px] font-extrabold text-[#00e5ff]">100%</span>
+                    </div>
+                    <input id="setting-env-vol" type="range" min="0" max="100" step="1" value="100" aria-label="Environment and SFX Volume" class="a8-range w-full" />
+                </div>
+            </div>
+
+            <div class="a8-hairline-h"></div>
+
+            <!-- GRAPHICS SECTION -->
+            <div class="flex flex-col gap-2.5">
+                <div class="flex items-center justify-between">
+                    <span class="font-display text-[10px] font-extrabold tracking-[0.18em] text-[#00e5ff] uppercase">GRAPHICS</span>
+                    <span class="font-mono-tech text-[9px] text-[#8b9bb4]">RENDER &amp; TELEMETRY</span>
+                </div>
+
+                <!-- Quality Preset Selector -->
+                <div class="a8-setting-row flex flex-col gap-2 px-3 py-2">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="font-display text-[11px] font-bold tracking-wider text-white uppercase">QUALITY PRESET</span>
+                        <span class="font-mono-tech text-[9px] text-[#8b9bb4]">DPR · FOG · DETAIL</span>
+                    </div>
+                    <div class="grid grid-cols-3 gap-2">
+                        <button type="button" data-gfx-quality="low" class="a8-btn a8-quality-btn py-1.5 text-[10px] sm:text-[11px]">
+                            <span class="a8-unskew">LOW</span>
+                        </button>
+                        <button type="button" data-gfx-quality="medium" class="a8-btn a8-quality-btn is-active py-1.5 text-[10px] sm:text-[11px]">
+                            <span class="a8-unskew">MEDIUM</span>
+                        </button>
+                        <button type="button" data-gfx-quality="high" class="a8-btn a8-quality-btn py-1.5 text-[10px] sm:text-[11px]">
+                            <span class="a8-unskew">HIGH</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Shadows & FPS Toggles -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div class="a8-setting-row flex items-center justify-between gap-2 px-3 py-2">
+                        <div class="flex flex-col leading-tight">
+                            <span class="font-display text-[10px] sm:text-[11px] font-bold tracking-wider text-white uppercase">SHADOWS</span>
+                            <span class="font-mono-tech text-[8px] text-[#8b9bb4]">SUN CASTING</span>
+                        </div>
+                        <button id="setting-shadows" type="button" class="a8-btn is-active min-w-[64px] px-2.5 py-1.5 text-[10px]">
+                            <span class="a8-unskew">ON</span>
+                        </button>
+                    </div>
+
+                    <div class="a8-setting-row flex items-center justify-between gap-2 px-3 py-2">
+                        <div class="flex flex-col leading-tight">
+                            <span class="font-display text-[10px] sm:text-[11px] font-bold tracking-wider text-white uppercase">FPS COUNTER</span>
+                            <span class="font-mono-tech text-[8px] text-[#8b9bb4]">TOP HUD BADGE</span>
+                        </div>
+                        <button id="setting-show-fps" type="button" class="a8-btn min-w-[64px] px-2.5 py-1.5 text-[10px]">
+                            <span class="a8-unskew">OFF</span>
+                        </button>
+                    </div>
+                </div>
             </div>
         </div>
     </div>

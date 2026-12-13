@@ -342,6 +342,21 @@ function bootBorneoTrek() {
     let racers = [];
     let playerRacer = null;
 
+    let activeSettings = {
+        soundEnabled: true,
+        engineVolume: 1.0,
+        envVolume: 1.0,
+        quality: 'medium',
+        shadows: true,
+        showFps: false
+    };
+    let activeDprCap = isTouch ? 1.5 : 2;
+    let preSettingsState = null;
+    let pausedBySettings = false;
+    let fpsAccumMs = 0;
+    let fpsFrames = 0;
+    let fpsSmoothed = 60;
+
     const camPosSmooth = new THREE.Vector3();
     const camLookSmooth = new THREE.Vector3();
 
@@ -404,6 +419,44 @@ function bootBorneoTrek() {
     const worldFeatures = buildBorneoWorld(scene, track);
     const particles = new ParticleSystem(scene, 320);
     const mathGates = new MathGateSystem(scene, track, lifecycleHooks);
+
+    function applyAllSettings(settings = {}) {
+        const prevSound = activeSettings.soundEnabled;
+        activeSettings = {
+            ...activeSettings,
+            ...(settings && typeof settings === 'object' ? settings : {})
+        };
+        activeSettings.soundEnabled = Boolean(activeSettings.soundEnabled);
+        activeSettings.shadows = Boolean(activeSettings.shadows);
+        activeSettings.showFps = Boolean(activeSettings.showFps);
+
+        if (typeof audio.applyAudioSettings === 'function') {
+            audio.applyAudioSettings(activeSettings);
+        } else if (typeof audio.setEnabled === 'function') {
+            audio.setEnabled(activeSettings.soundEnabled);
+        }
+
+        if (worldFeatures && typeof worldFeatures.applyGraphicsSettings === 'function') {
+            const gfxResult = worldFeatures.applyGraphicsSettings(activeSettings, {
+                renderer,
+                camera,
+                scene,
+                sunLight,
+                isTouch: isTouchDevice()
+            });
+            if (gfxResult && Number.isFinite(gfxResult.dprCap)) {
+                activeDprCap = gfxResult.dprCap;
+            }
+        }
+
+        if (typeof ui.setSoundLabel === 'function' && activeSettings.soundEnabled !== prevSound) {
+            ui.setSoundLabel(activeSettings.soundEnabled);
+        }
+
+        if (!activeSettings.showFps && typeof ui.updateFps === 'function') {
+            ui.updateFps(null);
+        }
+    }
 
     function getVisibleCarIndices() {
         const list = [];
@@ -641,6 +694,8 @@ function bootBorneoTrek() {
         tryLockLandscape();
         clearRaceTimers();
         resetAllInputs();
+        pausedBySettings = false;
+        preSettingsState = null;
         gameState = 'COUNTDOWN';
         rebuildRacers();
         resetPickups();
@@ -655,6 +710,8 @@ function bootBorneoTrek() {
 
     function pauseRace() {
         if (gameState !== 'RACING') return;
+        pausedBySettings = false;
+        preSettingsState = null;
         gameState = 'PAUSED';
         resetAllInputs();
         audio.muteContinuous();
@@ -663,6 +720,8 @@ function bootBorneoTrek() {
 
     function resumeRace() {
         if (gameState !== 'PAUSED') return;
+        pausedBySettings = false;
+        preSettingsState = null;
         audio.resume();
         gameState = 'RACING';
         ui.setScreen('RACING');
@@ -671,6 +730,8 @@ function bootBorneoTrek() {
     function returnToGarage() {
         clearRaceTimers();
         resetAllInputs();
+        pausedBySettings = false;
+        preSettingsState = null;
         gameState = 'MENU';
         gameCanvas.style.cursor = 'grab';
         audio.muteContinuous();
@@ -894,10 +955,30 @@ function bootBorneoTrek() {
 
     let lastFrameTime = performance.now();
 
+    const MAX_PHYS_DT = 1 / 60;
+
     function animate(now) {
         requestAnimationFrame(animate);
-        const dt = Math.min(0.05, Math.max(0.001, (now - lastFrameTime) * 0.001));
+        const rawFrameMs = Math.max(0, now - lastFrameTime);
+        const dt = Math.min(0.033, Math.max(0.001, rawFrameMs * 0.001));
         lastFrameTime = now;
+
+        if (activeSettings.showFps && typeof ui.updateFps === 'function') {
+            if (rawFrameMs < 1000) {
+                fpsAccumMs += rawFrameMs;
+                fpsFrames++;
+            }
+            if (fpsAccumMs >= 250 && fpsFrames > 0) {
+                const instantFps = (fpsFrames * 1000) / fpsAccumMs;
+                fpsSmoothed = fpsSmoothed * 0.35 + instantFps * 0.65;
+                ui.updateFps(Math.round(fpsSmoothed));
+                fpsAccumMs = 0;
+                fpsFrames = 0;
+            }
+        } else {
+            fpsAccumMs = 0;
+            fpsFrames = 0;
+        }
 
         if (orientationBlocked || gameState === 'PAUSED') {
             renderSceneSafely();
@@ -977,17 +1058,22 @@ function bootBorneoTrek() {
             });
             ui.updateHUD({ playerRacer, racers, track, totalLaps, raceTime, playerRank: getPlayerRank() });
         } else if (gameState === 'RACING' || gameState === 'FINISHED') {
-            if (gameState === 'RACING') raceTime += dt;
+            const physSteps = Math.min(3, Math.max(1, Math.ceil(dt / MAX_PHYS_DT)));
+            const physDt = dt / physSteps;
+            for (let step = 0; step < physSteps; step++) {
+                if (gameState === 'RACING') raceTime += physDt;
 
-            for (let i = 0; i < racers.length; i++) {
-                racers[i].update(dt, input, worldFeatures, particles, racers, totalLaps, raceTime, mathGates, gameState);
+                for (let i = 0; i < racers.length; i++) {
+                    racers[i].update(physDt, input, worldFeatures, particles, racers, totalLaps, raceTime, mathGates, gameState);
+                }
+
+                resolveCarCollisions();
             }
 
             if (gameState === 'RACING') {
                 mathGates.update(dt, playerRacer, particles, track.length * totalLaps);
             }
 
-            resolveCarCollisions();
             particles.update(dt);
             ui.updateHUD({ playerRacer, racers, track, totalLaps, raceTime, playerRank: getPlayerRank() });
 
@@ -1024,7 +1110,7 @@ function bootBorneoTrek() {
         isHandlingResize = true;
         try {
             const { width: w, height: h } = getSafeViewportSize();
-            renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isTouchDevice() ? 1.5 : 2));
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, activeDprCap));
             camera.aspect = w / h;
             camera.updateProjectionMatrix();
             renderer.setSize(w, h, false);
@@ -1080,9 +1166,9 @@ function bootBorneoTrek() {
         renderer.outputEncoding = THREE.sRGBEncoding;
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
         renderer.toneMappingExposure = 1.14;
-        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.enabled = Boolean(activeSettings.shadows);
         renderer.shadowMap.type = touchNow ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, touchNow ? 1.5 : 2));
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, activeDprCap));
         webglContextLost = false;
         firstFrameChecked = false;
         scene.traverse(obj => {
@@ -1098,13 +1184,19 @@ function bootBorneoTrek() {
             }
         });
         if (scene.environment) scene.environment.needsUpdate = true;
+        applyAllSettings(activeSettings);
         handleResize();
     });
 
     function toggleSound() {
-        const next = !audio.enabled;
+        const next = !activeSettings.soundEnabled;
         if (next) audio.init();
-        audio.setEnabled(next);
+        activeSettings.soundEnabled = next;
+        if (typeof audio.applyAudioSettings === 'function') {
+            audio.applyAudioSettings(activeSettings);
+        } else {
+            audio.setEnabled(next);
+        }
         ui.setSoundLabel(next);
     }
 
@@ -1194,6 +1286,10 @@ function bootBorneoTrek() {
         if (e.code === 'KeyM' && !e.repeat) toggleSound();
         if (e.code === 'KeyF' && !e.repeat) toggleFullscreen();
         if (e.code === 'Escape' && !e.repeat) {
+            if (typeof ui.isSettingsOpen === 'function' && ui.isSettingsOpen()) {
+                if (typeof ui.closeSettings === 'function') ui.closeSettings();
+                return;
+            }
             if (gameState === 'RACING') pauseRace();
             else if (gameState === 'PAUSED') resumeRace();
         }
@@ -1290,8 +1386,34 @@ function bootBorneoTrek() {
         onRecoverTrack: () => {
             if (gameState === 'RACING' && playerRacer) playerRacer.recoverToTrack();
         },
-        onRequestLandscapeLock: tryLockLandscape
+        onRequestLandscapeLock: tryLockLandscape,
+        onSettingsChange: settings => applyAllSettings(settings),
+        onSettingsOpen: () => {
+            if (gameState === 'RACING' || gameState === 'COUNTDOWN') {
+                preSettingsState = gameState;
+                gameState = 'PAUSED';
+                pausedBySettings = true;
+                resetAllInputs();
+                audio.muteContinuous();
+            }
+        },
+        onSettingsClose: () => {
+            if (pausedBySettings) {
+                const targetState = preSettingsState || 'RACING';
+                pausedBySettings = false;
+                preSettingsState = null;
+                gameState = targetState;
+                lastFrameTime = performance.now();
+                if (targetState === 'RACING' || targetState === 'COUNTDOWN') {
+                    audio.resume();
+                }
+            }
+        }
     });
+
+    if (typeof ui.getSettings === 'function') {
+        applyAllSettings(ui.getSettings());
+    }
 
     if (typeof ui.setCameraLabel === 'function') {
         ui.setCameraLabel(cameraMode);
