@@ -52,8 +52,7 @@ class BorneoUI {
         this._leaderboardLapFilter = 'all';
         this._leaderboardOpen = true;
         this._touchControlsVisible = false;
-        this._steerMode = 'pad';
-        this._sliderPointerId = null;
+        this._steerPointers = new Map();
         this._pseudoFullscreen = false;
         this._wasNativeFullscreen = false;
         this._lastFsGestureTs = 0;
@@ -87,6 +86,9 @@ class BorneoUI {
         }
         if (hints) {
             hints.classList.toggle('md:hidden', this._touchControlsVisible);
+        }
+        if (this.callbacks.onTouchModeChange) {
+            this.callbacks.onTouchModeChange(this._touchControlsVisible);
         }
     }
 
@@ -134,11 +136,9 @@ class BorneoUI {
             'btn-refresh-leaderboard', 'btn-clear-leaderboard', 'driver-tag-input',
             'home-driver-input',
             'lb-lap-filters', 'leaderboard-list', 'lb-count-badge', 'lb-sync-status',
-            'btn-touch-toggle', 'touch-controls-left', 'touch-controls-right',
-            'touch-steer-mode', 'touch-steer-mode-label', 'touch-steer-pad-row',
-            'touch-steer-slider', 'touch-steer-thumb', 'hud-speed-cluster',
-            'desktop-key-hints', 'touch-left', 'touch-right', 'touch-drift',
-            'touch-nitro', 'touch-gas', 'touch-brake', 'touch-recover',
+            'btn-touch-toggle', 'touch-steer-zones', 'touch-zone-left', 'touch-zone-right',
+            'hud-speed-cluster', 'desktop-key-hints', 'touch-brake',
+            'touch-boost', 'touch-boost-bar', 'touch-boost-sub',
             'rotate-overlay', 'btn-lock-landscape'
         ];
         ids.forEach(id => {
@@ -167,7 +167,6 @@ class BorneoUI {
         this._bindGlobalListeners();
         this._applyLeaderboardOpenState();
         this._applyTouchControlsVisibility();
-        this._applySteerMode();
         this.setFullscreenState(this.isFullscreenActive());
         if (this._unsubLeaderboard) {
             this._unsubLeaderboard();
@@ -201,50 +200,11 @@ class BorneoUI {
         }
     }
 
-    _applySteerMode() {
-        const isSlide = this._steerMode === 'slide';
-        const padRow = this.els['touch-steer-pad-row'];
-        const slider = this.els['touch-steer-slider'];
-        const modeLabel = this.els['touch-steer-mode-label'];
-        const modeBtn = this.els['touch-steer-mode'];
-        if (padRow) {
-            padRow.classList.toggle('hidden', isSlide);
-            padRow.classList.toggle('flex', !isSlide);
-        }
-        if (slider) {
-            slider.classList.toggle('hidden', !isSlide);
-            slider.classList.toggle('flex', isSlide);
-        }
-        if (modeLabel) {
-            modeLabel.textContent = isSlide ? 'SLIDE' : 'PAD';
-        }
-        if (modeBtn) {
-            modeBtn.classList.toggle('active', isSlide);
-        }
-    }
-
-    _resetSteerSlider() {
-        this._sliderPointerId = null;
-        const slider = this.els['touch-steer-slider'];
-        const thumb = this.els['touch-steer-thumb'];
-        if (slider) {
-            slider.classList.remove('active');
-            slider.setAttribute('aria-valuenow', '0');
-        }
-        if (thumb) {
-            thumb.style.left = '50%';
-        }
-        if (this.callbacks.onTouchSteer) {
-            this.callbacks.onTouchSteer(null);
-        }
-    }
-
     _clearTouchPadStates() {
         this._clearTouchHoldCallbacks.forEach(fn => fn());
-        ['touch-left', 'touch-right', 'touch-drift', 'touch-nitro', 'touch-gas', 'touch-brake', 'touch-recover'].forEach(id => {
+        ['touch-zone-left', 'touch-zone-right', 'touch-brake', 'touch-boost'].forEach(id => {
             if (this.els[id]) this.els[id].classList.remove('active');
         });
-        this._resetSteerSlider();
     }
 
     clearTouchInputs() {
@@ -711,126 +671,180 @@ class BorneoUI {
             }
             this._applyTouchControlsVisibility();
         });
-        onClick('touch-steer-mode', () => {
-            this._steerMode = this._steerMode === 'pad' ? 'slide' : 'pad';
-            this.clearTouchInputs();
-            this._applySteerMode();
-        });
         onClick('btn-lock-landscape', () => {
             cb.onRequestLandscapeLock && cb.onRequestLandscapeLock();
         });
 
         this._clearTouchHoldCallbacks = [];
-        const bindMultiTouchHold = (id, key) => {
-            const el = document.getElementById(id);
-            if (!el) return;
-            const activePointers = new Set();
-            let isDown = false;
-            const setActive = (on) => {
-                el.classList.toggle('active', on);
-                if (isDown !== on) {
-                    isDown = on;
-                    cb.onTouchInput && cb.onTouchInput(key, on);
+
+        // Asphalt 8 Half-Screen Multi-Touch Tap Steering
+        const zonesEl = this.els['touch-steer-zones'];
+        const zoneLeftEl = this.els['touch-zone-left'];
+        const zoneRightEl = this.els['touch-zone-right'];
+        if (zonesEl) {
+            let curLeft = false;
+            let curRight = false;
+            const syncSteerFromPointers = () => {
+                let nextLeft = false;
+                let nextRight = false;
+                if (this._steerPointers.size > 0) {
+                    let latestSide = null;
+                    for (const side of this._steerPointers.values()) {
+                        latestSide = side;
+                    }
+                    nextLeft = latestSide === 'left';
+                    nextRight = latestSide === 'right';
+                }
+                if (zoneLeftEl) zoneLeftEl.classList.toggle('active', nextLeft);
+                if (zoneRightEl) zoneRightEl.classList.toggle('active', nextRight);
+                if (curLeft !== nextLeft) {
+                    curLeft = nextLeft;
+                    cb.onTouchInput && cb.onTouchInput('left', nextLeft);
+                }
+                if (curRight !== nextRight) {
+                    curRight = nextRight;
+                    cb.onTouchInput && cb.onTouchInput('right', nextRight);
                 }
             };
-            const onDown = e => {
+
+            const computeZoneSide = clientX => {
+                const rect = zonesEl.getBoundingClientRect();
+                const midX = rect.left + rect.width * 0.5;
+                return clientX < midX ? 'left' : 'right';
+            };
+
+            zonesEl.addEventListener('pointerdown', e => {
+                if (!this._touchControlsVisible) return;
+                if (e.pointerType === 'mouse' && e.button !== 0) return;
+                if (e.target && e.target.closest && e.target.closest('button, input, a, .hud-quick-actions, .touch-action-btn')) {
+                    return;
+                }
                 e.preventDefault();
                 const pid = e.pointerId !== undefined ? e.pointerId : 'mouse';
-                activePointers.add(pid);
-                if (e.pointerId !== undefined && el.setPointerCapture) {
-                    try { el.setPointerCapture(e.pointerId); } catch (_) {}
+                const side = computeZoneSide(e.clientX);
+                // Re-insert so most-recently pressed pointer takes priority on counter-steer overlap
+                this._steerPointers.delete(pid);
+                this._steerPointers.set(pid, side);
+                if (e.pointerId !== undefined && zonesEl.setPointerCapture) {
+                    try { zonesEl.setPointerCapture(e.pointerId); } catch (_) {}
                 }
-                setActive(true);
-            };
-            const onUp = e => {
+                syncSteerFromPointers();
+            }, { passive: false });
+
+            zonesEl.addEventListener('pointermove', e => {
                 const pid = e.pointerId !== undefined ? e.pointerId : 'mouse';
-                activePointers.delete(pid);
-                if (activePointers.size === 0) setActive(false);
+                if (!this._steerPointers.has(pid)) return;
+                const rect = zonesEl.getBoundingClientRect();
+                const midX = rect.left + rect.width * 0.5;
+                const curSide = this._steerPointers.get(pid);
+                if (curSide === 'left' && e.clientX > midX + 20) {
+                    this._steerPointers.set(pid, 'right');
+                    syncSteerFromPointers();
+                } else if (curSide === 'right' && e.clientX < midX - 20) {
+                    this._steerPointers.set(pid, 'left');
+                    syncSteerFromPointers();
+                }
+            });
+
+            const onZoneUp = e => {
+                const pid = e.pointerId !== undefined ? e.pointerId : 'mouse';
+                if (!this._steerPointers.has(pid)) return;
+                this._steerPointers.delete(pid);
+                syncSteerFromPointers();
             };
-            el.addEventListener('pointerdown', onDown, { passive: false });
-            el.addEventListener('pointerup', onUp);
-            el.addEventListener('pointercancel', onUp);
-            el.addEventListener('lostpointercapture', onUp);
-            el.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
-            el.addEventListener('contextmenu', e => e.preventDefault());
+
+            zonesEl.addEventListener('pointerup', onZoneUp);
+            zonesEl.addEventListener('pointercancel', onZoneUp);
+            zonesEl.addEventListener('lostpointercapture', onZoneUp);
+            zonesEl.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
+            zonesEl.addEventListener('contextmenu', e => e.preventDefault());
 
             this._clearTouchHoldCallbacks.push(() => {
-                activePointers.clear();
-                setActive(false);
+                this._steerPointers.clear();
+                syncSteerFromPointers();
             });
-        };
-        bindMultiTouchHold('touch-left', 'left');
-        bindMultiTouchHold('touch-right', 'right');
-        bindMultiTouchHold('touch-drift', 'drift');
-        bindMultiTouchHold('touch-gas', 'up');
-        bindMultiTouchHold('touch-brake', 'down');
-
-        const slider = this.els['touch-steer-slider'];
-        const thumb = this.els['touch-steer-thumb'];
-        if (slider) {
-            const updateSliderFromEvent = (e) => {
-                const rect = slider.getBoundingClientRect();
-                if (!rect || rect.width <= 0) return;
-                const ratio = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-                const val = Math.max(-1, Math.min(1, Number.isFinite(ratio) ? ratio : 0));
-                if (thumb) {
-                    thumb.style.left = `${(50 + val * 38).toFixed(1)}%`;
-                }
-                slider.setAttribute('aria-valuenow', String(Math.round(val * 100)));
-                if (cb.onTouchSteer) {
-                    cb.onTouchSteer(val);
-                }
-            };
-            const onSliderDown = e => {
-                e.preventDefault();
-                if (this._sliderPointerId !== null && this._sliderPointerId !== e.pointerId) return;
-                this._sliderPointerId = e.pointerId !== undefined ? e.pointerId : 'mouse';
-                if (e.pointerId !== undefined && slider.setPointerCapture) {
-                    try { slider.setPointerCapture(e.pointerId); } catch (_) {}
-                }
-                slider.classList.add('active');
-                updateSliderFromEvent(e);
-            };
-            const onSliderMove = e => {
-                const pid = e.pointerId !== undefined ? e.pointerId : 'mouse';
-                if (this._sliderPointerId === null || pid !== this._sliderPointerId) return;
-                e.preventDefault();
-                updateSliderFromEvent(e);
-            };
-            const onSliderUp = e => {
-                const pid = e.pointerId !== undefined ? e.pointerId : 'mouse';
-                if (this._sliderPointerId !== null && pid !== this._sliderPointerId) return;
-                this._resetSteerSlider();
-            };
-            slider.addEventListener('pointerdown', onSliderDown, { passive: false });
-            slider.addEventListener('pointermove', onSliderMove, { passive: false });
-            slider.addEventListener('pointerup', onSliderUp);
-            slider.addEventListener('pointercancel', onSliderUp);
-            slider.addEventListener('lostpointercapture', onSliderUp);
-            slider.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
-            slider.addEventListener('contextmenu', e => e.preventDefault());
         }
 
-        const bindTouchTap = (id, handler) => {
-            const el = document.getElementById(id);
-            if (!el) return;
-            let tapTimer = null;
-            const trigger = e => {
-                e.preventDefault();
-                el.classList.add('active');
-                handler();
-                if (tapTimer) clearTimeout(tapTimer);
-                tapTimer = setTimeout(() => {
-                    el.classList.remove('active');
-                    tapTimer = null;
-                }, 140);
+        // Bottom-Left BRAKE Button (isolated pointer tracking so it never cancels steering)
+        const brakeEl = this.els['touch-brake'];
+        if (brakeEl) {
+            const activeBrakePointers = new Set();
+            let brakeDown = false;
+            const setBrakeActive = on => {
+                brakeEl.classList.toggle('active', on);
+                if (brakeDown !== on) {
+                    brakeDown = on;
+                    cb.onTouchInput && cb.onTouchInput('down', on);
+                }
             };
-            el.addEventListener('pointerdown', trigger, { passive: false });
-            el.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
-            el.addEventListener('contextmenu', e => e.preventDefault());
-        };
-        bindTouchTap('touch-nitro', () => cb.onActivateNitro && cb.onActivateNitro());
-        bindTouchTap('touch-recover', () => cb.onRecoverTrack && cb.onRecoverTrack());
+            const onBrakeDown = e => {
+                e.preventDefault();
+                e.stopPropagation();
+                const pid = e.pointerId !== undefined ? e.pointerId : 'mouse';
+                activeBrakePointers.add(pid);
+                if (e.pointerId !== undefined && brakeEl.setPointerCapture) {
+                    try { brakeEl.setPointerCapture(e.pointerId); } catch (_) {}
+                }
+                setBrakeActive(true);
+            };
+            const onBrakeUp = e => {
+                const pid = e.pointerId !== undefined ? e.pointerId : 'mouse';
+                activeBrakePointers.delete(pid);
+                if (activeBrakePointers.size === 0) setBrakeActive(false);
+            };
+            brakeEl.addEventListener('pointerdown', onBrakeDown, { passive: false });
+            brakeEl.addEventListener('pointerup', onBrakeUp);
+            brakeEl.addEventListener('pointercancel', onBrakeUp);
+            brakeEl.addEventListener('lostpointercapture', onBrakeUp);
+            brakeEl.addEventListener('touchstart', e => {
+                e.preventDefault();
+                e.stopPropagation();
+            }, { passive: false });
+            brakeEl.addEventListener('contextmenu', e => e.preventDefault());
+
+            this._clearTouchHoldCallbacks.push(() => {
+                activeBrakePointers.clear();
+                setBrakeActive(false);
+            });
+        }
+
+        // Bottom-Right BOOST / NITRO Button (isolated pointer tracking so it never cancels steering)
+        const boostEl = this.els['touch-boost'];
+        if (boostEl) {
+            const activeBoostPointers = new Set();
+            const onBoostDown = e => {
+                e.preventDefault();
+                e.stopPropagation();
+                const pid = e.pointerId !== undefined ? e.pointerId : 'mouse';
+                activeBoostPointers.add(pid);
+                if (e.pointerId !== undefined && boostEl.setPointerCapture) {
+                    try { boostEl.setPointerCapture(e.pointerId); } catch (_) {}
+                }
+                boostEl.classList.add('active');
+                cb.onActivateNitro && cb.onActivateNitro();
+            };
+            const onBoostUp = e => {
+                const pid = e.pointerId !== undefined ? e.pointerId : 'mouse';
+                activeBoostPointers.delete(pid);
+                if (activeBoostPointers.size === 0) {
+                    boostEl.classList.remove('active');
+                }
+            };
+            boostEl.addEventListener('pointerdown', onBoostDown, { passive: false });
+            boostEl.addEventListener('pointerup', onBoostUp);
+            boostEl.addEventListener('pointercancel', onBoostUp);
+            boostEl.addEventListener('lostpointercapture', onBoostUp);
+            boostEl.addEventListener('touchstart', e => {
+                e.preventDefault();
+                e.stopPropagation();
+            }, { passive: false });
+            boostEl.addEventListener('contextmenu', e => e.preventDefault());
+
+            this._clearTouchHoldCallbacks.push(() => {
+                activeBoostPointers.clear();
+                boostEl.classList.remove('active');
+            });
+        }
     }
 
     _applySyncPill(el) {
@@ -1048,6 +1062,9 @@ class BorneoUI {
         show(this.els['hud-layer'], mode === 'COUNTDOWN' || mode === 'RACING' || mode === 'PAUSED' || mode === 'FINISHED' || mode === 'WRECKED');
         show(this.els['pause-overlay'], mode === 'PAUSED');
         show(this.els['finish-overlay'], mode === 'RESULTS');
+        if (this.els['hud-layer']) {
+            this.els['hud-layer'].classList.toggle('hud-driving-active', mode === 'COUNTDOWN' || mode === 'RACING');
+        }
 
         if (mode === 'MENU' || mode === 'COUNTDOWN') {
             this._pendingFinishRun = null;
@@ -1623,6 +1640,25 @@ class BorneoUI {
                 e['bars-panel'].classList.remove('shockwave-ready');
                 e['shockwave-vignette'].style.opacity = '0';
             }
+        }
+
+        const boostBtn = e['touch-boost'];
+        const boostBar = e['touch-boost-bar'];
+        const boostSub = e['touch-boost-sub'];
+        if (boostBar) {
+            boostBar.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+        }
+        if (boostBtn) {
+            boostBtn.classList.toggle('is-depleted', playerRacer.nitroState === 0 && pct < 12);
+            boostBtn.classList.toggle('is-boosting', playerRacer.nitroState === 1);
+            boostBtn.classList.toggle('is-shockwave', playerRacer.nitroState === 2);
+            boostBtn.classList.toggle('is-shockwave-ready', playerRacer.nitroState === 0 && pct >= 98);
+        }
+        if (boostSub) {
+            if (playerRacer.nitroState === 2) boostSub.textContent = 'SHOCKWAVE';
+            else if (playerRacer.nitroState === 1) boostSub.textContent = 'BOOSTING';
+            else if (pct >= 98) boostSub.textContent = 'READY';
+            else boostSub.textContent = `${pct}%`;
         }
 
         this.drawMinimap(track, racers);

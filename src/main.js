@@ -325,6 +325,7 @@ function bootBorneoTrek() {
     let lapChoiceIdx = 2;
     let totalLaps = lapChoices[lapChoiceIdx];
     let autoGas = true;
+    let touchModeActive = isTouch;
     let cameraMode = 0;
     const COUNTDOWN_DURATION = 3.2;
     let countdownTimer = 0;
@@ -351,20 +352,16 @@ function bootBorneoTrek() {
         speed: 1.2 + Math.random() * 1.8
     }));
 
-    const keyInput = { up: false, down: false, left: false, right: false, drift: false };
-    const touchInput = { up: false, down: false, left: false, right: false, drift: false, steerAnalog: null };
-    const input = { up: false, down: false, left: false, right: false, drift: false, autoGas: true, steerAnalog: null };
+    const keyInput = { up: false, down: false, left: false, right: false };
+    const touchInput = { down: false, left: false, right: false };
+    const input = { up: false, down: false, left: false, right: false, autoGas: true };
 
     function syncCombinedInput() {
-        input.up = Boolean(keyInput.up || touchInput.up);
+        input.up = Boolean(keyInput.up);
         input.down = Boolean(keyInput.down || touchInput.down);
         input.left = Boolean(keyInput.left || touchInput.left);
         input.right = Boolean(keyInput.right || touchInput.right);
-        input.drift = Boolean(keyInput.drift || touchInput.drift);
-        input.autoGas = autoGas;
-        input.steerAnalog = (typeof touchInput.steerAnalog === 'number' && Number.isFinite(touchInput.steerAnalog))
-            ? THREE.MathUtils.clamp(touchInput.steerAnalog, -1, 1)
-            : null;
+        input.autoGas = Boolean(autoGas || touchModeActive);
     }
 
     function resetAllInputs() {
@@ -372,13 +369,9 @@ function bootBorneoTrek() {
         keyInput.down = false;
         keyInput.left = false;
         keyInput.right = false;
-        keyInput.drift = false;
-        touchInput.up = false;
         touchInput.down = false;
         touchInput.left = false;
         touchInput.right = false;
-        touchInput.drift = false;
-        touchInput.steerAnalog = null;
         syncCombinedInput();
         if (typeof ui.clearTouchInputs === 'function') {
             ui.clearTouchInputs();
@@ -969,7 +962,6 @@ function bootBorneoTrek() {
                 throttleInput: revBlip,
                 brakeInput: 0,
                 boostLevel: playerRacer && playerRacer.spec.isEV ? 1.0 : (0.25 + revBlip * 0.4),
-                isDrifting: false,
                 nitroState: 0,
                 surfaceType: playerRacer ? playerRacer.currentSurface.type : 'asphalt',
                 wheelSurface: playerRacer ? playerRacer.wheelSurface : 'asphalt',
@@ -1007,7 +999,6 @@ function bootBorneoTrek() {
                 throttleInput: playerRacer.throttleInput,
                 brakeInput: playerRacer.brakeInput,
                 boostLevel: playerRacer.boostLevel,
-                isDrifting: playerRacer.isDrifting,
                 nitroState: playerRacer.nitroState,
                 surfaceType: playerRacer.currentSurface.type,
                 wheelSurface: playerRacer.wheelSurface,
@@ -1193,10 +1184,11 @@ function bootBorneoTrek() {
         if (e.code === 'KeyS' || e.code === 'ArrowDown') keyInput.down = true;
         if (e.code === 'KeyA' || e.code === 'ArrowLeft') keyInput.left = true;
         if (e.code === 'KeyD' || e.code === 'ArrowRight') keyInput.right = true;
-        if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') keyInput.drift = true;
         syncCombinedInput();
 
-        if (e.code === 'Space' && !e.repeat && gameState === 'RACING' && playerRacer) playerRacer.activateNitro();
+        if ((e.code === 'Space' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') && !e.repeat && gameState === 'RACING' && playerRacer) {
+            playerRacer.activateNitro();
+        }
         if (e.code === 'KeyR' && !e.repeat && gameState === 'RACING' && playerRacer) playerRacer.recoverToTrack();
         if (e.code === 'KeyC' && !e.repeat) cycleCameraMode();
         if (e.code === 'KeyM' && !e.repeat) toggleSound();
@@ -1212,7 +1204,6 @@ function bootBorneoTrek() {
         if (e.code === 'KeyS' || e.code === 'ArrowDown') keyInput.down = false;
         if (e.code === 'KeyA' || e.code === 'ArrowLeft') keyInput.left = false;
         if (e.code === 'KeyD' || e.code === 'ArrowRight') keyInput.right = false;
-        if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') keyInput.drift = false;
         syncCombinedInput();
     });
 
@@ -1274,24 +1265,19 @@ function bootBorneoTrek() {
         onResume: resumeRace,
         onReturnGarage: returnToGarage,
         onTouchInput: (key, val) => {
-            if (Object.prototype.hasOwnProperty.call(touchInput, key) && key !== 'steerAnalog') {
+            if (Object.prototype.hasOwnProperty.call(touchInput, key)) {
                 touchInput[key] = Boolean(val);
                 syncCombinedInput();
             }
         },
-        onTouchSteer: val => {
-            touchInput.steerAnalog = (typeof val === 'number' && Number.isFinite(val))
-                ? THREE.MathUtils.clamp(val, -1, 1)
-                : null;
+        onTouchModeChange: active => {
+            touchModeActive = Boolean(active);
             syncCombinedInput();
         },
         onResetTouchInputs: () => {
-            touchInput.up = false;
             touchInput.down = false;
             touchInput.left = false;
             touchInput.right = false;
-            touchInput.drift = false;
-            touchInput.steerAnalog = null;
             syncCombinedInput();
         },
         onFullscreenChange: () => {

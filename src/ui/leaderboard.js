@@ -177,7 +177,7 @@ export function createCurrentRaceMockupRivals(laps = 3, excludeCarId = null) {
         { id: 'rival_crocker',  driverTag: 'CROCKER_SPEED',  carId: 'byd_shark_6_performance', fallbackCarId: 'isuzu_dmax_xterrain', lapMs: 127500, topSpeedKmh: 191 },
         { id: 'rival_kundasang',driverTag: 'KUNDASANG_4X4',  carId: 'toyota_hilux_gr_sport', fallbackCarId: 'mitsubishi_triton_athlete', lapMs: 133200, topSpeedKmh: 185 },
         { id: 'rival_telupid',  driverTag: 'TELUPID_TORQUE', carId: 'proton_s70_rs', fallbackCarId: 'proton_x70', lapMs: 139600, topSpeedKmh: 193 },
-        { id: 'rival_ranau',    driverTag: 'RANAU_DRIFT',    carId: 'perodua_myvi_av', fallbackCarId: 'perodua_ativa_turbo', lapMs: 147400, topSpeedKmh: 169 }
+        { id: 'rival_ranau',    driverTag: 'RANAU_RALLY',    carId: 'perodua_myvi_av', fallbackCarId: 'perodua_ativa_turbo', lapMs: 147400, topSpeedKmh: 169 }
     ];
 
     return rivalDefs.map((r, idx) => {

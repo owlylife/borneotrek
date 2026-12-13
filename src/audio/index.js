@@ -3,7 +3,7 @@ import { EngineSynth, ENGINE_ACOUSTIC_PROFILES } from './EngineSynth.js';
 /* ============================================================================
    BORNEOTREK — PURE NATIVE WEB AUDIO API COORDINATOR & PROCEDURAL GAME SFX
    Wraps EngineSynth (discrete 4-stroke combustion-pulse synthesizer) plus 100%
-   procedural river splash, gravel crunch, tire drift, nitro whoosh & UI SFX.
+   procedural river splash, gravel crunch, tire slip, nitro whoosh & UI SFX.
    ============================================================================ */
 
 export class BorneoAudio {
@@ -235,7 +235,7 @@ export class BorneoAudio {
         } catch (_) {}
     }
 
-    update(telemetryOrSpeedRatio, isDrifting, nitroState, surfaceType, isDiesel, active) {
+    update(telemetryOrSpeedRatio, lateralSlipArg, nitroState, surfaceType, isDiesel, active) {
         let telemetry;
         if (typeof telemetryOrSpeedRatio === 'object' && telemetryOrSpeedRatio !== null) {
             telemetry = telemetryOrSpeedRatio;
@@ -247,12 +247,11 @@ export class BorneoAudio {
                 throttleInput: sr > 0.03 ? 0.9 : 0,
                 brakeInput: 0,
                 boostLevel: sr > 0.03 ? Math.min(1, 0.35 + sr * 0.65) : 0.15,
-                isDrifting: Boolean(isDrifting),
                 nitroState: nitroState || 0,
                 surfaceType: st,
                 wheelSurface: st,
                 onVerge: false,
-                lateralSlip: isDrifting ? 0.72 : 0,
+                lateralSlip: Number(lateralSlipArg) || 0,
                 mudFactor: st === 'mud' ? 0.85 : (st === 'dirt' ? 0.35 : (st === 'river' ? 0.60 : 0)),
                 isAirborne: false,
                 airborneTime: 0,

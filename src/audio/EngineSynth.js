@@ -876,6 +876,8 @@ export class EngineSynth {
         this.peakRpmRatioHeld = 0;
         this.bovCooldown = 0;
         this.crackleCooldown = 0;
+        this.prevNitroState = 0;
+        this.nitroSurgeCooldown = 0;
 
         // Hybrid EV-to-ICE blending state
         this.iceBlend = 1.0;
@@ -1698,6 +1700,8 @@ export class EngineSynth {
         this.peakRpmRatioHeld = 0;
         this.bovCooldown = 0;
         this.crackleCooldown = 0;
+        this.prevNitroState = 0;
+        this.nitroSurgeCooldown = 0;
         this.iceBlend = this.profile.isEV ? 0.0 : (this.profile.idleRpm === 0 ? 0.0 : 1.0);
         this.wasAirborne = false;
         this.airborneFlare = 0;
@@ -1736,6 +1740,8 @@ export class EngineSynth {
         this.boostPressure = 0;
         this.boostHoldTimer = 0;
         this.peakBoostHeld = 0;
+        this.prevNitroState = 0;
+        this.nitroSurgeCooldown = 0;
         this.engineBusGain.gain.setTargetAtTime(0, now, 0.045);
         this.turboNoiseGain.gain.setTargetAtTime(0, now, 0.045);
         this.turboWhineGain.gain.setTargetAtTime(0, now, 0.045);
@@ -1806,7 +1812,6 @@ export class EngineSynth {
         const rawBrake = Number(telemetry.brakeInput);
         const brake = Math.max(0, Math.min(1, Number.isFinite(rawBrake) ? rawBrake : 0));
         const nitroState = Number(telemetry.nitroState) || 0;
-        const isDrifting = Boolean(telemetry.isDrifting);
         const isAirborne = Boolean(telemetry.isAirborne);
         const rawAirTime = Number(telemetry.airborneTime);
         const airborneTime = Math.max(0, Number.isFinite(rawAirTime) ? rawAirTime : 0);
@@ -1820,12 +1825,19 @@ export class EngineSynth {
         const wheelSurface = onVerge ? 'shoulder' : surfRaw;
         const mudFactor = Math.max(0, Math.min(1, Number(telemetry.mudFactor) || (wheelSurface === 'mud' ? 0.85 : (wheelSurface === 'dirt' ? 0.35 : (wheelSurface === 'river' ? 0.60 : 0)))));
         const rawSlip = Number(telemetry.lateralSlip);
-        const lateralSlip = Math.max(0, Math.min(1, Number.isFinite(rawSlip) ? rawSlip : (isDrifting ? 0.72 : 0)));
+        const lateralSlip = Math.max(0, Math.min(1, Number.isFinite(rawSlip) ? rawSlip : 0));
 
         if (this.bovCooldown > 0) this.bovCooldown -= dt;
         if (this.crackleCooldown > 0) this.crackleCooldown -= dt;
+        if (this.nitroSurgeCooldown > 0) this.nitroSurgeCooldown -= dt;
         if (this.shiftCutTimer > 0) this.shiftCutTimer = Math.max(0, this.shiftCutTimer - dt);
         if (this.landingCatchTimer > 0) this.landingCatchTimer = Math.max(0, this.landingCatchTimer - dt);
+
+        if (!isCountdown && nitroState > 0 && nitroState > this.prevNitroState && this.nitroSurgeCooldown <= 0) {
+            this._triggerBoostSurge(nitroState === 2);
+            this.nitroSurgeCooldown = 0.28;
+        }
+        this.prevNitroState = isCountdown ? 0 : nitroState;
 
         // --- 0. AIRBORNE STATE & LANDING CATCH DETECTION ---
         let justLanded = false;
@@ -1954,12 +1966,11 @@ export class EngineSynth {
                 rpmNorm = throttle > 0.62 ? (0.68 * rpmNorm + 0.32 * cvtGlide) : cvtGlide;
             }
 
-            // Launch slip + drift wheelspin flare + nitro over-rev
+            // Launch slip + nitro over-rev
             const launchSlip = (speedRatio < 0.22 && throttle > 0.3) ? (1 - speedRatio / 0.22) * 0.26 * throttle : 0;
-            const driftFlare = (!isAirborne && isDrifting) ? 0.11 : 0;
-            const nitroFlare = nitroState === 2 ? 0.12 : (nitroState === 1 ? 0.07 : 0);
+            const nitroFlare = nitroState === 2 ? 0.16 : (nitroState === 1 ? 0.10 : 0);
 
-            rpmNorm = Math.max(0, Math.min(0.99, rpmNorm + launchSlip + driftFlare + nitroFlare));
+            rpmNorm = Math.max(0, Math.min(0.99, rpmNorm + launchSlip + nitroFlare));
             if (speedRatio < 0.015 && throttle < 0.08) rpmNorm = 0;
 
             groundedTargetRpm = baseIdleRpm + rpmSpan * rpmNorm;
@@ -2060,7 +2071,8 @@ export class EngineSynth {
         // --- 5. UPDATE COMBUSTION WORKLET & WEB AUDIO DSP FILTER CHAIN ---
         const landingCatchFrac = this.landingCatchTimer > 0 ? (this.landingCatchTimer / Math.max(0.05, this.landingCatchDuration)) : 0;
         const airLoadRelief = isAirborne ? (1.0 - 0.32 * this.airborneFlare) : 1.0;
-        const load = Math.max(0.14, Math.min(1.20, (0.18 + 0.82 * throttle * (0.62 + 0.38 * boost)) * airLoadRelief + landingCatchFrac * 0.26));
+        const nitroLoadBonus = nitroState === 2 ? 0.22 : (nitroState === 1 ? 0.14 : 0);
+        const load = Math.max(0.14, Math.min(1.25, (0.18 + 0.82 * throttle * (0.62 + 0.38 * boost)) * airLoadRelief + landingCatchFrac * 0.26 + nitroLoadBonus));
 
         if (p.isEV || p.cylinders <= 0) {
             // Pure EV: zero combustion pulse noise
@@ -2088,7 +2100,7 @@ export class EngineSynth {
             });
 
             // Throttle-modulated Low-Pass BiquadFilterNode using exact exhaust_lowpass_range_hz
-            const nitroCutoffBonus = nitroState === 2 ? 950 : (nitroState === 1 ? 520 : 0);
+            const nitroCutoffBonus = nitroState === 2 ? 1250 : (nitroState === 1 ? 720 : 0);
             const airBrightBonus = isAirborne ? (this.airborneFlare * 320) : 0;
             const landingDarken = landingCatchFrac * 240;
             const cutoffHz = p.lpIdleHz
@@ -2099,7 +2111,7 @@ export class EngineSynth {
             this.throttleLowpass.frequency.setTargetAtTime(Math.min(8500, Math.max(180, cutoffHz)), now, 0.032);
             this.throttleLowpass.Q.setTargetAtTime(filterQ, now, 0.04);
 
-            const busVol = (0.26 + 0.14 * throttle + 0.10 * rpmRatio + (nitroState > 0 ? 0.05 : 0)) * this.iceBlend;
+            const busVol = (0.26 + 0.14 * throttle + 0.10 * rpmRatio + (nitroState === 2 ? 0.10 : (nitroState === 1 ? 0.065 : 0))) * this.iceBlend;
             this.engineBusGain.gain.setTargetAtTime(busVol, now, 0.035);
         }
 
@@ -2160,10 +2172,10 @@ export class EngineSynth {
             this.tarmacHumBandpass.frequency.setTargetAtTime(humHz, now, 0.05);
             this.tarmacHumGain.gain.setTargetAtTime(humVol, now, 0.055);
 
-            // (2) Tarmac rubber tire-screech harmonic (750-1,150 Hz) ONLY when slip exceeds threshold on asphalt
+            // (2) Tarmac rubber tire-screech harmonic (750-1,150 Hz) ONLY when natural hard-cornering slip exceeds threshold on asphalt
             let screechVol = 0.0;
-            if (isAsphalt && speedRatio > 0.16 && (lateralSlip > 0.18 || isDrifting)) {
-                const slipIntensity = Math.min(1, Math.max(isDrifting ? 0.48 : 0, (lateralSlip - 0.16) / 0.68));
+            if (isAsphalt && speedRatio > 0.16 && lateralSlip > 0.18) {
+                const slipIntensity = Math.min(1, Math.max(0, (lateralSlip - 0.16) / 0.68));
                 const speedScale = Math.min(1, (speedRatio - 0.14) / 0.45);
                 const bp1Hz = Math.min(1020, 780 + slipIntensity * 145 + vNorm * 75);
                 const bp2Hz = Math.min(1150, 960 + slipIntensity * 120 + vNorm * 55);
@@ -2240,9 +2252,9 @@ export class EngineSynth {
 
             if (p.isEV) {
                 // High-RPM 23,000 RPM Pure EV inverter whine (BYD Sealion 7 Performance)
-                const evFreq = baseHz * 0.42 + rpmRatio * (baseHz * 4.6) + throttle * 130 + (nitroState > 0 ? 220 : 0);
+                const evFreq = baseHz * 0.42 + rpmRatio * (baseHz * 4.6) + throttle * 130 + (nitroState === 2 ? 360 : (nitroState === 1 ? 220 : 0));
                 const torqueLoad = Math.max(throttle, regenActive, speedRatio * 0.32);
-                const evVol = p.evWhineGain * (0.045 + 0.175 * torqueLoad) * Math.min(1, 0.20 + rpmRatio * 2.4 + throttle * 0.45);
+                const evVol = p.evWhineGain * (0.045 + 0.175 * torqueLoad) * Math.min(1, 0.20 + rpmRatio * 2.4 + throttle * 0.45) * (nitroState === 2 ? 1.24 : (nitroState === 1 ? 1.12 : 1.0));
                 const evCutoff = p.lpIdleHz + (p.lpMaxHz - p.lpIdleHz) * Math.min(1, 0.25 + 0.55 * rpmRatio + 0.25 * throttle);
 
                 this.evOscPrimary.frequency.setTargetAtTime(evFreq, now, 0.025);
@@ -2271,6 +2283,58 @@ export class EngineSynth {
         } else {
             this.evGain.gain.setTargetAtTime(0, now, 0.04);
             this.evSubGain.gain.setTargetAtTime(0, now, 0.04);
+        }
+    }
+
+    _triggerBoostSurge(isShockwave = false) {
+        if (!this.ready || !this.ctx || !this.outputGain) return;
+        const ctx = this.ctx;
+        const now = ctx.currentTime;
+
+        // Exhaust ignition surge punch
+        const osc = ctx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(92, now);
+        osc.frequency.exponentialRampToValueAtTime(isShockwave ? 190 : 175, now + 0.11);
+        osc.frequency.exponentialRampToValueAtTime(68, now + 0.28);
+
+        const gain = ctx.createGain();
+        const peak = isShockwave ? 0.30 : 0.24;
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(peak, now + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+
+        osc.connect(gain);
+        gain.connect(this.outputGain);
+        osc.onended = () => {
+            try { osc.disconnect(); gain.disconnect(); } catch (_) {}
+        };
+        osc.start(now);
+        osc.stop(now + 0.30);
+
+        if (this.sharedNoiseBuffer) {
+            const noise = ctx.createBufferSource();
+            noise.buffer = this.sharedNoiseBuffer;
+            noise.loop = true;
+
+            const bp = ctx.createBiquadFilter();
+            bp.type = 'bandpass';
+            bp.Q.value = 1.6;
+            bp.frequency.setValueAtTime(240, now);
+            bp.frequency.exponentialRampToValueAtTime(isShockwave ? 1850 : 1450, now + 0.34);
+
+            const nGain = ctx.createGain();
+            nGain.gain.setValueAtTime(0.001, now);
+            nGain.gain.linearRampToValueAtTime(isShockwave ? 0.24 : 0.18, now + 0.025);
+            nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
+
+            noise.connect(bp);
+            bp.connect(nGain);
+            nGain.connect(this.outputGain);
+            noise.onended = () => {
+                try { noise.disconnect(); bp.disconnect(); nGain.disconnect(); } catch (_) {}
+            };
+            noise.start(now, (now * 0.31) % 1.4, 0.36);
         }
     }
 

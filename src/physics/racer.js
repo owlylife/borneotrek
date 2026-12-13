@@ -77,8 +77,6 @@ export class Racer {
         this.throttleInput = 0;
         this.brakeInput = 0;
         this.steerInput = 0;
-        this.driftAngle = 0;
-        this.isDrifting = false;
 
         this.nitro = 40;
         this.nitroState = 0; // 0: off, 1: boost, 2: shockwave
@@ -161,8 +159,6 @@ export class Racer {
         this.lateralVel = 0;
         this.potholeDip = 0;
         this.stuckTimer = 0;
-        this.driftAngle = 0;
-        this.isDrifting = false;
         if (this.speed < 4.0) {
             this.totalDistance += 2.2;
         }
@@ -189,20 +185,15 @@ export class Racer {
             ? 'shoulder'
             : ((surfType === 'dirt' && (frame.surface.mudFactor || 0) >= 0.5) ? 'mud' : surfType);
 
-        let throttle = 0, brake = 0, steer = 0, wantDrift = false;
+        let throttle = 0, brake = 0, steer = 0;
         if (this.isPlayer && !this.finished) {
             throttle = (input.up || input.autoGas) ? 1 : 0;
             brake = input.down ? 1 : 0;
             if (brake) throttle = 0;
-            const digitalSteer = (input.right ? 1 : 0) - (input.left ? 1 : 0);
-            const analogSteer = (typeof input.steerAnalog === 'number' && Number.isFinite(input.steerAnalog))
-                ? THREE.MathUtils.clamp(input.steerAnalog, -1, 1)
-                : 0;
-            steer = digitalSteer !== 0 ? digitalSteer : analogSteer;
-            wantDrift = Boolean(input.drift);
+            steer = (input.right ? 1 : 0) - (input.left ? 1 : 0);
         } else {
             const ai = this.computeAI(dt, allRacers, features);
-            throttle = ai.throttle; brake = ai.brake; steer = ai.steer; wantDrift = ai.drift;
+            throttle = ai.throttle; brake = ai.brake; steer = ai.steer;
         }
 
         this.throttleInput = throttle;
@@ -282,20 +273,16 @@ export class Racer {
             if (surfType !== 'asphalt') surfaceGripMult *= 1.06;
         }
 
-        // Drifting mechanics tuned for realistic rally speeds
-        const autoLooseDrift = (surfType === 'dirt' || surfType === 'gravel') && Math.abs(steer) > 0.65 && this.speed > 24;
-        if ((wantDrift || autoLooseDrift) && Math.abs(steer) > 0.08 && this.speed > 15) {
-            this.isDrifting = true;
-        } else {
-            this.isDrifting = false;
+        // Braking cancels active nitro/boost
+        if (brake > 0 && this.nitroState > 0) {
+            this.nitroState = 0;
         }
 
-        if (this.isDrifting) {
-            const targetDrift = -Math.sign(this.steerInput || 1) * (surfType === 'asphalt' ? 0.30 : 0.44);
-            this.driftAngle = THREE.MathUtils.lerp(this.driftAngle, targetDrift, Math.min(1, dt * 6));
-            this.nitro = Math.min(100, this.nitro + 14 * dt);
-        } else {
-            this.driftAngle = THREE.MathUtils.lerp(this.driftAngle, 0, Math.min(1, dt * 8));
+        // Passive nitro/boost recharge when not actively boosting
+        if (this.nitroState === 0 && !this.finished && gameState === 'RACING' && hasFuel) {
+            const speedNorm = THREE.MathUtils.clamp(Math.abs(this.speed) / Math.max(15, this.topSpeedMs), 0, 1);
+            const rechargeRate = this.speed > 4 ? (4.5 + 3.5 * speedNorm) : 2.0;
+            this.nitro = Math.min(100, this.nitro + rechargeRate * dt);
         }
 
         // Realistic Nitro Multipliers (thrilling surge while staying within believable rally bounds!)
@@ -315,7 +302,6 @@ export class Racer {
 
         // ---- REALISTIC TOP SPEED, 0-100 KM/H ACCELERATION & MOUNTAIN SLOPE GRADE PHYSICS ----
         const weightRatio = this.spec.weightKg / 1500;
-        const driftDrag = (this.isDrifting && this.nitroState === 0) ? 0.93 : 1.0;
 
         // Real road slope grade dy/ds = frame.tangent.y (positive = uphill, negative = downhill)
         const roadGrade = frame.tangent.y;
@@ -343,7 +329,7 @@ export class Racer {
         const uphillTopFactor = 1.0 - uphillGrade * (1.28 * (1.0 - climbResist * 0.72));
         const downhillTopBonus = 1.0 + Math.min(0.14, downhillGrade * 0.65);
 
-        const targetTop = this.topSpeedMs * surfaceSpeedMult * nitroSpeedMult * driftDrag * uphillTopFactor * downhillTopBonus * (this.isPlayer ? 1.0 : this.skill);
+        const targetTop = this.topSpeedMs * surfaceSpeedMult * nitroSpeedMult * uphillTopFactor * downhillTopBonus * (this.isPlayer ? 1.0 : this.skill);
 
         // Powerband & trait shaping (keeps true 0-100 time dead-on while feeling distinct per powertrain!)
         let powerCurveMult = 1.0;
@@ -405,7 +391,7 @@ export class Racer {
         } else if (brake > 0) {
             // Realistic braking (~0.75G–0.95G), transitioning into controlled reverse creep when stopped
             if (this.speed > 0.35) {
-                let brakePower = (11.5 / Math.pow(weightRatio, 0.22)) * this.tyreGripFactor * surfaceGripMult;
+                let brakePower = (15.5 / Math.pow(weightRatio, 0.22)) * this.tyreGripFactor * surfaceGripMult;
                 if (this.hasTrait('heavy_braking_inertia')) brakePower *= 0.86;
                 if (this.hasTrait('lightweight_braking')) brakePower *= 1.12;
                 if (this.isEV || this.isHybrid) brakePower *= 1.06;
@@ -451,14 +437,14 @@ export class Racer {
         const weightSteerFactor = Math.pow(1350 / Math.max(850, this.spec.weightKg), 0.48);
         const baseHandling = 17.5 * Math.pow(wbAgility, 0.55) * this.tyreGripFactor * weightSteerFactor;
         const traitSteerBonus = (this.hasTrait('agile_turn_in') || this.hasTrait('tight_turning_circle') || this.hasTrait('razor_sharp_turn_in') || this.hasTrait('unbeatable_tight_trail_agility')) ? 1.08 : 1.0;
-        const steerPower = baseHandling * traitSteerBonus * surfaceGripMult * (this.isDrifting ? 1.22 : 1.0);
+        const steerPower = baseHandling * traitSteerBonus * surfaceGripMult;
         const speedFactor = THREE.MathUtils.clamp(Math.abs(this.speed) / 12, 0.25, 1.0);
         const reverseSteerSign = this.speed < -0.2 ? -1 : 1;
         // Positive sign pushes car naturally toward the OUTSIDE of every turn (left turn -> +right, right turn -> -left)
         const centrifugal = frame.curvature * (this.speed * this.speed) * (0.0032 * Math.pow(weightRatio, 0.62) / Math.max(0.55, surfaceGripMult * this.tyreGripFactor));
         const desiredLatVel = this.steerInput * reverseSteerSign * steerPower * speedFactor + centrifugal;
 
-        const baseLatResp = (surfType === 'dirt' || surfType === 'gravel' || this.isDrifting) ? 5.6 : 10.2;
+        const baseLatResp = (surfType === 'dirt' || surfType === 'gravel') ? 5.6 : 10.2;
         const latResponse = baseLatResp / Math.pow(weightRatio, 0.52);
         this.lateralVel = THREE.MathUtils.lerp(this.lateralVel, desiredLatVel, Math.min(1, dt * latResponse));
 
@@ -466,9 +452,8 @@ export class Racer {
 
         const speedAbs = Math.abs(this.speed);
         const latRatio = speedAbs > 4 ? Math.abs(this.lateralVel) / Math.max(8, speedAbs * 0.45) : 0;
-        const driftSlip = this.isDrifting ? Math.min(1, Math.abs(this.driftAngle) / 0.34 + 0.35) : 0;
         const gripThreshold = 0.42 * surfaceGripMult * this.tyreGripFactor;
-        this.lateralSlip = THREE.MathUtils.clamp(Math.max(driftSlip, Math.max(0, latRatio - gripThreshold) * 1.65), 0, 1);
+        this.lateralSlip = THREE.MathUtils.clamp(Math.max(0, latRatio - gripThreshold) * 1.65, 0, 1);
 
         // Allow driving onto the 5m grassy rally shoulder (so cars can physically meet & bounce off roadside boulders/trees!)
         const maxVergeLat = HALF_ROAD + 4.8 - this.halfWidth;
@@ -593,7 +578,7 @@ export class Racer {
                     particles.spawn(splashPos, splashVel, Math.random() > 0.35 ? 0xe0f7fa : 0x38bdf8, 0.72, 0.42, 2.0, 18);
                 }
             } else if (surfType === 'dirt' || surfType === 'gravel') {
-                if (Math.random() < (this.isDrifting ? 0.85 : 0.48)) {
+                if (Math.random() < (this.lateralSlip > 0.25 ? 0.78 : 0.48)) {
                     const wSide = Math.random() > 0.5 ? this.halfWidth * 0.88 : -this.halfWidth * 0.88;
                     const dustPos = frame.pos.clone()
                         .addScaledVector(frame.right, this.lateral + wSide)
@@ -604,7 +589,7 @@ export class Racer {
                     const dustColor = surfType === 'dirt' ? 0x9a4b21 : 0xb8afa2;
                     particles.spawn(dustPos, dustVel, dustColor, 0.65, 0.45, 2.4, 2);
                 }
-            } else if (this.isDrifting && Math.random() < 0.65) {
+            } else if (this.lateralSlip > 0.35 && this.speed > 18 && Math.random() < 0.45) {
                 const smokePos = frame.pos.clone()
                     .addScaledVector(frame.right, this.lateral + (Math.random() > 0.5 ? this.halfWidth * 0.85 : -this.halfWidth * 0.85))
                     .addScaledVector(frame.up, 0.2)
@@ -969,7 +954,7 @@ export class Racer {
             this.activateNitro();
         }
 
-        return { throttle: 1, brake: 0, steer, drift: sharpTurn && this.speed > 26 };
+        return { throttle: 1, brake: 0, steer };
     }
 
     syncVisual(dt) {
@@ -1003,8 +988,8 @@ export class Racer {
         }
         this.visual.root.quaternion.copy(this.visualQuat);
 
-        // Drift/steer yaw rotates whole vehicle + wheels together; sprung body rolls/pitches/bounces above unsprung wheels!
-        this.visual.yawGroup.rotation.y = this.driftAngle - this.steerInput * 0.08;
+        // Steer yaw rotates whole vehicle + wheels together; sprung body rolls/pitches/bounces above unsprung wheels!
+        this.visual.yawGroup.rotation.y = -this.steerInput * 0.08;
         const cg = this.visual.chassisGroup;
         cg.position.y = THREE.MathUtils.clamp(this.suspensionBounce * 0.50, -0.10, 0.18);
         cg.rotation.y = 0;
