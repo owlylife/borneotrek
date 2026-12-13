@@ -33,7 +33,9 @@ export function getSurfaceAtFraction(frac) {
 }
 
 // Global sRGB-to-Linear color helper (Three.js r128 sRGBEncoding needs linear material colors for vivid, true hues!)
-export const srgb = hex => new THREE.Color(hex).convertSRGBToLinear();
+export const srgb = hex => (typeof THREE !== 'undefined' && THREE.Color)
+    ? new THREE.Color(hex).convertSRGBToLinear()
+    : { r: 0, g: 0, b: 0, getHex: () => hex };
 
 // Complete 21-Vehicle Malaysian Roster (1-to-1 with NEW CAR SPECS.txt & FULL ROSTER.jpeg)
 export const VEHICLE_CATALOG = [

@@ -1487,12 +1487,17 @@ export class EngineSynth {
     }
 
     async _initPulseGeneratorNode(ctx) {
-        if (ctx.audioWorklet && typeof Blob !== 'undefined' && typeof URL !== 'undefined') {
+        if (ctx.audioWorklet && typeof ctx.audioWorklet.addModule === 'function' && typeof AudioWorkletNode === 'function' && typeof Blob !== 'undefined' && typeof URL !== 'undefined') {
             let blobUrl = null;
+            let timeoutId = null;
             try {
                 const blob = new Blob([ENGINE_SYNTH_WORKLET_CODE], { type: 'application/javascript' });
                 blobUrl = URL.createObjectURL(blob);
-                await ctx.audioWorklet.addModule(blobUrl);
+                const timeoutPromise = new Promise((_, reject) => {
+                    timeoutId = setTimeout(() => reject(new Error('AudioWorklet addModule timeout')), 2500);
+                });
+                await Promise.race([ctx.audioWorklet.addModule(blobUrl), timeoutPromise]);
+                if (this.ctx !== ctx || !this.preDriveFilter) return;
                 this.pulseWorkletNode = new AudioWorkletNode(ctx, 'borneo-combustion-processor', {
                     numberOfInputs: 0,
                     numberOfOutputs: 1,
@@ -1504,6 +1509,7 @@ export class EngineSynth {
             } catch (_) {
                 // Fall through cleanly to ScriptProcessorNode per-sample kernel
             } finally {
+                if (timeoutId !== null) clearTimeout(timeoutId);
                 if (blobUrl) URL.revokeObjectURL(blobUrl);
             }
         }
@@ -1511,6 +1517,7 @@ export class EngineSynth {
     }
 
     _initFallbackScriptProcessor(ctx) {
+        if (!ctx || typeof ctx.createScriptProcessor !== 'function' || !this.preDriveFilter) return;
         const sr = ctx.sampleRate || 48000;
         const voices = [];
         for (let i = 0; i < 8; i++) {

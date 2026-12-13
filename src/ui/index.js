@@ -52,6 +52,15 @@ class BorneoUI {
         this._leaderboardLapFilter = 'all';
         this._leaderboardOpen = true;
         this._touchControlsVisible = false;
+        this._steerMode = 'pad';
+        this._sliderPointerId = null;
+        this._pseudoFullscreen = false;
+        this._wasNativeFullscreen = false;
+        this._lastFsGestureTs = 0;
+        this._lastFsStateKey = null;
+        this._fsRequestSeq = 0;
+        this._nativeFsVerifyTimer = null;
+        this._globalListenersBound = false;
         this._unsubLeaderboard = null;
         this._impactTimer = null;
         this._touchNitroTimer = null;
@@ -112,6 +121,7 @@ class BorneoUI {
             'a8-val-power', 'a8-bar-power',
             'sound-icon', 'garage-sound-icon', 'btn-sound', 'toggle-sound-garage',
             'btn-fullscreen-garage', 'garage-fs-icon', 'btn-fullscreen-hud', 'hud-fs-icon',
+            'btn-recover-hud', 'cam-mode-badge',
             'toggle-auto', 'hud-auto-btn', 'auto-label', 'hud-auto-label',
             'laps-label', 'finish-subtitle', 'finish-rank-title',
             'finish-sync-status', 'finish-car-pill', 'finish-leaderboard-section',
@@ -125,6 +135,8 @@ class BorneoUI {
             'home-driver-input',
             'lb-lap-filters', 'leaderboard-list', 'lb-count-badge', 'lb-sync-status',
             'btn-touch-toggle', 'touch-controls-left', 'touch-controls-right',
+            'touch-steer-mode', 'touch-steer-mode-label', 'touch-steer-pad-row',
+            'touch-steer-slider', 'touch-steer-thumb', 'hud-speed-cluster',
             'desktop-key-hints', 'touch-left', 'touch-right', 'touch-drift',
             'touch-nitro', 'touch-gas', 'touch-brake', 'touch-recover',
             'rotate-overlay', 'btn-lock-landscape'
@@ -152,8 +164,11 @@ class BorneoUI {
         this._syncDriverInputs(leaderboardStore.getDriverTag());
 
         this._bindEvents();
+        this._bindGlobalListeners();
         this._applyLeaderboardOpenState();
         this._applyTouchControlsVisibility();
+        this._applySteerMode();
+        this.setFullscreenState(this.isFullscreenActive());
         if (this._unsubLeaderboard) {
             this._unsubLeaderboard();
         }
@@ -186,10 +201,321 @@ class BorneoUI {
         }
     }
 
+    _applySteerMode() {
+        const isSlide = this._steerMode === 'slide';
+        const padRow = this.els['touch-steer-pad-row'];
+        const slider = this.els['touch-steer-slider'];
+        const modeLabel = this.els['touch-steer-mode-label'];
+        const modeBtn = this.els['touch-steer-mode'];
+        if (padRow) {
+            padRow.classList.toggle('hidden', isSlide);
+            padRow.classList.toggle('flex', !isSlide);
+        }
+        if (slider) {
+            slider.classList.toggle('hidden', !isSlide);
+            slider.classList.toggle('flex', isSlide);
+        }
+        if (modeLabel) {
+            modeLabel.textContent = isSlide ? 'SLIDE' : 'PAD';
+        }
+        if (modeBtn) {
+            modeBtn.classList.toggle('active', isSlide);
+        }
+    }
+
+    _resetSteerSlider() {
+        this._sliderPointerId = null;
+        const slider = this.els['touch-steer-slider'];
+        const thumb = this.els['touch-steer-thumb'];
+        if (slider) {
+            slider.classList.remove('active');
+            slider.setAttribute('aria-valuenow', '0');
+        }
+        if (thumb) {
+            thumb.style.left = '50%';
+        }
+        if (this.callbacks.onTouchSteer) {
+            this.callbacks.onTouchSteer(null);
+        }
+    }
+
     _clearTouchPadStates() {
         this._clearTouchHoldCallbacks.forEach(fn => fn());
         ['touch-left', 'touch-right', 'touch-drift', 'touch-nitro', 'touch-gas', 'touch-brake', 'touch-recover'].forEach(id => {
             if (this.els[id]) this.els[id].classList.remove('active');
+        });
+        this._resetSteerSlider();
+    }
+
+    clearTouchInputs() {
+        this._clearTouchPadStates();
+        if (this.callbacks.onResetTouchInputs) {
+            this.callbacks.onResetTouchInputs();
+        }
+    }
+
+    _getNativeFullscreenElement() {
+        if (typeof document === 'undefined') return null;
+        return (
+            document.fullscreenElement ||
+            document.webkitFullscreenElement ||
+            document.mozFullScreenElement ||
+            document.msFullscreenElement ||
+            null
+        );
+    }
+
+    _isNativeFullscreenEnabled() {
+        if (typeof document === 'undefined') return false;
+        const flags = [
+            document.fullscreenEnabled,
+            document.webkitFullscreenEnabled,
+            document.mozFullScreenEnabled,
+            document.msFullscreenEnabled
+        ];
+        if (flags.some(v => v === true)) return true;
+        if (flags.some(v => v === false)) return false;
+        const root = document.documentElement;
+        return Boolean(
+            root && (
+                typeof root.requestFullscreen === 'function' ||
+                typeof root.webkitRequestFullscreen === 'function' ||
+                typeof root.mozRequestFullScreen === 'function' ||
+                typeof root.msRequestFullscreen === 'function'
+            )
+        );
+    }
+
+    isFullscreenActive() {
+        return Boolean(this._getNativeFullscreenElement() || this._pseudoFullscreen);
+    }
+
+    _notifyFullscreenChange(active, mode = null) {
+        const isActive = Boolean(active);
+        const resolvedMode = mode || (this._getNativeFullscreenElement() ? 'native' : (this._pseudoFullscreen ? 'pseudo' : 'none'));
+        this.setFullscreenState(isActive);
+        const key = `${isActive}:${resolvedMode}`;
+        if (this._lastFsStateKey === key) return;
+        this._lastFsStateKey = key;
+        if (this.callbacks.onFullscreenChange) {
+            try { this.callbacks.onFullscreenChange(isActive); } catch (_) {}
+        }
+        try {
+            window.dispatchEvent(new CustomEvent('borneotrek:fullscreenchange', {
+                detail: { active: isActive, mode: resolvedMode }
+            }));
+        } catch (_) {}
+        try {
+            window.dispatchEvent(new Event('resize'));
+        } catch (_) {}
+    }
+
+    _activatePseudoFullscreen() {
+        if (this._nativeFsVerifyTimer) {
+            clearTimeout(this._nativeFsVerifyTimer);
+            this._nativeFsVerifyTimer = null;
+        }
+        this._pseudoFullscreen = true;
+        if (document.documentElement) document.documentElement.classList.add('pseudo-fullscreen');
+        if (document.body) document.body.classList.add('pseudo-fullscreen');
+        try { window.scrollTo(0, 1); } catch (_) {}
+        try {
+            if (typeof screen !== 'undefined' && screen.orientation && typeof screen.orientation.lock === 'function') {
+                const lockRes = screen.orientation.lock('landscape');
+                if (lockRes && typeof lockRes.catch === 'function') lockRes.catch(() => {});
+            }
+        } catch (_) {}
+        this._notifyFullscreenChange(true, 'pseudo');
+    }
+
+    _deactivatePseudoFullscreen() {
+        const wasPseudo = this._pseudoFullscreen;
+        this._pseudoFullscreen = false;
+        if (document.documentElement) document.documentElement.classList.remove('pseudo-fullscreen');
+        if (document.body) document.body.classList.remove('pseudo-fullscreen');
+        return wasPseudo;
+    }
+
+    enterFullscreen() {
+        if (this.isFullscreenActive()) {
+            this.setFullscreenState(true);
+            return true;
+        }
+
+        if (this._nativeFsVerifyTimer) {
+            clearTimeout(this._nativeFsVerifyTimer);
+            this._nativeFsVerifyTimer = null;
+        }
+        const reqSeq = ++this._fsRequestSeq;
+
+        let nativeAttempted = false;
+        let nativePromise = null;
+
+        if (this._isNativeFullscreenEnabled()) {
+            const targets = [
+                document.documentElement,
+                document.getElementById('game-container'),
+                document.getElementById('game-canvas')
+            ].filter(Boolean);
+            const methods = ['requestFullscreen', 'webkitRequestFullscreen', 'mozRequestFullScreen', 'msRequestFullscreen'];
+
+            for (let t = 0; t < targets.length && !nativeAttempted; t++) {
+                const el = targets[t];
+                for (let m = 0; m < methods.length; m++) {
+                    const fnName = methods[m];
+                    if (typeof el[fnName] !== 'function') continue;
+                    try {
+                        let res;
+                        if (fnName === 'requestFullscreen') {
+                            try {
+                                res = el[fnName]({ navigationUI: 'hide' });
+                            } catch (_) {
+                                res = el[fnName]();
+                            }
+                        } else {
+                            res = el[fnName]();
+                        }
+                        nativeAttempted = true;
+                        if (res && typeof res.then === 'function') {
+                            nativePromise = res;
+                        }
+                        break;
+                    } catch (_) {
+                        // Try next fallback target or prefixed method
+                    }
+                }
+            }
+        }
+
+        if (!nativeAttempted) {
+            this._activatePseudoFullscreen();
+            return true;
+        }
+
+        this._nativeFsVerifyTimer = setTimeout(() => {
+            this._nativeFsVerifyTimer = null;
+            if (reqSeq !== this._fsRequestSeq) return;
+            if (this._getNativeFullscreenElement()) {
+                this._wasNativeFullscreen = true;
+                this._deactivatePseudoFullscreen();
+                this._notifyFullscreenChange(true, 'native');
+            } else if (!this._pseudoFullscreen) {
+                this._activatePseudoFullscreen();
+            }
+        }, 160);
+
+        if (nativePromise) {
+            nativePromise.then(() => {
+                if (this._nativeFsVerifyTimer) {
+                    clearTimeout(this._nativeFsVerifyTimer);
+                    this._nativeFsVerifyTimer = null;
+                }
+                if (reqSeq !== this._fsRequestSeq) return;
+                if (this._getNativeFullscreenElement()) {
+                    this._wasNativeFullscreen = true;
+                    this._deactivatePseudoFullscreen();
+                    this._notifyFullscreenChange(true, 'native');
+                } else if (!this._pseudoFullscreen) {
+                    this._activatePseudoFullscreen();
+                }
+            }).catch(() => {
+                if (this._nativeFsVerifyTimer) {
+                    clearTimeout(this._nativeFsVerifyTimer);
+                    this._nativeFsVerifyTimer = null;
+                }
+                if (reqSeq !== this._fsRequestSeq) return;
+                if (!this._pseudoFullscreen) {
+                    this._activatePseudoFullscreen();
+                }
+            });
+        }
+        return true;
+    }
+
+    exitFullscreen() {
+        this._fsRequestSeq++;
+        if (this._nativeFsVerifyTimer) {
+            clearTimeout(this._nativeFsVerifyTimer);
+            this._nativeFsVerifyTimer = null;
+        }
+        const wasPseudo = this._deactivatePseudoFullscreen();
+        const nativeEl = this._getNativeFullscreenElement();
+
+        if (nativeEl) {
+            const exitMethods = ['exitFullscreen', 'webkitExitFullscreen', 'mozCancelFullScreen', 'msExitFullscreen'];
+            let exitPromise = null;
+            let exited = false;
+            for (let i = 0; i < exitMethods.length; i++) {
+                const fnName = exitMethods[i];
+                if (typeof document[fnName] !== 'function') continue;
+                try {
+                    const res = document[fnName]();
+                    exited = true;
+                    if (res && typeof res.then === 'function') {
+                        exitPromise = res;
+                    }
+                    break;
+                } catch (_) {}
+            }
+            if (exitPromise) {
+                exitPromise.then(() => {
+                    this._wasNativeFullscreen = false;
+                    this._notifyFullscreenChange(false, 'none');
+                }).catch(() => {
+                    this._wasNativeFullscreen = false;
+                    this._notifyFullscreenChange(false, 'none');
+                });
+            } else if (!exited) {
+                this._wasNativeFullscreen = false;
+                this._notifyFullscreenChange(false, 'none');
+            }
+        } else if (wasPseudo) {
+            this._notifyFullscreenChange(false, 'none');
+        } else {
+            this._notifyFullscreenChange(false, 'none');
+        }
+    }
+
+    toggleFullscreen() {
+        if (this.isFullscreenActive()) {
+            this.exitFullscreen();
+        } else {
+            this.enterFullscreen();
+        }
+    }
+
+    _bindGlobalListeners() {
+        if (this._globalListenersBound) return;
+        this._globalListenersBound = true;
+
+        const handleFsChange = () => {
+            const nativeEl = this._getNativeFullscreenElement();
+            if (nativeEl) {
+                if (this._nativeFsVerifyTimer) {
+                    clearTimeout(this._nativeFsVerifyTimer);
+                    this._nativeFsVerifyTimer = null;
+                }
+                this._wasNativeFullscreen = true;
+                this._deactivatePseudoFullscreen();
+                this._notifyFullscreenChange(true, 'native');
+            } else if (this._wasNativeFullscreen) {
+                this._wasNativeFullscreen = false;
+                this._deactivatePseudoFullscreen();
+                this._notifyFullscreenChange(false, 'none');
+            } else if (!this._pseudoFullscreen) {
+                this._notifyFullscreenChange(false, 'none');
+            }
+        };
+
+        ['fullscreenchange', 'webkitfullscreenchange', 'mozfullscreenchange', 'MSFullscreenChange'].forEach(evt => {
+            document.addEventListener(evt, handleFsChange);
+        });
+
+        window.addEventListener('blur', () => this.clearTouchInputs());
+        window.addEventListener('pagehide', () => this.clearTouchInputs());
+        window.addEventListener('touchcancel', () => this.clearTouchInputs());
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) this.clearTouchInputs();
         });
     }
 
@@ -248,11 +574,25 @@ class BorneoUI {
         onClick('toggle-auto', () => cb.onToggleAutoGas && cb.onToggleAutoGas());
         onClick('hud-auto-btn', () => cb.onToggleAutoGas && cb.onToggleAutoGas());
         onClick('toggle-sound-garage', () => cb.onToggleSound && cb.onToggleSound());
-        onClick('btn-fullscreen-garage', () => cb.onToggleFullscreen && cb.onToggleFullscreen());
         onClick('btn-start-race', () => cb.onStartRace && cb.onStartRace());
         onClick('btn-cam', () => cb.onCycleCam && cb.onCycleCam());
+        onClick('btn-recover-hud', () => cb.onRecoverTrack && cb.onRecoverTrack());
         onClick('btn-sound', () => cb.onToggleSound && cb.onToggleSound());
-        onClick('btn-fullscreen-hud', () => cb.onToggleFullscreen && cb.onToggleFullscreen());
+
+        const bindFullscreenButton = (id) => {
+            const el = document.getElementById(id);
+            if (!el) return;
+            el.addEventListener('touchend', () => {
+                this._lastFsGestureTs = Date.now();
+                this.toggleFullscreen();
+            }, { passive: true });
+            el.addEventListener('click', () => {
+                if (Date.now() - this._lastFsGestureTs < 420) return;
+                this.toggleFullscreen();
+            });
+        };
+        bindFullscreenButton('btn-fullscreen-garage');
+        bindFullscreenButton('btn-fullscreen-hud');
         onClick('btn-pause', () => cb.onPause && cb.onPause());
         onClick('btn-resume', () => cb.onResume && cb.onResume());
         onClick('btn-restart-pause', () => cb.onStartRace && cb.onStartRace());
@@ -366,7 +706,15 @@ class BorneoUI {
 
         onClick('btn-touch-toggle', () => {
             this._touchControlsVisible = !this._touchControlsVisible;
+            if (!this._touchControlsVisible) {
+                this.clearTouchInputs();
+            }
             this._applyTouchControlsVisibility();
+        });
+        onClick('touch-steer-mode', () => {
+            this._steerMode = this._steerMode === 'pad' ? 'slide' : 'pad';
+            this.clearTouchInputs();
+            this._applySteerMode();
         });
         onClick('btn-lock-landscape', () => {
             cb.onRequestLandscapeLock && cb.onRequestLandscapeLock();
@@ -377,22 +725,26 @@ class BorneoUI {
             const el = document.getElementById(id);
             if (!el) return;
             const activePointers = new Set();
+            let isDown = false;
             const setActive = (on) => {
                 el.classList.toggle('active', on);
-                cb.onTouchInput && cb.onTouchInput(key, on);
+                if (isDown !== on) {
+                    isDown = on;
+                    cb.onTouchInput && cb.onTouchInput(key, on);
+                }
             };
             const onDown = e => {
                 e.preventDefault();
-                if (e.pointerId !== undefined) {
-                    activePointers.add(e.pointerId);
-                    if (el.setPointerCapture) {
-                        try { el.setPointerCapture(e.pointerId); } catch (_) {}
-                    }
+                const pid = e.pointerId !== undefined ? e.pointerId : 'mouse';
+                activePointers.add(pid);
+                if (e.pointerId !== undefined && el.setPointerCapture) {
+                    try { el.setPointerCapture(e.pointerId); } catch (_) {}
                 }
                 setActive(true);
             };
             const onUp = e => {
-                if (e.pointerId !== undefined) activePointers.delete(e.pointerId);
+                const pid = e.pointerId !== undefined ? e.pointerId : 'mouse';
+                activePointers.delete(pid);
                 if (activePointers.size === 0) setActive(false);
             };
             el.addEventListener('pointerdown', onDown, { passive: false });
@@ -413,6 +765,52 @@ class BorneoUI {
         bindMultiTouchHold('touch-gas', 'up');
         bindMultiTouchHold('touch-brake', 'down');
 
+        const slider = this.els['touch-steer-slider'];
+        const thumb = this.els['touch-steer-thumb'];
+        if (slider) {
+            const updateSliderFromEvent = (e) => {
+                const rect = slider.getBoundingClientRect();
+                if (!rect || rect.width <= 0) return;
+                const ratio = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+                const val = Math.max(-1, Math.min(1, Number.isFinite(ratio) ? ratio : 0));
+                if (thumb) {
+                    thumb.style.left = `${(50 + val * 38).toFixed(1)}%`;
+                }
+                slider.setAttribute('aria-valuenow', String(Math.round(val * 100)));
+                if (cb.onTouchSteer) {
+                    cb.onTouchSteer(val);
+                }
+            };
+            const onSliderDown = e => {
+                e.preventDefault();
+                if (this._sliderPointerId !== null && this._sliderPointerId !== e.pointerId) return;
+                this._sliderPointerId = e.pointerId !== undefined ? e.pointerId : 'mouse';
+                if (e.pointerId !== undefined && slider.setPointerCapture) {
+                    try { slider.setPointerCapture(e.pointerId); } catch (_) {}
+                }
+                slider.classList.add('active');
+                updateSliderFromEvent(e);
+            };
+            const onSliderMove = e => {
+                const pid = e.pointerId !== undefined ? e.pointerId : 'mouse';
+                if (this._sliderPointerId === null || pid !== this._sliderPointerId) return;
+                e.preventDefault();
+                updateSliderFromEvent(e);
+            };
+            const onSliderUp = e => {
+                const pid = e.pointerId !== undefined ? e.pointerId : 'mouse';
+                if (this._sliderPointerId !== null && pid !== this._sliderPointerId) return;
+                this._resetSteerSlider();
+            };
+            slider.addEventListener('pointerdown', onSliderDown, { passive: false });
+            slider.addEventListener('pointermove', onSliderMove, { passive: false });
+            slider.addEventListener('pointerup', onSliderUp);
+            slider.addEventListener('pointercancel', onSliderUp);
+            slider.addEventListener('lostpointercapture', onSliderUp);
+            slider.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
+            slider.addEventListener('contextmenu', e => e.preventDefault());
+        }
+
         const bindTouchTap = (id, handler) => {
             const el = document.getElementById(id);
             if (!el) return;
@@ -429,6 +827,7 @@ class BorneoUI {
             };
             el.addEventListener('pointerdown', trigger, { passive: false });
             el.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
+            el.addEventListener('contextmenu', e => e.preventDefault());
         };
         bindTouchTap('touch-nitro', () => cb.onActivateNitro && cb.onActivateNitro());
         bindTouchTap('touch-recover', () => cb.onRecoverTrack && cb.onRecoverTrack());
@@ -656,10 +1055,11 @@ class BorneoUI {
             this._submittedCurrentRun = false;
             this._submittedEntryId = null;
             this._resetTransientHudState();
+            this.clearTouchInputs();
         } else if (mode === 'PAUSED') {
-            this._clearTouchPadStates();
+            this.clearTouchInputs();
         } else if (mode === 'FINISHED' || mode === 'WRECKED' || mode === 'RESULTS') {
-            this._clearTouchPadStates();
+            this.clearTouchInputs();
             this.hideMathPopup();
             this.setCountdown('', false);
             if (this.els['shockwave-vignette']) this.els['shockwave-vignette'].style.opacity = '0';
@@ -691,7 +1091,7 @@ class BorneoUI {
         if (!el) return;
         el.classList.toggle('hidden', !visible);
         el.classList.toggle('flex', Boolean(visible));
-        if (visible) this._clearTouchPadStates();
+        if (visible) this.clearTouchInputs();
     }
 
     setCountdown(text, visible, phase = null) {
@@ -774,6 +1174,19 @@ class BorneoUI {
             if (div.parentNode) div.parentNode.removeChild(div);
         }, 1550);
         this._bannerTimers.add(tid);
+    }
+
+    setCameraLabel(mode) {
+        const badge = this.els['cam-mode-badge'];
+        if (!badge) return;
+        const labels = ['CHASE', 'NEAR', 'HOOD'];
+        let text = 'CHASE';
+        if (typeof mode === 'number' && Number.isFinite(mode)) {
+            text = labels[((Math.floor(mode) % labels.length) + labels.length) % labels.length];
+        } else if (typeof mode === 'string' && mode.trim()) {
+            text = mode.trim().toUpperCase();
+        }
+        badge.textContent = text;
     }
 
     setSoundLabel(enabled) {

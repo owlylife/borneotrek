@@ -194,8 +194,12 @@ export class Racer {
             throttle = (input.up || input.autoGas) ? 1 : 0;
             brake = input.down ? 1 : 0;
             if (brake) throttle = 0;
-            steer = (input.right ? 1 : 0) - (input.left ? 1 : 0);
-            wantDrift = input.drift;
+            const digitalSteer = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+            const analogSteer = (typeof input.steerAnalog === 'number' && Number.isFinite(input.steerAnalog))
+                ? THREE.MathUtils.clamp(input.steerAnalog, -1, 1)
+                : 0;
+            steer = digitalSteer !== 0 ? digitalSteer : analogSteer;
+            wantDrift = Boolean(input.drift);
         } else {
             const ai = this.computeAI(dt, allRacers, features);
             throttle = ai.throttle; brake = ai.brake; steer = ai.steer; wantDrift = ai.drift;
@@ -643,7 +647,7 @@ export class Racer {
                     particles.burst(pos, 0x44403c, 8);
                     particles.burst(pos, 0x38bdf8, 8); // Splash rainwater out of the recessed pothole!
 
-                    if (this.isPlayer) {
+                    if (this.isPlayer && !this.finished) {
                         this.health = Math.max(0, this.health - dmg);
                         const potholeIntensity = THREE.MathUtils.clamp(((this.speed - 8) / 34) * (0.65 + 0.55 * impact), 0.24, 1.0);
                         audio.playImpact(potholeIntensity, 'pothole');
@@ -858,7 +862,7 @@ export class Racer {
             const pColor = hitType === 'tree' ? 0x6b4423 : (hitType === 'rock' ? 0x94a3b8 : 0xfbbf24);
             if (hitWorldPos) particles.burst(hitWorldPos, pColor, Math.min(20, Math.round(maxImpactSpeed * 0.9)));
 
-            if (this.isPlayer) {
+            if (this.isPlayer && !this.finished) {
                 this.hooks.triggerCameraShake && this.hooks.triggerCameraShake(THREE.MathUtils.clamp(maxImpactSpeed * 0.032, 0.20, 0.85));
 
                 if (maxImpactSpeed > 11 && hitType !== 'divider') {

@@ -3,15 +3,42 @@ import { srgb } from '../data/catalog.js';
 /* =====================================================================
    3. HIGH-RESOLUTION (1024x1024 / 512x512) VIVID sRGB SURFACE & SIGNAGE TEXTURES
    ===================================================================== */
+let _maxAniso = 4;
+
+export function setMaxTextureAnisotropy(maxAniso) {
+    const n = Number(maxAniso);
+    if (Number.isFinite(n) && n >= 1) {
+        _maxAniso = Math.floor(n);
+    }
+}
+
 export function finalizeTex(canvas, repeat = true, aniso = 16) {
+    if (typeof THREE === 'undefined') return null;
     const tex = new THREE.CanvasTexture(canvas);
     tex.encoding = THREE.sRGBEncoding;
     if (repeat) {
         tex.wrapS = THREE.RepeatWrapping;
         tex.wrapT = THREE.RepeatWrapping;
     }
-    tex.anisotropy = aniso;
+    tex.anisotropy = Math.max(1, Math.min(aniso, _maxAniso));
     return tex;
+}
+
+function writePixelBlock(data, size, x, y, sz, r, g, b) {
+    for (let dy = 0; dy < sz; dy++) {
+        const py = y + dy;
+        if (py >= size) break;
+        const rowOffset = py * size;
+        for (let dx = 0; dx < sz; dx++) {
+            const px = x + dx;
+            if (px >= size) break;
+            const idx = (rowOffset + px) * 4;
+            data[idx] = r;
+            data[idx + 1] = g;
+            data[idx + 2] = b;
+            data[idx + 3] = 255;
+        }
+    }
 }
 
 export function createPotholeAsphaltTexture() {
@@ -24,14 +51,18 @@ export function createPotholeAsphaltTexture() {
     ctx.fillStyle = '#252b34';
     ctx.fillRect(0, 0, S, S);
 
-    // Multi-scale crisp mineral aggregate speckles (fine + medium stones)
+    // Multi-scale crisp mineral aggregate speckles (direct ImageData writes for fast mobile boot)
+    const imgData = ctx.getImageData(0, 0, S, S);
+    const data = imgData.data;
     for (let i = 0; i < 65000; i++) {
-        const v = 24 + Math.floor(Math.random() * 44);
+        const v = 24 + ((Math.random() * 44) | 0);
         const warm = Math.random() > 0.7 ? 6 : 0;
-        ctx.fillStyle = `rgb(${v + warm}, ${v + 2}, ${v + 6})`;
-        const sz = Math.random() > 0.85 ? 2 : 1.2;
-        ctx.fillRect(Math.random() * S, Math.random() * S, sz, sz);
+        const sz = Math.random() > 0.85 ? 2 : 1;
+        const x = (Math.random() * S) | 0;
+        const y = (Math.random() * S) | 0;
+        writePixelBlock(data, S, x, y, sz, v + warm, v + 2, v + 6);
     }
+    ctx.putImageData(imgData, 0, 0);
 
     // Subtle worn tire wheel lanes (darker polished sheen)
     [260, 764].forEach(wx => {
@@ -90,15 +121,19 @@ export function createDirtTexture() {
     ctx.fillStyle = '#9a3f15';
     ctx.fillRect(0, 0, S, S);
 
-    // Multi-scale rich laterite clods & pebbles
+    // Multi-scale rich laterite clods & pebbles (direct ImageData writes)
+    const imgData = ctx.getImageData(0, 0, S, S);
+    const data = imgData.data;
     for (let i = 0; i < 65000; i++) {
-        const r = 122 + Math.floor(Math.random() * 72);
-        const g = 46 + Math.floor(Math.random() * 38);
-        const b = 14 + Math.floor(Math.random() * 20);
-        ctx.fillStyle = `rgb(${r},${g},${b})`;
-        const sz = Math.random() > 0.82 ? 3 : 1.6;
-        ctx.fillRect(Math.random() * S, Math.random() * S, sz, sz);
+        const r = 122 + ((Math.random() * 72) | 0);
+        const g = 46 + ((Math.random() * 38) | 0);
+        const b = 14 + ((Math.random() * 20) | 0);
+        const sz = Math.random() > 0.82 ? 3 : 2;
+        const x = (Math.random() * S) | 0;
+        const y = (Math.random() * S) | 0;
+        writePixelBlock(data, S, x, y, sz, r, g, b);
     }
+    ctx.putImageData(imgData, 0, 0);
 
     // Deep muddy 4x4 tire ruts
     [210, 380, 644, 814].forEach(rx => {
@@ -136,12 +171,16 @@ export function createGravelTexture() {
     ctx.fillStyle = '#8d7f6e';
     ctx.fillRect(0, 0, S, S);
 
+    const imgData = ctx.getImageData(0, 0, S, S);
+    const data = imgData.data;
     for (let i = 0; i < 72000; i++) {
-        const v = 90 + Math.floor(Math.random() * 112);
-        ctx.fillStyle = `rgb(${v}, ${v - 7}, ${v - 16})`;
-        const sz = 1.4 + Math.random() * 2.8;
-        ctx.fillRect(Math.random() * S, Math.random() * S, sz, sz);
+        const v = 90 + ((Math.random() * 112) | 0);
+        const sz = 1 + ((Math.random() * 3) | 0);
+        const x = (Math.random() * S) | 0;
+        const y = (Math.random() * S) | 0;
+        writePixelBlock(data, S, x, y, sz, v, v - 7, v - 16);
     }
+    ctx.putImageData(imgData, 0, 0);
 
     // Swept gravel wheel tracks
     [260, 764].forEach(gx => {
@@ -209,13 +248,31 @@ export function createGrassTexture() {
     const ctx = c.getContext('2d');
     ctx.fillStyle = '#15803d';
     ctx.fillRect(0, 0, S, S);
+    const imgData = ctx.getImageData(0, 0, S, S);
+    const data = imgData.data;
     for (let i = 0; i < 24000; i++) {
-        const g = 98 + Math.floor(Math.random() * 78);
-        const r = 14 + Math.floor(Math.random() * 44);
-        const b = 22 + Math.floor(Math.random() * 30);
-        ctx.fillStyle = `rgb(${r},${g},${b})`;
-        ctx.fillRect(Math.random() * S, Math.random() * S, 2, 4 + Math.random() * 4);
+        const g = 98 + ((Math.random() * 78) | 0);
+        const r = 14 + ((Math.random() * 44) | 0);
+        const b = 22 + ((Math.random() * 30) | 0);
+        const h = 4 + ((Math.random() * 4) | 0);
+        const x = (Math.random() * S) | 0;
+        const y = (Math.random() * S) | 0;
+        for (let dy = 0; dy < h; dy++) {
+            const py = y + dy;
+            if (py >= S) break;
+            const rowOff = py * S;
+            for (let dx = 0; dx < 2; dx++) {
+                const px = x + dx;
+                if (px >= S) break;
+                const idx = (rowOff + px) * 4;
+                data[idx] = r;
+                data[idx + 1] = g;
+                data[idx + 2] = b;
+                data[idx + 3] = 255;
+            }
+        }
     }
+    ctx.putImageData(imgData, 0, 0);
     return finalizeTex(c, true, 8);
 }
 
@@ -245,11 +302,15 @@ export function createRockTexture() {
     const ctx = c.getContext('2d');
     ctx.fillStyle = '#475569';
     ctx.fillRect(0, 0, S, S);
+    const imgData = ctx.getImageData(0, 0, S, S);
+    const data = imgData.data;
     for (let i = 0; i < 18000; i++) {
-        const v = 50 + Math.floor(Math.random() * 75);
-        ctx.fillStyle = `rgb(${v}, ${v + 4}, ${v + 9})`;
-        ctx.fillRect(Math.random() * S, Math.random() * S, 3, 3);
+        const v = 50 + ((Math.random() * 75) | 0);
+        const x = (Math.random() * S) | 0;
+        const y = (Math.random() * S) | 0;
+        writePixelBlock(data, S, x, y, 3, v, v + 4, v + 9);
     }
+    ctx.putImageData(imgData, 0, 0);
     // Tropical rainforest moss patches on boulders
     for (let i = 0; i < 45; i++) {
         ctx.fillStyle = `rgba(21, 128, 61, ${0.22 + Math.random() * 0.35})`;

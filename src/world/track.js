@@ -605,8 +605,41 @@ export function buildBorneoWorld(scene, track) {
             const n = 1 + noiseAmp * (Math.sin(vx * 1.9 + vy * 1.4) * Math.cos(vz * 1.7));
             pos.setXYZ(i, vx * n, vy * n, vz * n);
         }
+        pos.needsUpdate = true;
         geo.computeVertexNormals();
+        geo.computeBoundingSphere();
         return geo;
+    };
+
+    const finalizeInstancedMesh = (inst, actualCount) => {
+        const count = Math.max(0, actualCount | 0);
+        inst.count = count;
+        inst.frustumCulled = false;
+        if (count === 0) {
+            inst.visible = false;
+            return;
+        }
+        inst.visible = true;
+        if (inst.instanceMatrix && inst.instanceMatrix.array) {
+            const arr = inst.instanceMatrix.array;
+            const len = Math.min(arr.length, count * 16);
+            for (let i = 0; i < len; i++) {
+                if (!Number.isFinite(arr[i])) {
+                    arr[i] = (i % 5 === 0) ? 1 : 0;
+                }
+            }
+            inst.instanceMatrix.needsUpdate = true;
+        }
+        if (inst.instanceColor && inst.instanceColor.array) {
+            const carr = inst.instanceColor.array;
+            const clen = Math.min(carr.length, count * 3);
+            for (let i = 0; i < clen; i++) {
+                if (!Number.isFinite(carr[i])) {
+                    carr[i] = 1;
+                }
+            }
+            inst.instanceColor.needsUpdate = true;
+        }
     };
 
     const treeCount = 680;
@@ -669,9 +702,9 @@ export function buildBorneoWorld(scene, track) {
         registerObstacle(base.x, base.z, 0.80 * sc + 0.14, 'tree');
         tIdx++;
     }
-    trunkInst.count = tIdx; canopy1Inst.count = tIdx; canopy2Inst.count = tIdx;
-    if (canopy1Inst.instanceColor) canopy1Inst.instanceColor.needsUpdate = true;
-    if (canopy2Inst.instanceColor) canopy2Inst.instanceColor.needsUpdate = true;
+    finalizeInstancedMesh(trunkInst, tIdx);
+    finalizeInstancedMesh(canopy1Inst, tIdx);
+    finalizeInstancedMesh(canopy2Inst, tIdx);
     world.add(trunkInst, canopy1Inst, canopy2Inst);
 
     // High-Detail Organic Mossy Rainforest Boulders (Instanced + Solid Colliders)
@@ -708,7 +741,7 @@ export function buildBorneoWorld(scene, track) {
 
         registerObstacle(p.x, p.z, colRad, 'rock');
     }
-    rockInst.count = rIdx;
+    finalizeInstancedMesh(rockInst, rIdx);
     world.add(rockInst);
 
     // Glowing Evening Reflective Orange Rally Guide Posts lining corners
@@ -733,7 +766,7 @@ export function buildBorneoWorld(scene, track) {
             postInst.setMatrixAt(pIdx++, dummy.matrix);
         });
     }
-    postInst.count = pIdx;
+    finalizeInstancedMesh(postInst, pIdx);
     world.add(postInst);
 
     // F2. SELECTIVE ROADSIDE SPECTATOR CROWDS, BAMBOO BARRIERS & TENTS (HIGH-ENERGY ZONES ONLY)
@@ -934,18 +967,15 @@ export function buildBorneoWorld(scene, track) {
         });
     });
 
-    specBodyInst.count = spIdx;
-    specHeadInst.count = spIdx;
-    specArmInst.count = spIdx;
-    barrierPostInst.count = bpIdx;
-    barrierRailInst.count = brIdx;
-    if (specBodyInst.instanceColor) specBodyInst.instanceColor.needsUpdate = true;
-    if (specHeadInst.instanceColor) specHeadInst.instanceColor.needsUpdate = true;
-    if (specArmInst.instanceColor) specArmInst.instanceColor.needsUpdate = true;
+    finalizeInstancedMesh(specBodyInst, spIdx);
+    finalizeInstancedMesh(specHeadInst, spIdx);
+    finalizeInstancedMesh(specArmInst, spIdx);
+    finalizeInstancedMesh(barrierPostInst, bpIdx);
+    finalizeInstancedMesh(barrierRailInst, brIdx);
     world.add(barrierPostInst, barrierRailInst, specBodyInst, specHeadInst, specArmInst);
 
     function updateSpectators(timeSec, focusPos) {
-        if (!focusPos || spectatorClusters.length === 0) return;
+        if (!focusPos || !Number.isFinite(timeSec) || !Number.isFinite(focusPos.x) || !Number.isFinite(focusPos.z) || spectatorClusters.length === 0) return;
         let touched = false;
         for (let c = 0; c < spectatorClusters.length; c++) {
             const cl = spectatorClusters[c];

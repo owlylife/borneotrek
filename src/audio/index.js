@@ -13,6 +13,7 @@ export class BorneoAudio {
         this._initPromise = null;
         this._gesturesBound = false;
         this._silentUnlocked = false;
+        this._maybeUnbindUnlock = null;
 
         this.ctx = null;
         this.compressor = null;
@@ -139,36 +140,69 @@ export class BorneoAudio {
         if (this._gesturesBound || typeof window === 'undefined') return;
         this._gesturesBound = true;
 
+        const gestureEvents = ['touchstart', 'touchend', 'pointerdown', 'keydown', 'click'];
+        const maybeUnbind = () => {
+            if (this.initialized && this.ctx && this.ctx.state === 'running' && this._silentUnlocked) {
+                for (let i = 0; i < gestureEvents.length; i++) {
+                    window.removeEventListener(gestureEvents[i], unlock, true);
+                }
+                this._maybeUnbindUnlock = null;
+            }
+        };
+
         const unlock = () => {
             if (!this.initialized) {
                 this.init();
             } else {
                 this.resume();
             }
-            if (this.initialized && this.ctx && this.ctx.state === 'running' && this._silentUnlocked) {
-                window.removeEventListener('touchstart', unlock, true);
-                window.removeEventListener('pointerdown', unlock, true);
-                window.removeEventListener('keydown', unlock, true);
+            maybeUnbind();
+        };
+
+        this._maybeUnbindUnlock = maybeUnbind;
+        for (let i = 0; i < gestureEvents.length; i++) {
+            window.addEventListener(gestureEvents[i], unlock, { capture: true, passive: true });
+        }
+
+        const suspendAudio = () => {
+            this.muteContinuous();
+            if (this.ctx && this.ctx.state === 'running' && typeof this.ctx.suspend === 'function') {
+                try {
+                    const res = this.ctx.suspend();
+                    if (res && typeof res.catch === 'function') res.catch(() => {});
+                } catch (_) {}
             }
         };
 
-        window.addEventListener('touchstart', unlock, { capture: true, passive: true });
-        window.addEventListener('pointerdown', unlock, { capture: true, passive: true });
-        window.addEventListener('keydown', unlock, { capture: true, passive: true });
+        const resumeAudio = () => {
+            if (this.enabled) {
+                this.resume();
+            }
+        };
 
         if (typeof document !== 'undefined') {
             document.addEventListener('visibilitychange', () => {
-                if (!document.hidden && this.enabled) this.resume();
+                if (document.hidden) {
+                    suspendAudio();
+                } else {
+                    resumeAudio();
+                }
             });
         }
+        window.addEventListener('pagehide', suspendAudio);
+        window.addEventListener('pageshow', resumeAudio);
     }
 
     resume() {
         if (!this.ctx) return;
         if (this.ctx.state === 'suspended') {
-            this.ctx.resume().then(() => this._kickSilentBuffer()).catch(() => {});
+            this.ctx.resume().then(() => {
+                this._kickSilentBuffer();
+                if (this._maybeUnbindUnlock) this._maybeUnbindUnlock();
+            }).catch(() => {});
         } else if (!this._silentUnlocked) {
             this._kickSilentBuffer();
+            if (this._maybeUnbindUnlock) this._maybeUnbindUnlock();
         }
     }
 

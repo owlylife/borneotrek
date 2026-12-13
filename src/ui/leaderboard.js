@@ -390,7 +390,7 @@ export class LeaderboardStore {
 
                 const { db, fsMod } = fb;
                 const colRef = fsMod.collection(db, FIRESTORE_LEADERBOARD_COLLECTION);
-                const q = fsMod.query(colRef, fsMod.orderBy('totalTimeMs', 'asc'), fsMod.limit(LEADERBOARD_TOP_LIMIT));
+                const q = fsMod.query(colRef, fsMod.orderBy('totalTimeMs', 'asc'), fsMod.limit(LEADERBOARD_CACHE_LIMIT));
                 const snapshot = await withTimeout(fsMod.getDocs(q), FIREBASE_INIT_TIMEOUT_MS, 'Firestore query');
 
                 const cloudEntries = [];

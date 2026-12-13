@@ -121,20 +121,26 @@ export function getUITemplate() {
 
             <!-- TOP RIGHT: Compact Icon Controls & Track Minimap -->
             <div class="flex flex-col items-end gap-2 shrink-0">
-                <div class="flex items-center gap-1 sm:gap-1.5 pointer-events-auto">
-                    <button id="btn-touch-toggle" title="Toggle Touch Controls" class="a8-btn px-2 sm:px-2.5 py-1.5 text-[10px]">
+                <div class="hud-quick-actions flex items-center gap-1 sm:gap-1.5 pointer-events-auto">
+                    <button id="btn-touch-toggle" title="Toggle Touch Controls" aria-label="Toggle Touch Controls" class="a8-btn hud-quick-btn px-2 sm:px-2.5 py-1.5 text-[10px]">
                         <span class="a8-unskew">${ICONS.gamepad}</span>
                     </button>
-                    <button id="btn-cam" title="Camera (C)" class="a8-btn px-2 sm:px-2.5 py-1.5 text-[10px]">
-                        <span class="a8-unskew">${ICONS.cam}</span>
+                    <button id="btn-recover-hud" title="Reset Car to Track (R)" aria-label="Reset Car to Track" class="a8-btn hud-quick-btn px-2 sm:px-2.5 py-1.5 text-[10px] border-[#ffb300]/50 text-[#ffb300]">
+                        <span class="a8-unskew">${ICONS.recover}</span>
                     </button>
-                    <button id="btn-sound" title="Audio (M)" class="a8-btn px-2 sm:px-2.5 py-1.5 text-[10px]">
+                    <button id="btn-cam" title="Camera (C)" aria-label="Cycle Camera Angle" class="a8-btn hud-quick-btn px-2 sm:px-2.5 py-1.5 text-[10px]">
+                        <span class="a8-unskew flex items-center gap-1">
+                            ${ICONS.cam}
+                            <span id="cam-mode-badge" class="font-mono-tech text-[8px] sm:text-[9px] font-extrabold text-[#00e5ff] leading-none">CHASE</span>
+                        </span>
+                    </button>
+                    <button id="btn-sound" title="Audio (M)" aria-label="Toggle Sound" class="a8-btn hud-quick-btn px-2 sm:px-2.5 py-1.5 text-[10px]">
                         <span id="sound-icon" class="a8-unskew">${ICONS.soundOn}</span>
                     </button>
-                    <button id="btn-fullscreen-hud" title="Fullscreen (F)" aria-label="Toggle Fullscreen" class="a8-btn px-2 sm:px-2.5 py-1.5 text-[10px]">
+                    <button id="btn-fullscreen-hud" title="Fullscreen (F)" aria-label="Toggle Fullscreen" class="a8-btn hud-quick-btn px-2 sm:px-2.5 py-1.5 text-[10px]">
                         <span id="hud-fs-icon" class="a8-unskew">${ICONS.fullscreenEnter}</span>
                     </button>
-                    <button id="btn-pause" title="Pause (Esc)" class="a8-btn px-2 sm:px-2.5 py-1.5 text-[10px] border-[#ff4d00]/60 text-[#ff4d00]">
+                    <button id="btn-pause" title="Pause (Esc)" aria-label="Pause Race" class="a8-btn hud-quick-btn px-2 sm:px-2.5 py-1.5 text-[10px] border-[#ff4d00]/60 text-[#ff4d00]">
                         <span class="a8-unskew">${ICONS.pause}</span>
                     </button>
                 </div>
@@ -156,7 +162,7 @@ export function getUITemplate() {
         </div>
 
         <!-- UNOBSTRUCTED BOTTOM-CENTER MATH GATE POPUP -->
-        <div class="fixed left-1/2 -translate-x-1/2 bottom-24 lg:bottom-4 z-20 pointer-events-none flex justify-center w-auto max-w-[92vw]">
+        <div id="math-popup-wrap" class="fixed left-1/2 -translate-x-1/2 bottom-24 lg:bottom-4 z-20 pointer-events-none flex justify-center w-auto max-w-[92vw]">
             <div id="math-popup" class="hidden flex-col a8-panel-solid border-[#00e5ff]/70 min-w-[220px] sm:min-w-[285px] overflow-hidden">
                 <div class="flex items-stretch">
                     <div class="bg-gradient-to-br from-[#ff4d00] to-[#ff7b00] text-[#0b0e14] px-3 py-2 flex items-center justify-center">
@@ -178,17 +184,31 @@ export function getUITemplate() {
         <div class="w-full flex items-end justify-between gap-2">
             <!-- Left: Multi-Touch Steering + Recover OR Desktop Key Hints -->
             <div class="flex items-end gap-2">
-                <div id="touch-controls-left" class="touch-pad-group hidden flex-col items-start gap-1.5 pointer-events-auto">
-                    <button id="touch-recover" title="Recover to Track (R)" class="touch-pad-btn touch-pad-recover px-2.5 h-8 flex items-center justify-center gap-1.5">
-                        <span class="a8-unskew flex items-center gap-1 font-display text-[9px] sm:text-[10px] font-black">${ICONS.recover}<span>RECOVER</span></span>
-                    </button>
-                    <div class="flex items-center gap-2">
-                        <button id="touch-left" aria-label="Steer Left" class="touch-pad-btn touch-pad-steer w-14 h-14 sm:w-16 sm:h-16 flex items-center justify-center">
-                            <span class="a8-unskew">${ICONS.chevLeft}</span>
+                <div id="touch-controls-left" class="touch-pad-group hidden flex-col items-start gap-2 pointer-events-auto">
+                    <div class="flex items-center gap-1.5">
+                        <button id="touch-recover" title="Recover to Track (R)" aria-label="Recover to Track" class="touch-pad-btn touch-pad-recover px-2.5 h-8 flex items-center justify-center gap-1.5">
+                            <span class="a8-unskew flex items-center gap-1 font-display text-[9px] sm:text-[10px] font-black">${ICONS.recover}<span>RECOVER</span></span>
                         </button>
-                        <button id="touch-right" aria-label="Steer Right" class="touch-pad-btn touch-pad-steer w-14 h-14 sm:w-16 sm:h-16 flex items-center justify-center">
-                            <span class="a8-unskew">${ICONS.chevRight}</span>
+                        <button id="touch-steer-mode" title="Toggle Pad / Analog Slider Steering" aria-label="Toggle Steering Mode" class="touch-pad-btn touch-pad-steer-mode px-2.5 h-8 flex items-center justify-center">
+                            <span class="a8-unskew flex items-center gap-1 font-mono-tech text-[9px] sm:text-[10px] font-extrabold text-[#00e5ff]">
+                                <span>STEER:</span>
+                                <span id="touch-steer-mode-label">PAD</span>
+                            </span>
                         </button>
+                    </div>
+                    <div id="touch-steer-pad-row" class="flex items-center gap-2">
+                        <button id="touch-left" aria-label="Steer Left" class="touch-pad-btn touch-pad-steer w-16 h-[60px] sm:w-[72px] sm:h-16 flex items-center justify-center">
+                            <span class="a8-unskew scale-125">${ICONS.chevLeft}</span>
+                        </button>
+                        <button id="touch-right" aria-label="Steer Right" class="touch-pad-btn touch-pad-steer w-16 h-[60px] sm:w-[72px] sm:h-16 flex items-center justify-center">
+                            <span class="a8-unskew scale-125">${ICONS.chevRight}</span>
+                        </button>
+                    </div>
+                    <div id="touch-steer-slider" role="slider" aria-label="Analog Steering Slider" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0" class="touch-steer-slider hidden relative items-center justify-between px-3">
+                        <span class="a8-unskew text-slate-400/80 pointer-events-none">${ICONS.chevLeft}</span>
+                        <span class="touch-steer-center-mark pointer-events-none"></span>
+                        <span class="a8-unskew text-slate-400/80 pointer-events-none">${ICONS.chevRight}</span>
+                        <span id="touch-steer-thumb" class="touch-steer-thumb pointer-events-none"></span>
                     </div>
                 </div>
 
@@ -210,7 +230,7 @@ export function getUITemplate() {
             <!-- Right: Speedometer/Gear/Boost + Multi-Touch Drift/Nitro/Brake/Gas -->
             <div class="flex items-end gap-2">
                 <!-- Sleek Asphalt 8 Speed / Gear / Boost Cluster -->
-                <div class="flex flex-col items-end gap-1.5">
+                <div id="hud-speed-cluster" class="flex flex-col items-end gap-1.5">
                     <div class="hidden md:flex items-center pointer-events-auto">
                         <button id="hud-auto-btn" class="a8-btn is-active px-2.5 py-1 text-[10px]">
                             <span class="a8-unskew">
@@ -220,7 +240,7 @@ export function getUITemplate() {
                         </button>
                     </div>
 
-                    <div class="a8-tile a8-tile-accent-orange px-2.5 sm:px-3.5 py-1.5 sm:py-2 flex items-center gap-2 sm:gap-3">
+                    <div id="hud-speed-tile" class="a8-tile a8-tile-accent-orange px-2.5 sm:px-3.5 py-1.5 sm:py-2 flex items-center gap-2 sm:gap-3">
                         <div class="a8-unskew flex flex-col items-center justify-center bg-[#ff4d00]/15 border border-[#ff4d00]/40 px-1.5 sm:px-2 py-0.5 min-w-[32px] sm:min-w-[38px]">
                             <span id="hud-gear" class="font-display italic text-sm sm:text-lg font-black text-[#ff4d00] leading-none">G1</span>
                         </div>
@@ -228,7 +248,7 @@ export function getUITemplate() {
                             <span id="hud-speed" class="font-display italic text-2xl sm:text-5xl font-black text-white leading-none tracking-tight">0</span>
                             <span class="font-mono-tech text-[8px] sm:text-[9px] font-extrabold text-[#00e5ff] tracking-widest">KM/H</span>
                         </div>
-                        <div class="hidden sm:flex a8-unskew flex-col w-20 pl-2 border-l border-white/15">
+                        <div id="hud-boost-col" class="hidden sm:flex a8-unskew flex-col w-20 pl-2 border-l border-white/15">
                             <div class="flex justify-between items-center font-mono-tech text-[8px] font-bold mb-1">
                                 <span id="hud-boost-tag" class="text-[#ffb300]">TURBO</span>
                                 <span id="hud-boost-val" class="text-white">0%</span>
@@ -241,23 +261,23 @@ export function getUITemplate() {
                 </div>
 
                 <!-- Multi-Touch Right Pedals: Drift + Nitro above Brake/Rev + Gas -->
-                <div id="touch-controls-right" class="touch-pad-group hidden flex-col items-end gap-1.5 pointer-events-auto">
-                    <div class="flex items-center gap-1.5">
-                        <button id="touch-drift" class="touch-pad-btn px-3 h-9 flex items-center justify-center">
-                            <span class="a8-unskew font-display text-[10px] font-black">DRIFT</span>
+                <div id="touch-controls-right" class="touch-pad-group hidden flex-col items-end gap-2 pointer-events-auto">
+                    <div class="flex items-center gap-2">
+                        <button id="touch-drift" aria-label="Drift or Handbrake" class="touch-pad-btn touch-pad-drift min-w-[66px] px-3 h-10 sm:h-11 flex items-center justify-center">
+                            <span class="a8-unskew font-display text-[10px] sm:text-[11px] font-black">DRIFT</span>
                         </button>
-                        <button id="touch-nitro" class="touch-pad-btn px-3 h-9 flex items-center justify-center border-[#00e5ff]/60 text-[#00e5ff]">
-                            <span class="a8-unskew font-display text-[10px] font-black flex items-center gap-1">${ICONS.nitro}<span>NITRO</span></span>
+                        <button id="touch-nitro" aria-label="Activate Nitro" class="touch-pad-btn touch-pad-nitro min-w-[68px] px-3 h-10 sm:h-11 flex items-center justify-center border-[#00e5ff]/60 text-[#00e5ff]">
+                            <span class="a8-unskew font-display text-[10px] sm:text-[11px] font-black flex items-center gap-1">${ICONS.nitro}<span>NITRO</span></span>
                         </button>
                     </div>
-                    <div class="flex items-center gap-1.5 sm:gap-2">
-                        <button id="touch-brake" aria-label="Brake or Reverse" class="touch-pad-btn touch-pad-brake w-14 h-14 sm:w-16 sm:h-16 flex items-center justify-center">
+                    <div class="flex items-center gap-2">
+                        <button id="touch-brake" aria-label="Brake or Reverse" class="touch-pad-btn touch-pad-brake w-[60px] h-[60px] sm:w-[66px] sm:h-16 flex items-center justify-center">
                             <span class="a8-unskew flex flex-col items-center leading-tight">
                                 <span class="font-display text-[10px] sm:text-[11px] font-black">BRK</span>
                                 <span class="font-mono-tech text-[8px] opacity-75">REV</span>
                             </span>
                         </button>
-                        <button id="touch-gas" aria-label="Accelerate" class="touch-pad-btn touch-pad-gas w-16 h-14 sm:w-20 sm:h-16 flex items-center justify-center">
+                        <button id="touch-gas" aria-label="Accelerate" class="touch-pad-btn touch-pad-gas w-[74px] h-[60px] sm:w-[82px] sm:h-16 flex items-center justify-center">
                             <span class="a8-unskew flex flex-col items-center leading-tight">
                                 ${ICONS.pedal}
                                 <span class="font-display text-[10px] sm:text-[11px] font-black">GAS</span>
