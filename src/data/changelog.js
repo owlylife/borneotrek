@@ -4,14 +4,26 @@ export const CHANGELOG_RELEASES = [
         version: '3.0',
         tag: 'VERSION 3.0',
         date: '2026-12-17',
-        title: 'SIMPLISTIC METRO UI & UX OVERHAUL (PASS 1)',
+        title: 'SIMPLISTIC METRO UI, GHOST TIME TRIAL & SHOCKWAVE OVERDRIVE',
         badge: 'LATEST',
         accent: '#f97316',
-        summary: 'Flat 0px Metro motorsport design system with Barlow Condensed + Inter typography, borderless obsidian scrims, single-row Garage vehicle strip, collapsed Leaderboard drawer, SVG stage track layouts, Starting Grid P2-P6 switcher, radial SVG HUD speedometer, and uncluttered Settings/Multiplayer Lobby.',
+        summary: 'Phase 1 flat 0px Metro motorsport UI overhaul plus Phase 2 Ghost Replay ("Beat the Teacher"), 3x+ Gate Streak Shockwave Overdrive, 100% Scholar Badge, Bottom-Left 2D Spline Minimap, and Sector Split-Time Deltas.',
         sections: [
             {
                 kind: 'Added',
                 items: [
+                    {
+                        lead: 'Ghost Replay & "Beat the Teacher" Time Trial (Phase 2)',
+                        text: 'Recorded { t, s, lat, yaw } telemetry every ~150 ms in single-player, saved Local Personal Best ghosts per (stageId, laps) in localStorage, added OFF | MY BEST | TEACHER toggles with inline Export/Import Ghost JSON/code sharing, and rendered a translucent cyan/amber holographic 3D ghost vehicle with a GHOST label.'
+                    },
+                    {
+                        lead: 'Gate Streak Shockwave Overdrive & SCHOLAR Badge (Phase 2)',
+                        text: 'Added gateStreak and perfectGates tracking (1–2x nitro refill; 3x+ triggers a 3s SHOCKWAVE 3X! overdrive with magenta/amber flames, FOV widen, and pothole/mud slowdown immunity), plus a post-race SCHOLAR badge for 100% gate accuracy persisted as scholar: true on leaderboard entries.'
+                    },
+                    {
+                        lead: 'Bottom-Left 2D Spline Minimap & Split-Time Deltas (Phase 2)',
+                        text: 'Upgraded the bottom-left 2D track minimap using getTrackPointAt (start/finish tick, gate markers, Player/Rivals/Ghost moving dots) and added a ~2.2s tabular-nums split-time delta flash (-0.84s / +0.62s) when crossing classroom gates and lap sectors.'
+                    },
                     {
                         lead: 'Flat 0px Metro Design System & Typography',
                         text: 'Replaced rounded/bordered cards with sharp 0px Metro geometry, typography-driven hierarchy (bold italic Barlow Condensed display + tabular-nums Inter UI), subtle obsidian scrims, Rally Amber-Orange (#f97316 -> #ea580c) primary CTAs, and Nitro Cyan (#06b6d4) telemetry accents.'

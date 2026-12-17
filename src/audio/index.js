@@ -452,6 +452,20 @@ export class BorneoAudio {
         } catch (_) {}
     }
 
+    playStreakShockwave(streakCount = 3) {
+        if (!this.initialized || !this.enabled) return;
+        try {
+            const extra = Math.max(0, Math.min(4, (Number(streakCount) || 3) - 3));
+            const pitchScale = 1 + extra * 0.04;
+            this._triggerVoice(98.0, 0.34, 'sine', 0.20, 0, 52.0);
+            const notes = [523.25, 659.25, 783.99, 1046.50, 1318.51];
+            for (let i = 0; i < notes.length; i++) {
+                this._triggerVoice(notes[i] * pitchScale, 0.24, 'triangle', 0.095, i * 0.045);
+                this._triggerVoice(notes[i] * pitchScale * 1.5, 0.16, 'sine', 0.035, i * 0.045);
+            }
+        } catch (_) {}
+    }
+
     playMathWrong() {
         if (!this.initialized || !this.enabled) return;
         try {

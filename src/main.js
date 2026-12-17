@@ -6,7 +6,15 @@ import { audio } from './audio/index.js';
 import { setMaxTextureAnisotropy } from './world/textures.js';
 import { TrackSystem, buildBorneoWorld, MathGateSystem, ParticleSystem } from './world/track.js';
 import { Racer } from './physics/racer.js';
-import { ui, ordinalRank } from './ui/index.js';
+import {
+    GHOST_store,
+    GHOST_Recorder,
+    GHOST_Actor,
+    GHOST_interpolateTimeAtDistance,
+    GHOST_exportPayloadString
+} from './physics/ghost.js';
+import { ui, ordinalRank, formatTime } from './ui/index.js';
+import { leaderboardStore } from './ui/leaderboard.js';
 
 function showBootFallbackOverlay(title, message) {
     const host = document.getElementById('game-container') || document.body;
@@ -445,11 +453,94 @@ function bootBorneoTrek() {
         camShake = Math.max(camShake, amount);
     }
 
+    const ghostRecorder = new GHOST_Recorder();
+    const ghostActor = new GHOST_Actor();
+    let lapGateMarkers = [];
+    let lastTrackedLap = 1;
+    let nextSectorIdx = 1;
+
+    function syncGhostUIFromStore() {
+        if (typeof ui.syncGhostUI !== 'function') return;
+        const mode = GHOST_store.getMode();
+        const pb = GHOST_store.getPersonalBest(currentStageId, totalLaps);
+        const teacher = GHOST_store.getImportedGhost();
+        const exportable = GHOST_store.getExportableGhost(currentStageId, totalLaps);
+
+        let statusText = 'No personal best for this stage/laps yet';
+        if (mode === 'off') {
+            statusText = 'Ghost replay disabled';
+        } else if (mode === 'imported' && teacher) {
+            const matchText = (teacher.stageId === currentStageId && teacher.laps === totalLaps)
+                ? 'Active'
+                : `${teacher.stageId} · ${teacher.laps}L`;
+            statusText = `Teacher: ${teacher.driverTag} · ${formatTime(teacher.totalTimeMs / 1000)} (${matchText})`;
+        } else if (pb) {
+            statusText = `My Best: ${formatTime(pb.totalTimeMs / 1000)} (${pb.driverTag})`;
+        } else if (teacher) {
+            statusText = `Teacher ready: ${teacher.driverTag} · ${formatTime(teacher.totalTimeMs / 1000)}`;
+        }
+
+        ui.syncGhostUI({
+            mode,
+            statusText,
+            hasTeacher: Boolean(teacher),
+            canExport: Boolean(exportable)
+        });
+    }
+
+    function triggerSplitDeltaAtDistance(crossingDist, label) {
+        if (isSpectatorMode || multiplayerSession.isActive() || gameState !== 'RACING' || !playerRacer) return;
+        if (!Number.isFinite(crossingDist) || crossingDist <= 0) return;
+
+        let refTime = null;
+        let tag = 'BEST';
+        const activeGhost = GHOST_store.getActiveGhost(currentStageId, totalLaps);
+        if (activeGhost) {
+            const t = GHOST_interpolateTimeAtDistance(activeGhost, crossingDist);
+            if (Number.isFinite(t)) {
+                refTime = t;
+                tag = activeGhost.isImported ? 'TEACHER' : 'GHOST';
+            }
+        }
+        if (refTime === null) {
+            const pb = GHOST_store.getPersonalBest(currentStageId, totalLaps)
+                || GHOST_store.getAnyStageBestForDistance(currentStageId, crossingDist);
+            if (pb) {
+                const t = GHOST_interpolateTimeAtDistance(pb, crossingDist);
+                if (Number.isFinite(t)) {
+                    refTime = t;
+                    tag = 'BEST';
+                }
+            }
+        }
+        if (refTime === null) {
+            const rivals = racers.filter(r => r && !r.isPlayer && !r.wrecked);
+            if (rivals.length > 0) {
+                rivals.sort((a, b) => b.totalDistance - a.totalDistance);
+                const lead = rivals[0];
+                const leadSpeed = Math.max(18, lead.speed || 26);
+                const estLeadAtDist = raceTime - (lead.totalDistance - crossingDist) / leadSpeed;
+                if (Number.isFinite(estLeadAtDist) && estLeadAtDist > 0.2) {
+                    refTime = estLeadAtDist;
+                    tag = 'PACE';
+                }
+            }
+        }
+        if (refTime !== null && typeof ui.showSplitDelta === 'function') {
+            ui.showSplitDelta(`${label} · ${tag}`, raceTime - refTime);
+        }
+    }
+
     const lifecycleHooks = {
         triggerCameraShake,
         onPlayerFinished: () => onPlayerFinished(),
         onPlayerWrecked: () => onPlayerWrecked(),
-        onPlayerOutOfFuel: () => onPlayerOutOfFuel()
+        onPlayerOutOfFuel: () => onPlayerOutOfFuel(),
+        onGateCrossed: info => {
+            if (!info) return;
+            lapGateMarkers.push({ s: info.wrappedS, state: info.isCorrect ? 'correct' : 'wrong' });
+            triggerSplitDeltaAtDistance(info.gateDistance, `G${info.gateNumber || lapGateMarkers.length}`);
+        }
     };
 
     let track = new TrackSystem(currentStageCfg);
@@ -548,6 +639,7 @@ function bootBorneoTrek() {
         applyAllSettings(activeSettings);
 
         if (!opts.skipRebuildRacers) {
+            ghostActor.dispose(scene);
             rebuildRacers(currentBotEntries);
         }
         if (typeof ui.setStageSelection === 'function') {
@@ -556,6 +648,7 @@ function bootBorneoTrek() {
         if (typeof ui.setWeatherSelection === 'function') {
             ui.setWeatherSelection(currentWeatherId);
         }
+        syncGhostUIFromStore();
     }
 
     applyWeatherLighting(currentWeatherCfg);
@@ -1042,6 +1135,10 @@ function bootBorneoTrek() {
         preSettingsState = null;
 
         clearAllRacers();
+        ghostActor.dispose(scene);
+        lapGateMarkers = [];
+        lastTrackedLap = 1;
+        nextSectorIdx = 1;
         isSpectatorMode = Boolean(multiplayerSession.isSpectatorHost());
         spectatorCamMode = 'auto';
         spectatorTargetSlot = 0;
@@ -1165,6 +1262,24 @@ function bootBorneoTrek() {
         }
         ui.clearBanners();
         raceTime = 0;
+        lapGateMarkers = [];
+        lastTrackedLap = 1;
+        nextSectorIdx = 1;
+        if (playerRacer) {
+            ghostRecorder.start({
+                stageId: currentStageId,
+                laps: totalLaps,
+                carId: playerRacer.spec.id,
+                driverTag: leaderboardStore.getDriverTag()
+            });
+        }
+        const activeGhost = GHOST_store.getActiveGhost(currentStageId, totalLaps);
+        if (activeGhost) {
+            ghostActor.mountGhost(scene, activeGhost);
+            ghostActor.update(0, 0, track, true);
+        } else {
+            ghostActor.dispose(scene);
+        }
         countdownTimer = COUNTDOWN_DURATION;
         lastCountNum = 4;
         gameCanvas.style.cursor = 'default';
@@ -1221,7 +1336,10 @@ function bootBorneoTrek() {
         audio.muteContinuous();
         applyAllSettings(activeSettings);
         mathGates.reset();
+        ghostActor.dispose(scene);
+        lapGateMarkers = [];
         rebuildRacers();
+        syncGhostUIFromStore();
         ui.setScreen('MENU');
     }
 
@@ -1282,6 +1400,26 @@ function bootBorneoTrek() {
         mathGates.reset();
         audio.playCountdown(true);
         broadcastFinishedIfMp();
+
+        if (!multiplayerSession.isActive() && !isSpectatorMode && playerRacer && !playerRacer.wrecked) {
+            const finalSec = (Number.isFinite(playerRacer.finishTime) && playerRacer.finishTime > 0)
+                ? playerRacer.finishTime
+                : raceTime;
+            ghostRecorder.recordSample(finalSec, playerRacer, true);
+            const totalTimeMs = Math.max(1000, Math.round(finalSec * 1000));
+            const bestLapMs = (Number.isFinite(playerRacer.bestLapTime) && playerRacer.bestLapTime > 0)
+                ? Math.min(totalTimeMs, Math.round(playerRacer.bestLapTime * 1000))
+                : Math.round(totalTimeMs / Math.max(1, totalLaps));
+            const finalized = ghostRecorder.finalize({
+                totalTimeMs,
+                bestLapMs,
+                driverTag: leaderboardStore.getDriverTag()
+            });
+            if (finalized) {
+                GHOST_store.saveIfPersonalBest(finalized);
+                syncGhostUIFromStore();
+            }
+        }
 
         if (multiplayerSession.isActive() && multiplayerSession.isHost() && !mpRoomClosedForRace) {
             const remoteHumans = racers.filter(r => r.isRemoteHuman);
@@ -1492,9 +1630,12 @@ function bootBorneoTrek() {
 
         const speedNorm = THREE.MathUtils.clamp(targetRacer.speed / 55, 0, 1.25);
         const effCamMode = isSpectatorMode ? 0 : cameraMode;
+        const boostFovAdd = (targetRacer.shockwaveTimer > 0)
+            ? 13
+            : (targetRacer.nitroState === 2 ? 11 : (targetRacer.nitroState === 1 ? 7 : 0));
         const targetFov = (effCamMode === 2 ? 74 : 62)
             + speedNorm * 14
-            + (targetRacer.nitroState === 2 ? 14 : (targetRacer.nitroState === 1 ? 8 : 0));
+            + boostFovAdd;
         camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, Math.min(1, dt * 6));
         camera.updateProjectionMatrix();
 
@@ -1689,7 +1830,22 @@ function bootBorneoTrek() {
                     stageName: currentStageCfg ? currentStageCfg.shortName : ''
                 });
             } else {
-                ui.updateHUD({ playerRacer, racers, track, totalLaps, raceTime, playerRank: getPlayerRank() });
+                if (!multiplayerSession.isActive()) {
+                    ghostActor.update(0, dt, track, true);
+                }
+                const previewMarkers = mathGates.active && !mathGates.resolved
+                    ? [...lapGateMarkers, { s: ((mathGates.gateDistance % track.length) + track.length) % track.length, state: 'active' }]
+                    : lapGateMarkers;
+                ui.updateHUD({
+                    playerRacer,
+                    racers,
+                    track,
+                    totalLaps,
+                    raceTime,
+                    playerRank: getPlayerRank(),
+                    ghostState: !multiplayerSession.isActive() ? ghostActor.getState() : null,
+                    gateMarkers: previewMarkers
+                });
             }
         } else if (gameState === 'RACING' || gameState === 'FINISHED' || ((gameState === 'PAUSED' || gameState === 'WRECKED') && multiplayerSession.isActive())) {
             const mpActive = multiplayerSession.isActive();
@@ -1751,6 +1907,25 @@ function bootBorneoTrek() {
 
             if (!isSpectatorMode && gameState === 'RACING' && playerRacer) {
                 mathGates.update(dt, playerRacer, particles, track.length * totalLaps);
+                if (!mpActive) {
+                    ghostRecorder.recordSample(raceTime, playerRacer, false);
+                    ghostActor.update(raceTime, dt, track, true);
+
+                    if (playerRacer.currentLap > lastTrackedLap) {
+                        lastTrackedLap = playerRacer.currentLap;
+                        lapGateMarkers = [];
+                    }
+                    const sectorLen = track.length / 3;
+                    while (nextSectorIdx <= totalLaps * 3 && playerRacer.totalDistance >= nextSectorIdx * sectorLen) {
+                        const isLapEnd = (nextSectorIdx % 3) === 0;
+                        const sLabel = isLapEnd ? `L${Math.round(nextSectorIdx / 3)}` : `S${nextSectorIdx % 3}`;
+                        ghostRecorder.recordSectorSplit(nextSectorIdx, Math.round(raceTime * 1000));
+                        if (nextSectorIdx < totalLaps * 3) {
+                            triggerSplitDeltaAtDistance(nextSectorIdx * sectorLen, sLabel);
+                        }
+                        nextSectorIdx++;
+                    }
+                }
             }
 
             if (isSpectatorMode && (gameState === 'RACING' || gameState === 'PAUSED')) {
@@ -1785,7 +1960,19 @@ function bootBorneoTrek() {
                     stageName: currentStageCfg ? currentStageCfg.shortName : ''
                 });
             } else {
-                ui.updateHUD({ playerRacer, racers, track, totalLaps, raceTime, playerRank: getPlayerRank() });
+                const activeMarkers = mathGates.active && !mathGates.resolved
+                    ? [...lapGateMarkers, { s: ((mathGates.gateDistance % track.length) + track.length) % track.length, state: 'active' }]
+                    : lapGateMarkers;
+                ui.updateHUD({
+                    playerRacer,
+                    racers,
+                    track,
+                    totalLaps,
+                    raceTime,
+                    playerRank: getPlayerRank(),
+                    ghostState: !mpActive ? ghostActor.getState() : null,
+                    gateMarkers: activeMarkers
+                });
             }
 
             if (focusRacer) {
@@ -2148,11 +2335,44 @@ function bootBorneoTrek() {
             const foundIdx = lapChoices.indexOf(nextLaps);
             if (foundIdx >= 0) lapChoiceIdx = foundIdx;
             ui.setLapsLabel(totalLaps);
+            syncGhostUIFromStore();
         },
         onToggleLaps: () => {
             lapChoiceIdx = (lapChoiceIdx + 1) % lapChoices.length;
             totalLaps = lapChoices[lapChoiceIdx];
             ui.setLapsLabel(totalLaps);
+            syncGhostUIFromStore();
+        },
+        onGhostModeChange: mode => {
+            GHOST_store.setMode(mode);
+            syncGhostUIFromStore();
+        },
+        onGhostExport: () => {
+            const ghost = GHOST_store.getExportableGhost(currentStageId, totalLaps);
+            if (!ghost) {
+                return { ok: false, error: 'Finish a single-player run on this stage/laps first to export a ghost.' };
+            }
+            const code = GHOST_exportPayloadString(ghost);
+            return { ok: Boolean(code), code, ghost };
+        },
+        onGhostImport: rawStr => {
+            const res = GHOST_store.setImportedGhost(rawStr);
+            if (!res || !res.ok || !res.ghost) {
+                return res || { ok: false, error: 'Invalid ghost payload.' };
+            }
+            const g = res.ghost;
+            if (g.laps && g.laps !== totalLaps) {
+                totalLaps = g.laps;
+                const foundIdx = lapChoices.indexOf(totalLaps);
+                if (foundIdx >= 0) lapChoiceIdx = foundIdx;
+                ui.setLapsLabel(totalLaps);
+            }
+            if (g.stageId && g.stageId !== currentStageId) {
+                loadStage(g.stageId, currentWeatherId);
+            } else {
+                syncGhostUIFromStore();
+            }
+            return res;
         },
         onToggleAutoGas: toggleAutoGas,
         onStartRace: botEntries => startRace(botEntries),
@@ -2399,6 +2619,7 @@ function bootBorneoTrek() {
     }
     refreshGarageUI();
     rebuildRacers();
+    syncGhostUIFromStore();
     requestAnimationFrame(animate);
 }
 

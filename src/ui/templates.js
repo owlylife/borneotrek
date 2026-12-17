@@ -40,7 +40,9 @@ export const ICONS = {
     copy: `<svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`,
     map: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>`,
     weather: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>`,
-    history: `<svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>`
+    history: `<svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>`,
+    ghost: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M9 10h.01"/><path d="M15 10h.01"/><path d="M12 2a8 8 0 0 0-8 8v12l3-3 2.5 2.5L12 19l2.5 2.5L17 19l3 3V10a8 8 0 0 0-8-8z"/></svg>`,
+    scholar: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>`
 };
 
 function changelogEscHtml(str) {
@@ -437,52 +439,72 @@ export function getUITemplate() {
                     <div class="ui3-hud-pill px-2.5 py-0.5 flex items-center gap-1 text-[#22d3ee]">
                         ${ICONS.math}
                         <span id="hud-math-score" class="font-mono-tech text-[11px] font-bold text-white">0/0</span>
+                        <span id="hud-gate-streak" class="hidden font-mono-tech text-[10px] font-extrabold text-[#fbbf24] ml-0.5">1X</span>
                     </div>
+                </div>
+
+                <!-- Sector / Gate Split-Time Delta Readout (~2.2s flash) -->
+                <div id="hud-split-delta" class="hidden ui3-split-delta px-2.5 py-1 items-center gap-2">
+                    <span id="hud-split-label" class="font-display italic text-[11px] font-bold tracking-wide text-slate-200 uppercase">S1 · BEST</span>
+                    <span id="hud-split-val" class="font-mono-tech text-xs sm:text-sm font-extrabold text-emerald-300">-0.84s</span>
                 </div>
             </div>
 
-            <!-- TOP CENTER: Slim Frosted Nitro + HP/Fuel Bar -->
-            <div id="bars-panel" class="a8-panel px-2.5 sm:px-3.5 py-1.5 sm:py-2 w-[36vw] min-w-[130px] sm:w-[270px] md:w-[300px] flex flex-col gap-1.5 shrink-0">
-                <div>
-                    <div class="flex items-center justify-between text-[10px] sm:text-[11px] leading-none mb-1">
-                        <span class="flex items-center gap-1 font-semibold text-[#22d3ee]">
-                            ${ICONS.nitro}
-                            <span id="nitro-label" class="truncate">Nitro</span>
-                        </span>
-                        <span id="nitro-pct" class="font-mono-tech font-bold text-white">40%</span>
-                    </div>
-                    <div class="a8-bar-track a8-bar-track-lg">
-                        <div id="nitro-fill" class="a8-bar-fill a8-fill-cyan" style="width:40%;"></div>
-                    </div>
-                </div>
-
-                <div class="grid grid-cols-2 gap-2">
+            <!-- TOP CENTER: Slim Frosted Nitro + HP/Fuel Bar + Shockwave 3X Overdrive -->
+            <div class="flex flex-col items-center gap-1 shrink-0">
+                <div id="bars-panel" class="a8-panel px-2.5 sm:px-3.5 py-1.5 sm:py-2 w-[36vw] min-w-[130px] sm:w-[270px] md:w-[300px] flex flex-col gap-1.5 shrink-0">
                     <div>
-                        <div class="flex items-center justify-between text-[10px] leading-none mb-1 text-emerald-400">
-                            <span class="flex items-center gap-1 font-semibold">${ICONS.shield}</span>
-                            <span id="health-pct" class="font-mono-tech font-bold text-slate-200">100%</span>
+                        <div class="flex items-center justify-between text-[10px] sm:text-[11px] leading-none mb-1">
+                            <span class="flex items-center gap-1 font-semibold text-[#22d3ee]">
+                                ${ICONS.nitro}
+                                <span id="nitro-label" class="truncate">Nitro</span>
+                            </span>
+                            <span id="nitro-pct" class="font-mono-tech font-bold text-white">40%</span>
                         </div>
-                        <div class="a8-bar-track a8-bar-track-sm">
-                            <div id="health-fill" class="a8-bar-fill a8-fill-green" style="width:100%;"></div>
+                        <div class="a8-bar-track a8-bar-track-lg">
+                            <div id="nitro-fill" class="a8-bar-fill a8-fill-cyan" style="width:40%;"></div>
                         </div>
                     </div>
 
-                    <div id="fuel-row" class="px-1 -mx-1 transition-colors">
-                        <div class="flex items-center justify-between text-[10px] leading-none mb-1 text-[#fbbf24]">
-                            <span class="flex items-center gap-1 font-semibold">
-                                ${ICONS.fuel}
-                                <span id="fuel-label" class="hidden sm:inline text-[10px]">Fuel</span>
-                            </span>
-                            <span id="fuel-pct" class="font-mono-tech font-bold text-slate-200">100%</span>
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <div class="flex items-center justify-between text-[10px] leading-none mb-1 text-emerald-400">
+                                <span class="flex items-center gap-1 font-semibold">${ICONS.shield}</span>
+                                <span id="health-pct" class="font-mono-tech font-bold text-slate-200">100%</span>
+                            </div>
+                            <div class="a8-bar-track a8-bar-track-sm">
+                                <div id="health-fill" class="a8-bar-fill a8-fill-green" style="width:100%;"></div>
+                            </div>
                         </div>
-                        <div class="a8-bar-track a8-bar-track-sm">
-                            <div id="fuel-fill" class="a8-bar-fill a8-fill-amber" style="width:100%;"></div>
+
+                        <div id="fuel-row" class="px-1 -mx-1 transition-colors">
+                            <div class="flex items-center justify-between text-[10px] leading-none mb-1 text-[#fbbf24]">
+                                <span class="flex items-center gap-1 font-semibold">
+                                    ${ICONS.fuel}
+                                    <span id="fuel-label" class="hidden sm:inline text-[10px]">Fuel</span>
+                                </span>
+                                <span id="fuel-pct" class="font-mono-tech font-bold text-slate-200">100%</span>
+                            </div>
+                            <div class="a8-bar-track a8-bar-track-sm">
+                                <div id="fuel-fill" class="a8-bar-fill a8-fill-amber" style="width:100%;"></div>
+                            </div>
                         </div>
+                    </div>
+                </div>
+
+                <!-- 3X+ Gate Streak Shockwave Overdrive Indicator -->
+                <div id="hud-shockwave-banner" class="hidden w-[36vw] min-w-[130px] sm:w-[270px] md:w-[300px] flex-col px-2.5 py-1">
+                    <div class="flex items-center justify-between gap-2">
+                        <span id="hud-shockwave-label" class="font-display italic text-xs sm:text-sm font-black tracking-wider text-white uppercase">SHOCKWAVE 3X!</span>
+                        <span id="hud-shockwave-timer" class="font-mono-tech text-[10px] sm:text-[11px] font-bold text-[#fde047]">IMMUNE · 3.0s</span>
+                    </div>
+                    <div class="w-full h-[2px] bg-white/20 mt-1">
+                        <div id="hud-shockwave-fill" class="h-full bg-[#fde047]" style="width:100%;"></div>
                     </div>
                 </div>
             </div>
 
-            <!-- TOP RIGHT: Minimal Camera (C) & Pause (II) + Minimap -->
+            <!-- TOP RIGHT: Minimal Camera (C) & Pause (II) + Optional FPS Badge -->
             <div class="flex flex-col items-end gap-2 shrink-0 ml-auto">
                 <div class="hud-quick-actions flex items-center gap-1.5 pointer-events-auto">
                     <button id="btn-cam" title="Camera (C)" aria-label="Cycle Camera Angle" class="a8-btn hud-quick-btn px-2.5 py-1.5 text-xs">
@@ -496,15 +518,9 @@ export function getUITemplate() {
                     </button>
                 </div>
 
-                <!-- Optional FPS Counter + Compact Flat Track Minimap -->
-                <div class="flex items-start gap-1.5 sm:gap-2">
-                    <div id="hud-fps-badge" class="hidden a8-tile a8-fps-badge px-2 py-0.5">
-                        <span class="a8-unskew font-mono-tech text-[10px] font-bold">60 FPS</span>
-                    </div>
-
-                    <div class="a8-panel hidden sm:block p-1">
-                        <canvas id="minimap-canvas" width="106" height="106" class="block bg-[#0b0f17]/80"></canvas>
-                    </div>
+                <!-- Optional FPS Counter -->
+                <div id="hud-fps-badge" class="hidden a8-tile a8-fps-badge px-2 py-0.5">
+                    <span class="a8-unskew font-mono-tech text-[10px] font-bold">60 FPS</span>
                 </div>
             </div>
         </div>
@@ -579,26 +595,32 @@ export function getUITemplate() {
             </div>
         </div>
 
-        <!-- BOTTOM HUD ROW: Controls Hint / Touch Brake + SVG Speedometer / Touch Boost -->
+        <!-- BOTTOM HUD ROW: Bottom-Left 2D Minimap + Controls Hint / Touch Brake | SVG Speedometer / Touch Boost -->
         <div class="relative z-20 w-full flex items-end justify-between gap-2">
-            <!-- Left: Bottom-Left BRAKE (Touch) OR Auto-Fading Desktop Key Hints -->
-            <div class="flex items-end gap-2">
-                <button id="touch-brake" aria-label="Brake or Reverse" class="touch-action-btn touch-btn-brake hidden flex-col items-center justify-center pointer-events-auto">
-                    <span class="flex flex-col items-center leading-tight">
-                        <span class="font-display italic text-sm font-black tracking-wider">BRAKE</span>
-                        <span class="text-[10px] font-semibold opacity-80">Reverse</span>
-                    </span>
-                </button>
+            <!-- Left: Live 2D Minimap + Touch Brake OR Auto-Fading Desktop Key Hints -->
+            <div id="hud-bottom-left" class="flex flex-col items-start gap-1.5">
+                <div id="minimap-panel" class="ui3-minimap-panel pointer-events-none p-1">
+                    <canvas id="minimap-canvas" width="160" height="160" class="block"></canvas>
+                </div>
 
-                <div id="desktop-key-hints" class="items-center gap-2.5 a8-tile px-3 py-1.5 text-[11px] text-slate-300">
-                    <div class="flex items-center gap-2.5">
-                        <span><kbd class="text-white font-semibold">WASD</kbd> / <kbd class="text-white font-semibold">Arrows</kbd> Drive</span>
-                        <span class="text-white/20">·</span>
-                        <span><kbd class="text-[#22d3ee] font-semibold">Space</kbd> Boost</span>
-                        <span class="text-white/20">·</span>
-                        <span><kbd class="text-white font-semibold">R</kbd> Recover</span>
-                        <span class="text-white/20">·</span>
-                        <span><kbd class="text-white font-semibold">C</kbd> Cam</span>
+                <div class="flex items-end gap-2">
+                    <button id="touch-brake" aria-label="Brake or Reverse" class="touch-action-btn touch-btn-brake hidden flex-col items-center justify-center pointer-events-auto">
+                        <span class="flex flex-col items-center leading-tight">
+                            <span class="font-display italic text-sm font-black tracking-wider">BRAKE</span>
+                            <span class="text-[10px] font-semibold opacity-80">Reverse</span>
+                        </span>
+                    </button>
+
+                    <div id="desktop-key-hints" class="items-center gap-2.5 a8-tile px-3 py-1.5 text-[11px] text-slate-300">
+                        <div class="flex items-center gap-2.5">
+                            <span><kbd class="text-white font-semibold">WASD</kbd> / <kbd class="text-white font-semibold">Arrows</kbd> Drive</span>
+                            <span class="text-white/20">·</span>
+                            <span><kbd class="text-[#22d3ee] font-semibold">Space</kbd> Boost</span>
+                            <span class="text-white/20">·</span>
+                            <span><kbd class="text-white font-semibold">R</kbd> Recover</span>
+                            <span class="text-white/20">·</span>
+                            <span><kbd class="text-white font-semibold">C</kbd> Cam</span>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -923,6 +945,11 @@ export function getUITemplate() {
                         <span class="text-slate-400">Gates</span>
                         <strong id="rs-summary-gatepack">MATH JR</strong>
                     </span>
+                    <span class="text-white/20 text-xs">·</span>
+                    <span class="rs-summary-chip rs-summary-ghost">
+                        <span class="text-slate-400">Ghost</span>
+                        <strong id="rs-summary-ghost">MY BEST</strong>
+                    </span>
                 </span>
 
                 <span class="rs-change-cta text-xs font-semibold text-[#fb923c] shrink-0">
@@ -1016,6 +1043,49 @@ export function getUITemplate() {
                 </div>
                 <div id="race-gatepack-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     ${uiBuildRaceGatePackCardsHtml()}
+                </div>
+            </div>
+
+            <!-- 5. TIME-TRIAL GHOST ("BEAT THE TEACHER") -->
+            <div class="flex flex-col gap-1.5">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <span class="flex items-center gap-1.5 text-xs font-semibold text-[#22d3ee]">
+                        ${ICONS.ghost}<span>Time-trial ghost</span>
+                    </span>
+                    <span id="ghost-status-note" class="font-mono-tech text-[11px] text-slate-400">No personal best yet</span>
+                </div>
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div id="ghost-mode-group" class="grid grid-cols-3 gap-1.5 flex-1 min-w-[210px]">
+                        <button type="button" data-ghost-mode="off" aria-pressed="false" class="a8-btn py-1.5 px-2 text-xs">
+                            <span class="a8-unskew">OFF</span>
+                        </button>
+                        <button type="button" data-ghost-mode="pb" aria-pressed="true" class="a8-btn is-active py-1.5 px-2 text-xs">
+                            <span class="a8-unskew">MY BEST</span>
+                        </button>
+                        <button id="btn-ghost-mode-teacher" type="button" data-ghost-mode="imported" aria-pressed="false" class="a8-btn py-1.5 px-2 text-xs">
+                            <span class="a8-unskew">TEACHER</span>
+                        </button>
+                    </div>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <button id="btn-ghost-export" type="button" class="a8-btn py-1.5 px-2.5 text-xs text-[#22d3ee]">
+                            <span class="a8-unskew">Export Ghost</span>
+                        </button>
+                        <button id="btn-ghost-import-toggle" type="button" class="a8-btn py-1.5 px-2.5 text-xs text-[#fbbf24]">
+                            <span class="a8-unskew">Import Ghost</span>
+                        </button>
+                    </div>
+                </div>
+                <div id="ghost-io-bar" class="hidden flex-col gap-1.5 pt-1">
+                    <div class="flex items-center gap-1.5">
+                        <input id="ghost-code-input" type="text" autocomplete="off" spellcheck="false" placeholder="Paste teacher ghost code or JSON..." class="a8-lb-input flex-1 min-w-0 px-2.5 py-1.5 text-xs" />
+                        <button id="btn-ghost-import-apply" type="button" class="a8-btn-submit w-auto px-3.5 py-1.5 text-xs shrink-0">
+                            <span>LOAD</span>
+                        </button>
+                        <button id="btn-ghost-copy" type="button" class="a8-btn px-2.5 py-1.5 text-xs text-[#22d3ee] shrink-0">
+                            <span class="a8-unskew">Copy</span>
+                        </button>
+                    </div>
+                    <div id="ghost-io-feedback" class="hidden font-mono-tech text-[11px] text-[#22d3ee]"></div>
                 </div>
             </div>
 
@@ -1268,14 +1338,25 @@ export function getUITemplate() {
             <div class="flex flex-wrap items-start justify-between gap-2">
                 <div class="flex flex-col gap-0.5 min-w-0">
                     <span id="finish-subtitle" class="text-[11px] font-semibold tracking-wider text-[#22d3ee] uppercase">BorneoTrek Stage Complete</span>
-                    <h2 id="finish-rank-title" class="font-display italic text-2xl sm:text-3xl font-black text-[#f97316] tracking-wide uppercase leading-none">
-                        1ST PLACE!
-                    </h2>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <h2 id="finish-rank-title" class="font-display italic text-2xl sm:text-3xl font-black text-[#f97316] tracking-wide uppercase leading-none">
+                            1ST PLACE!
+                        </h2>
+                        <span id="finish-scholar-badge" class="hidden ui3-scholar-badge px-2.5 py-0.5 font-display italic text-xs font-black tracking-wider uppercase inline-flex items-center gap-1">
+                            ${ICONS.scholar}
+                            <span>SCHOLAR · 100% GATES</span>
+                        </span>
+                    </div>
                 </div>
                 <div class="flex flex-col items-end gap-1 shrink-0">
-                    <span id="finish-car-pill" class="bg-white/[0.06] px-2.5 py-0.5 font-mono-tech text-[11px] font-semibold text-slate-200">
-                        <span>[01] VEHICLE · 4WD</span>
-                    </span>
+                    <div class="flex items-center gap-1.5">
+                        <button id="btn-finish-export-ghost" type="button" class="hidden a8-btn px-2.5 py-0.5 text-[11px] text-[#22d3ee]">
+                            <span class="a8-unskew flex items-center gap-1">${ICONS.ghost}<span id="finish-export-ghost-label">Export Ghost</span></span>
+                        </button>
+                        <span id="finish-car-pill" class="bg-white/[0.06] px-2.5 py-0.5 font-mono-tech text-[11px] font-semibold text-slate-200">
+                            <span>[01] VEHICLE · 4WD</span>
+                        </span>
+                    </div>
                     <div class="flex items-center gap-2 font-mono-tech text-[11px] text-slate-400">
                         <span>Avg <strong id="stat-avg-speed" class="text-slate-200">0 km/h</strong></span>
                         <span class="text-white/20">·</span>

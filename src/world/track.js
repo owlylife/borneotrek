@@ -20,6 +20,7 @@ import {
 } from './textures.js';
 import { audio } from '../audio/index.js';
 import { ui } from '../ui/index.js';
+import { STREAK_OVERDRIVE_THRESHOLD, STREAK_OVERDRIVE_DURATION_S, STREAK_STANDARD_NITRO_GAIN } from '../physics/racer.js';
 
 /* =====================================================================
    4. BORNEO RALLY SPLINE TRACK SYSTEM (HILLS, BENDS & LEVEL RIVER FORDS)
@@ -151,6 +152,15 @@ export class TrackSystem {
             curvature: THREE.MathUtils.lerp(f0.curvature, f1.curvature, alpha),
             surface: f0.surface
         };
+    }
+
+    getTrackPointAt(s) {
+        const wrapped = ((s % this.length) + this.length) % this.length;
+        const exactIdx = (wrapped / this.length) * TRACK_SAMPLES;
+        const i0 = Math.floor(exactIdx) % TRACK_SAMPLES;
+        const i1 = (i0 + 1) % TRACK_SAMPLES;
+        const alpha = exactIdx - Math.floor(exactIdx);
+        return new THREE.Vector3().lerpVectors(this.frames[i0].pos, this.frames[i1].pos, alpha);
     }
 
     getSurfaceOffsetY(lateral) {
@@ -1567,7 +1577,7 @@ export class MathGateSystem {
         this.active = true;
         this.resolved = false;
 
-        ui.showMathPopup(q.prompt);
+        ui.showMathPopup(q.prompt, this.options);
     }
 
     update(dt, player, particles, totalRaceDist) {
@@ -1600,6 +1610,10 @@ export class MathGateSystem {
                 const visualIndexForLane = [2, 1, 0];
                 const hitVisIdx = visualIndexForLane[chosenLane];
                 const carPos = this.track.toWorld(player.s, player.lateral, player.y + 1.4);
+                const trackLen = (this.track && Number.isFinite(this.track.length) && this.track.length > 0)
+                    ? this.track.length
+                    : 5500;
+                const wrappedS = ((this.gateDistance % trackLen) + trackLen) % trackLen;
 
                 if (!Array.isArray(player.gateHistory)) {
                     player.gateHistory = [];
@@ -1609,33 +1623,68 @@ export class MathGateSystem {
                     chosen: chosenVal,
                     answer: this.answer,
                     correct: isCorrect,
-                    explanation: this.explanation || ''
+                    explanation: this.explanation || '',
+                    s: wrappedS,
+                    gateDistance: this.gateDistance
                 });
 
                 if (isCorrect) {
-                    // CORRECT ANSWER -> NITRO BOOST!
+                    // CORRECT ANSWER -> STREAK-SCALED NITRO OR 3X+ SHOCKWAVE OVERDRIVE!
                     player.mathCorrect++;
                     player.mathStreak++;
+                    player.gateStreak = player.mathStreak;
                     if (player.mathStreak > player.bestStreak) player.bestStreak = player.mathStreak;
+                    const totalGates = player.mathCorrect + player.mathWrong;
+                    player.perfectGates = totalGates > 0 && player.mathCorrect === totalGates;
 
-                    player.nitro = Math.min(100, player.nitro + 55);
-                    player.nitroState = (player.nitro >= 98) ? 2 : 1;
+                    if (player.gateStreak >= STREAK_OVERDRIVE_THRESHOLD) {
+                        player.triggerStreakShockwave(STREAK_OVERDRIVE_DURATION_S);
+                        this.curtainMats[hitVisIdx].color.copy(srgb(0xd946ef));
+                        this.curtainMats[hitVisIdx].opacity = 0.62;
 
-                    this.curtainMats[hitVisIdx].color.copy(srgb(0x22c55e));
-                    this.curtainMats[hitVisIdx].opacity = 0.58;
+                        particles.burst(carPos, 0xd946ef, 24);
+                        particles.burst(carPos, 0xf59e0b, 18);
+                        particles.burst(carPos, 0x22c55e, 12);
+                        if (typeof audio.playStreakShockwave === 'function') {
+                            audio.playStreakShockwave(player.gateStreak);
+                        } else {
+                            audio.playMathCorrect();
+                        }
+                        ui.triggerImpactFlash('rgba(217, 70, 239, 0.36)');
+                        this.hooks.triggerCameraShake && this.hooks.triggerCameraShake(0.55);
+                        ui.showEventBanner(
+                            `SHOCKWAVE ${player.gateStreak}X! ${this.prompt} -> ${this.answer} · OVERDRIVE`,
+                            'text-amber-300',
+                            'border-fuchsia-400'
+                        );
+                    } else {
+                        player.nitro = Math.min(100, player.nitro + STREAK_STANDARD_NITRO_GAIN);
+                        if (player.shockwaveTimer <= 0) {
+                            player.nitroState = 1;
+                        }
 
-                    particles.burst(carPos, 0x22c55e, 24);
-                    particles.burst(carPos, 0x38bdf8, 16);
-                    audio.playMathCorrect();
-                    ui.triggerImpactFlash('rgba(16, 185, 129, 0.38)');
-                    this.hooks.triggerCameraShake && this.hooks.triggerCameraShake(0.35);
+                        this.curtainMats[hitVisIdx].color.copy(srgb(0x22c55e));
+                        this.curtainMats[hitVisIdx].opacity = 0.58;
 
-                    const boostLabel = player.nitroState === 2 ? 'SHOCKWAVE NITRO!' : 'NITRO BOOST!';
-                    ui.showEventBanner(`CORRECT! ${this.prompt} -> ${this.answer} · ${boostLabel}`, 'text-emerald-300', 'border-emerald-400');
+                        particles.burst(carPos, 0x22c55e, 24);
+                        particles.burst(carPos, 0x38bdf8, 16);
+                        audio.playMathCorrect();
+                        ui.triggerImpactFlash('rgba(16, 185, 129, 0.38)');
+                        this.hooks.triggerCameraShake && this.hooks.triggerCameraShake(0.35);
+
+                        ui.showEventBanner(
+                            `CORRECT! ${this.prompt} -> ${this.answer} · ${player.gateStreak}X NITRO BOOST`,
+                            'text-emerald-300',
+                            'border-emerald-400'
+                        );
+                    }
                 } else {
-                    // WRONG ANSWER -> DRILL 2C TIME-PENALTY ONLY (0 HP DAMAGE!)
+                    // WRONG ANSWER -> RESET STREAK & SPEED PENALTY ONLY (0 HP DAMAGE!)
                     player.mathWrong++;
                     player.mathStreak = 0;
+                    player.gateStreak = 0;
+                    player.perfectGates = false;
+                    player.shockwaveTimer = 0;
                     player.speed *= 0.56;
                     player.nitroState = 0;
 
@@ -1649,6 +1698,16 @@ export class MathGateSystem {
                     this.hooks.triggerCameraShake && this.hooks.triggerCameraShake(0.75);
 
                     ui.showEventBanner(`WRONG! ${this.prompt} -> ${this.answer} · SPEED PENALTY`, 'text-rose-300', 'border-rose-500');
+                }
+
+                if (this.hooks && typeof this.hooks.onGateCrossed === 'function') {
+                    this.hooks.onGateCrossed({
+                        gateDistance: this.gateDistance,
+                        wrappedS,
+                        isCorrect,
+                        streak: player.gateStreak,
+                        gateNumber: player.gateHistory.length
+                    });
                 }
             }
         } else {

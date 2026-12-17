@@ -3,6 +3,10 @@ import { createMalaysianVehicleMesh } from '../models/vehicles.js';
 import { audio } from '../audio/index.js';
 import { ui } from '../ui/index.js';
 
+export const STREAK_OVERDRIVE_THRESHOLD = 3;
+export const STREAK_OVERDRIVE_DURATION_S = 3.0;
+export const STREAK_STANDARD_NITRO_GAIN = 45;
+
 /* =====================================================================
    9. RACER ENTITY (TERRAIN-AWARE PHYSICS, POTHOLES, RIVERS, FUEL & HEALTH)
    ===================================================================== */
@@ -39,6 +43,12 @@ export class Racer {
         this.gateHistory = [];
 
         this.visual = createMalaysianVehicleMesh(spec, isPlayer);
+        if (this.visual && this.visual.flameMat && this.visual.flameR) {
+            this.flameMatR = this.visual.flameMat.clone();
+            this.visual.flameR.material = this.flameMatR;
+        } else {
+            this.flameMatR = null;
+        }
         scene.add(this.visual.root);
 
         this.reset(gridIndex);
@@ -133,6 +143,9 @@ export class Racer {
         this.mathWrong = 0;
         this.mathStreak = 0;
         this.bestStreak = 0;
+        this.gateStreak = 0;
+        this.perfectGates = false;
+        this.shockwaveTimer = 0;
 
         // AI Navigation
         this.aiTargetLateral = this.lateral;
@@ -171,6 +184,13 @@ export class Racer {
         const len = this.track && Number.isFinite(this.track.length) && this.track.length > 0 ? this.track.length : 1;
         const dist = Number.isFinite(this.totalDistance) ? this.totalDistance : 0;
         return ((dist % len) + len) % len;
+    }
+
+    triggerStreakShockwave(durationSec = STREAK_OVERDRIVE_DURATION_S) {
+        const dur = Number.isFinite(durationSec) && durationSec > 0 ? durationSec : STREAK_OVERDRIVE_DURATION_S;
+        this.shockwaveTimer = Math.max(this.shockwaveTimer, dur);
+        this.nitro = 100;
+        this.nitroState = 2;
     }
 
     activateNitro() {
@@ -337,6 +357,11 @@ export class Racer {
         if (this.obstacleCooldown > 0) this.obstacleCooldown -= dt;
         if (this.recoverCooldown > 0) this.recoverCooldown -= dt;
 
+        const inStreakShockwave = this.shockwaveTimer > 0;
+        if (inStreakShockwave) {
+            this.shockwaveTimer = Math.max(0, this.shockwaveTimer - dt);
+        }
+
         const frame = this.track.getFrameAt(this.s);
         this.currentSurface = frame.surface;
         const surfType = frame.surface.type;
@@ -400,7 +425,7 @@ export class Racer {
         if (surfType === 'dirt') {
             surfaceSpeedMult = this.spec.dirtMult;
             surfaceGripMult = (this.isAWD ? 0.90 : (this.spec.cat === 'suv' ? 0.78 : 0.65)) * offroadGripScale;
-            if (mudFactor > 0.35) {
+            if (!inStreakShockwave && mudFactor > 0.35) {
                 const mudPenaltyBase = (mudFactor - 0.35) * (this.isAWD ? 0.14 : 0.24) * mudDragScale;
                 const mudTraitHelp = (this.hasTrait('featherweight_mud_crawler') || this.hasTrait('torque_vectoring_mud_mode') || this.is4WD) ? 0.65 : 1.0;
                 surfaceSpeedMult *= Math.max(0.65, 1.0 - mudPenaltyBase * mudTraitHelp);
@@ -425,8 +450,13 @@ export class Racer {
 
         // Grassy shoulder drag when running off the road edge
         if (onVerge) {
-            surfaceSpeedMult *= this.isAWD ? 0.88 : 0.78;
+            if (!inStreakShockwave) {
+                surfaceSpeedMult *= this.isAWD ? 0.88 : 0.78;
+            }
             surfaceGripMult *= 0.82;
+        }
+        if (inStreakShockwave && (surfType === 'dirt' || surfType === 'gravel' || onVerge)) {
+            surfaceSpeedMult = Math.max(1.0, surfaceSpeedMult);
         }
 
         // Handling traits from real Malaysian specs!
@@ -444,8 +474,14 @@ export class Racer {
         }
         surfaceGripMult *= safeWeatherGrip;
 
-        // Braking cancels active nitro/boost
-        if (brake > 0 && this.nitroState > 0) {
+        // Braking cancels active nitro/boost (unless in 3x+ Shockwave Overdrive)
+        if (brake > 0 && this.nitroState > 0 && !inStreakShockwave) {
+            this.nitroState = 0;
+        }
+
+        if (this.shockwaveTimer > 0) {
+            this.nitroState = 2;
+        } else if (inStreakShockwave && this.shockwaveTimer <= 0 && this.nitroState === 2) {
             this.nitroState = 0;
         }
 
@@ -462,8 +498,10 @@ export class Racer {
         if (this.nitroState === 2) {
             nitroSpeedMult = 1.28;
             nitroAccelMult = 2.15;
-            this.nitro -= 26 * dt;
-            if (this.nitro <= 0) { this.nitro = 0; this.nitroState = 0; }
+            if (!inStreakShockwave) {
+                this.nitro -= 26 * dt;
+                if (this.nitro <= 0) { this.nitro = 0; this.nitroState = 0; }
+            }
         } else if (this.nitroState === 1) {
             nitroSpeedMult = 1.18;
             nitroAccelMult = 1.65;
@@ -795,17 +833,30 @@ export class Racer {
             }
         }
 
+        // ---- SHOCKWAVE OVERDRIVE MAGENTA/AMBER EXHAUST PARTICLES ----
+        if (inStreakShockwave && this.speed > 4 && particles && Math.random() < 0.85) {
+            const sideSign = Math.random() > 0.5 ? 1 : -1;
+            const exhaustPos = frame.pos.clone()
+                .addScaledVector(frame.right, this.lateral + sideSign * this.halfWidth * 0.45)
+                .addScaledVector(frame.up, 0.38)
+                .addScaledVector(frame.tangent, -this.halfLength * 1.05);
+            const exhaustVel = frame.tangent.clone().multiplyScalar(-Math.max(8, this.speed * 0.45))
+                .addScaledVector(frame.up, 0.8 + Math.random() * 1.2);
+            const flameHex = Math.random() > 0.48 ? 0xd946ef : 0xf59e0b;
+            particles.spawn(exhaustPos, exhaustVel, flameHex, 0.62, 0.26, 1.35, -1);
+        }
+
         // ---- LITERAL 3D POTHOLE CRATER DIP & COLLISION CHECK (ASPHALT SECTIONS, 100% PLANTED) ----
-        const rawHole = (surfType === 'asphalt' && !onVerge && features.samplePotholeDepth)
+        const rawHole = (!inStreakShockwave && surfType === 'asphalt' && !onVerge && features.samplePotholeDepth)
             ? features.samplePotholeDepth(this.s, this.lateral)
             : 0;
         this.potholeDip = THREE.MathUtils.lerp(this.potholeDip, rawHole * 0.78, Math.min(1, dt * 22));
-        if (this.isPlayer && this.speed > 6 && this.speed <= 12 && rawHole > 0.14 && this.prevPotholeDip < 0.08) {
+        if (!inStreakShockwave && this.isPlayer && this.speed > 6 && this.speed <= 12 && rawHole > 0.14 && this.prevPotholeDip < 0.08) {
             audio.playImpact(0.26, 'pothole');
         }
         this.prevPotholeDip = rawHole;
 
-        if (surfType === 'asphalt' && !onVerge && this.potholeCooldown <= 0 && this.speed > 12) {
+        if (!inStreakShockwave && surfType === 'asphalt' && !onVerge && this.potholeCooldown <= 0 && this.speed > 12) {
             const curS = this.s;
             for (let i = 0; i < features.potholes.length; i++) {
                 const ph = features.potholes[i];
@@ -1276,15 +1327,27 @@ export class Racer {
             this.visual.frontPivots[i].rotation.y = -this.steerInput * 0.36;
         }
 
-        const showFlames = this.nitroState > 0;
+        const showFlames = this.nitroState > 0 || this.shockwaveTimer > 0;
         this.visual.flameL.visible = showFlames;
         this.visual.flameR.visible = showFlames;
         if (showFlames) {
-            const isShock = this.nitroState === 2;
-            this.visual.flameMat.color.copy(srgb(isShock ? 0xe879f9 : 0x38bdf8));
-            const fl = (isShock ? 1.55 : 1.0) + Math.random() * 0.5;
-            this.visual.flameL.scale.set(isShock ? 1.3 : 1, isShock ? 1.3 : 1, fl);
-            this.visual.flameR.scale.set(isShock ? 1.3 : 1, isShock ? 1.3 : 1, fl);
+            const isShock = this.nitroState === 2 || this.shockwaveTimer > 0;
+            if (isShock) {
+                const flip = Math.random() > 0.5;
+                this.visual.flameMat.color.copy(srgb(flip ? 0xe879f9 : 0xf59e0b));
+                if (this.flameMatR) {
+                    this.flameMatR.color.copy(srgb(flip ? 0xf59e0b : 0xe879f9));
+                }
+            } else {
+                this.visual.flameMat.color.copy(srgb(0x38bdf8));
+                if (this.flameMatR) {
+                    this.flameMatR.color.copy(srgb(0x38bdf8));
+                }
+            }
+            const fl = (isShock ? 1.65 : 1.0) + Math.random() * 0.55;
+            const fw = isShock ? 1.35 : 1.0;
+            this.visual.flameL.scale.set(fw, fw, fl);
+            this.visual.flameR.scale.set(fw, fw, fl);
         }
     }
 }

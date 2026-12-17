@@ -142,6 +142,12 @@ function normalizeLeaderboardEntry(raw) {
     const firestoreId = typeof raw.firestoreId === 'string' && raw.firestoreId ? raw.firestoreId : null;
     const timestamp = resolveRemoteTimestampMs(raw.createdAt, raw.timestamp);
 
+    const mathCorrect = Math.max(0, Math.round(Number(raw.mathCorrect) || 0));
+    const mathTotal = Math.max(0, Math.round(Number(raw.mathTotal) || 0));
+    const scholar = typeof raw.scholar === 'boolean'
+        ? raw.scholar
+        : (mathTotal > 0 && mathCorrect === mathTotal);
+
     return {
         id: typeof raw.id === 'string' && raw.id
             ? raw.id
@@ -165,8 +171,9 @@ function normalizeLeaderboardEntry(raw) {
         topSpeedKmh: Math.max(0, Math.min(LEADERBOARD_MAX_SPEED_KMH, Math.round(Number(raw.topSpeedKmh) || 0))),
         avgSpeedKmh: Math.max(0, Math.round(Number(raw.avgSpeedKmh) || 0)),
         rankInRace: Math.max(1, Math.round(Number(raw.rankInRace) || 1)),
-        mathCorrect: Math.max(0, Math.round(Number(raw.mathCorrect) || 0)),
-        mathTotal: Math.max(0, Math.round(Number(raw.mathTotal) || 0)),
+        mathCorrect,
+        mathTotal,
+        scholar,
         timestamp
     };
 }
@@ -498,6 +505,7 @@ export class LeaderboardStore {
                 topSpeedKmh: payload.topSpeedKmh,
                 laps: payload.laps,
                 stageId,
+                scholar: Boolean(entry.scholar),
                 createdAt: fsMod.serverTimestamp()
             };
             let docRef;
@@ -514,6 +522,7 @@ export class LeaderboardStore {
                 }
                 const legacyPayload = { ...docPayload };
                 delete legacyPayload.stageId;
+                delete legacyPayload.scholar;
                 docRef = await withTimeout(
                     fsMod.addDoc(fsMod.collection(db, FIRESTORE_LEADERBOARD_COLLECTION), legacyPayload),
                     FIREBASE_INIT_TIMEOUT_MS,

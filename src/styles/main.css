@@ -634,6 +634,60 @@ body.pseudo-fullscreen {
     -webkit-backdrop-filter: blur(8px);
 }
 
+.ui3-minimap-panel {
+    background: rgba(11, 15, 23, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    border-radius: 0;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+}
+
+#hud-layer #minimap-canvas {
+    width: 108px;
+    height: 108px;
+}
+
+.ui3-split-delta {
+    background: rgba(11, 15, 23, 0.84);
+    border: none;
+    border-left: 3px solid var(--ui3-cyan);
+    border-radius: 0;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+}
+
+.ui3-split-delta.is-ahead {
+    border-left-color: var(--ui3-emerald);
+}
+
+.ui3-split-delta.is-behind {
+    border-left-color: var(--ui3-danger);
+}
+
+#hud-shockwave-banner {
+    background: linear-gradient(90deg, rgba(217, 70, 239, 0.88) 0%, rgba(249, 115, 22, 0.88) 100%);
+    border: none;
+    border-radius: 0;
+}
+
+.ui3-scholar-badge {
+    background: linear-gradient(90deg, rgba(16, 185, 129, 0.25) 0%, rgba(6, 182, 212, 0.25) 100%);
+    border-left: 3px solid var(--ui3-emerald);
+    border-radius: 0;
+    color: #34d399;
+}
+
+.ui3-scholar-pill {
+    background: rgba(16, 185, 129, 0.22);
+    color: #34d399;
+    border-radius: 0;
+    font-family: var(--font-ui);
+    font-weight: 800;
+    font-size: 9px;
+    letter-spacing: 0.04em;
+    padding: 1px 5px;
+}
+
 .ui3-speed-gauge {
     position: relative;
     width: 158px;
@@ -1658,8 +1712,12 @@ body.pseudo-fullscreen {
     }
 
     #hud-layer #minimap-canvas {
-        width: 66px;
-        height: 66px;
+        width: 68px;
+        height: 68px;
+    }
+
+    #hud-layer.touch-controls-visible #minimap-panel {
+        display: none;
     }
 
     .ui3-speed-gauge {

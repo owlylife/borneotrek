@@ -23,6 +23,15 @@ const DEFAULT_SETTINGS = Object.freeze({
 });
 const UI_DRAFT_LOCK_TIMES_MS = Object.freeze([450, 675, 900, 1125, 1350]);
 const UI3_SPEED_ARC_LEN = 220;
+const MINIMAP_SPLINE_SAMPLES = 120;
+const MINIMAP_SPLIT_FLASH_MS = 2200;
+
+function MINIMAP_formatSplitDelta(deltaSec) {
+    const num = Number(deltaSec);
+    if (!Number.isFinite(num)) return '+0.00s';
+    const sign = num <= 0 ? '-' : '+';
+    return `${sign}${Math.abs(num).toFixed(2)}s`;
+}
 
 export function formatTime(sec) {
     const safe = Number.isFinite(sec) && sec > 0 ? sec : 0;
@@ -162,6 +171,12 @@ class BorneoUI {
         this._finishIsMultiplayer = false;
         this._finishCanRematch = false;
         this._missedGatesExpanded = false;
+        this._splitDeltaTimer = null;
+        this._ghostMode = 'pb';
+        this._ghostStatusText = 'No personal best yet';
+        this._ghostHasTeacher = false;
+        this._ghostCanExport = false;
+        this._finishExportTimer = null;
     }
 
     _detectTouchDevice() {
@@ -207,7 +222,10 @@ class BorneoUI {
         const ids = [
             'shockwave-vignette', 'impact-flash', 'hud-layer', 'menu-overlay',
             'pause-overlay', 'finish-overlay', 'hud-pos', 'hud-total-racers', 'hud-lap', 'hud-time',
-            'hud-surface', 'surface-dot', 'hud-math-score', 'hud-speed', 'hud-gear', 'hud-rpm-arc',
+            'hud-surface', 'surface-dot', 'hud-math-score', 'hud-gate-streak',
+            'hud-split-delta', 'hud-split-label', 'hud-split-val',
+            'hud-shockwave-banner', 'hud-shockwave-label', 'hud-shockwave-timer', 'hud-shockwave-fill',
+            'minimap-panel', 'hud-speed', 'hud-gear', 'hud-rpm-arc',
             'hud-boost-tag', 'hud-boost-val', 'hud-boost-bar', 'health-fill',
             'health-pct', 'fuel-row', 'fuel-label', 'fuel-fill', 'fuel-pct',
             'nitro-fill', 'nitro-pct', 'nitro-label', 'bars-panel',
@@ -233,9 +251,13 @@ class BorneoUI {
             'toggle-leaderboard', 'leaderboard-panel', 'btn-close-leaderboard',
             'btn-refresh-leaderboard', 'btn-clear-leaderboard', 'driver-tag-input',
             'lb-lap-filters', 'lb-stage-filters', 'leaderboard-list', 'lb-count-badge', 'lb-sync-status',
-            'btn-open-race-setting', 'rs-summary-stage', 'rs-summary-weather', 'rs-summary-laps', 'rs-summary-gatepack',
+            'btn-open-race-setting', 'rs-summary-stage', 'rs-summary-weather', 'rs-summary-laps', 'rs-summary-gatepack', 'rs-summary-ghost',
             'race-setting-overlay', 'race-setting-modal-card', 'btn-close-race-setting', 'btn-race-setting-done',
             'race-stage-grid', 'race-weather-grid', 'race-laps-grid', 'race-gatepack-grid',
+            'ghost-status-note', 'ghost-mode-group', 'btn-ghost-mode-teacher',
+            'btn-ghost-export', 'btn-ghost-import-toggle', 'ghost-io-bar', 'ghost-code-input',
+            'btn-ghost-import-apply', 'btn-ghost-copy', 'ghost-io-feedback',
+            'finish-scholar-badge', 'btn-finish-export-ghost', 'finish-export-ghost-label',
             'btn-open-multiplayer',
             'btn-touch-toggle', 'touch-steer-zones', 'touch-zone-left', 'touch-zone-right',
             'hud-speed-cluster', 'desktop-key-hints', 'touch-brake',
@@ -686,6 +708,22 @@ class BorneoUI {
         if (this.els['hud-math-score']) {
             this.els['hud-math-score'].textContent = '0/0';
         }
+        if (this.els['hud-gate-streak']) {
+            this.els['hud-gate-streak'].classList.add('hidden');
+            this.els['hud-gate-streak'].textContent = '1X';
+        }
+        if (this._splitDeltaTimer) {
+            clearTimeout(this._splitDeltaTimer);
+            this._splitDeltaTimer = null;
+        }
+        if (this.els['hud-split-delta']) {
+            this.els['hud-split-delta'].classList.add('hidden');
+            this.els['hud-split-delta'].classList.remove('flex', 'is-ahead', 'is-behind');
+        }
+        if (this.els['hud-shockwave-banner']) {
+            this.els['hud-shockwave-banner'].classList.add('hidden');
+            this.els['hud-shockwave-banner'].classList.remove('flex');
+        }
         if (this.els['hud-lap']) {
             this.els['hud-lap'].textContent = `LAP 1/${this._lastTotalLaps}`;
         }
@@ -768,6 +806,134 @@ class BorneoUI {
                 });
             });
         }
+
+        // Ghost Time-Trial Controls inside RACE SETUP
+        const ghostGroup = this.els['ghost-mode-group'];
+        if (ghostGroup) {
+            ghostGroup.querySelectorAll('[data-ghost-mode]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const mode = btn.dataset.ghostMode;
+                    if (!mode) return;
+                    if (cb.onGhostModeChange) cb.onGhostModeChange(mode);
+                });
+            });
+        }
+        const setGhostFeedback = (msg, isError = false) => {
+            const fbEl = this.els['ghost-io-feedback'];
+            if (!fbEl) return;
+            if (!msg) {
+                fbEl.classList.add('hidden');
+                fbEl.textContent = '';
+                return;
+            }
+            fbEl.textContent = msg;
+            fbEl.classList.remove('hidden', 'text-rose-400', 'text-[#22d3ee]', 'text-emerald-400');
+            fbEl.classList.add(isError ? 'text-rose-400' : 'text-emerald-400');
+        };
+        const openGhostIoBar = (focusInput = false) => {
+            const bar = this.els['ghost-io-bar'];
+            if (!bar) return;
+            bar.classList.remove('hidden');
+            bar.classList.add('flex');
+            if (focusInput && this.els['ghost-code-input']) {
+                this.els['ghost-code-input'].focus();
+            }
+        };
+        onClick('btn-ghost-import-toggle', () => {
+            const bar = this.els['ghost-io-bar'];
+            if (!bar) return;
+            const willOpen = bar.classList.contains('hidden');
+            bar.classList.toggle('hidden', !willOpen);
+            bar.classList.toggle('flex', willOpen);
+            if (willOpen && this.els['ghost-code-input']) {
+                this.els['ghost-code-input'].value = '';
+                setGhostFeedback('Paste a teacher ghost JSON or BTG3 code and click LOAD.', false);
+                this.els['ghost-code-input'].focus();
+            }
+        });
+        onClick('btn-ghost-export', () => {
+            if (!cb.onGhostExport) return;
+            const res = cb.onGhostExport();
+            openGhostIoBar(false);
+            if (!res || !res.ok || !res.code) {
+                if (this.els['ghost-code-input']) this.els['ghost-code-input'].value = '';
+                setGhostFeedback((res && res.error) || 'Finish a single-player run first to export a ghost.', true);
+                return;
+            }
+            if (this.els['ghost-code-input']) {
+                this.els['ghost-code-input'].value = res.code;
+                this.els['ghost-code-input'].select();
+            }
+            setGhostFeedback(`Exported ${res.ghost ? res.ghost.driverTag : 'GHOST'} (${res.ghost && res.ghost.samples ? res.ghost.samples.length : 0} pts). Click Copy to share.`, false);
+        });
+        onClick('btn-ghost-copy', () => {
+            const inp = this.els['ghost-code-input'];
+            const text = inp ? String(inp.value || '').trim() : '';
+            if (!text) {
+                setGhostFeedback('Nothing to copy yet. Export a ghost first.', true);
+                return;
+            }
+            if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+                navigator.clipboard.writeText(text).then(() => {
+                    setGhostFeedback('Ghost code copied to clipboard!', false);
+                }).catch(() => {
+                    this._fallbackCopyText(text);
+                    setGhostFeedback('Ghost code copied!', false);
+                });
+            } else {
+                this._fallbackCopyText(text);
+                setGhostFeedback('Ghost code copied!', false);
+            }
+        });
+        onClick('btn-ghost-import-apply', () => {
+            const inp = this.els['ghost-code-input'];
+            const raw = inp ? inp.value : '';
+            if (!cb.onGhostImport) return;
+            const res = cb.onGhostImport(raw);
+            if (!res || !res.ok) {
+                setGhostFeedback((res && res.error) || 'Invalid ghost code.', true);
+                return;
+            }
+            setGhostFeedback(`Loaded Teacher Ghost: ${res.ghost.driverTag} (${formatTime(res.ghost.totalTimeMs / 1000)})`, false);
+        });
+        const ghostInput = this.els['ghost-code-input'];
+        if (ghostInput) {
+            ghostInput.addEventListener('keydown', e => {
+                e.stopPropagation();
+                if (e.code === 'Enter') {
+                    e.preventDefault();
+                    const applyBtn = this.els['btn-ghost-import-apply'];
+                    if (applyBtn) applyBtn.click();
+                }
+            });
+            ghostInput.addEventListener('keyup', e => e.stopPropagation());
+            ghostInput.addEventListener('pointerdown', e => e.stopPropagation());
+        }
+        onClick('btn-finish-export-ghost', () => {
+            if (!cb.onGhostExport) return;
+            const res = cb.onGhostExport();
+            if (!res || !res.ok || !res.code) return;
+            const lbl = this.els['finish-export-ghost-label'];
+            const done = () => {
+                if (lbl) {
+                    lbl.textContent = 'COPIED ✓';
+                    if (this._finishExportTimer) clearTimeout(this._finishExportTimer);
+                    this._finishExportTimer = setTimeout(() => {
+                        if (lbl) lbl.textContent = 'Export Ghost';
+                        this._finishExportTimer = null;
+                    }, 1600);
+                }
+            };
+            if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+                navigator.clipboard.writeText(res.code).then(done).catch(() => {
+                    this._fallbackCopyText(res.code);
+                    done();
+                });
+            } else {
+                this._fallbackCopyText(res.code);
+                done();
+            }
+        });
 
         // Gate Pack pills in Bot Draft overlay
         const gatePackPills = this.els['opp-gate-packs'];
@@ -1519,6 +1685,7 @@ class BorneoUI {
                         </span>
                         <span class="w-1.5 h-1.5 rounded-full ${srcDotColor} shrink-0" title="${srcTitle}"></span>
                         <span class="font-mono-tech text-[11px] font-extrabold text-white truncate">${escapeUIHtml(entry.driverTag)}</span>
+                        ${entry.scholar ? '<span class="ui3-scholar-pill shrink-0">SCHOLAR</span>' : ''}
                     </div>
                     <div class="flex items-center gap-1.5 shrink-0">
                         <span class="font-mono-tech text-[8px] font-bold text-[#ff4d00] border border-[#ff4d00]/35 bg-[#ff4d00]/10 px-1 py-0.5 uppercase">${escapeUIHtml(stageBadge)}</span>
@@ -1758,16 +1925,83 @@ class BorneoUI {
         el.classList.add('countdown-anim');
     }
 
-    showMathPopup(questionStr) {
+    showMathPopup(questionStr, options = null) {
         if (this._spectatorMode) return;
         const popup = this.els['math-popup'];
         if (!popup) return;
         if (this.els['math-question-text']) this.els['math-question-text'].textContent = questionStr;
+        if (Array.isArray(options)) {
+            popup.dataset.options = options.map(o => String(o)).join('|');
+        } else {
+            delete popup.dataset.options;
+        }
         this._setBarFill(this.els['math-approach-bar'], 100, 'a8-fill-cyan');
         popup.classList.remove('hidden', 'math-popup-show');
         popup.classList.add('flex');
         void popup.offsetWidth;
         popup.classList.add('math-popup-show');
+    }
+
+    showSplitDelta(label, deltaSec, durationMs = MINIMAP_SPLIT_FLASH_MS) {
+        if (this._spectatorMode) return;
+        const box = this.els['hud-split-delta'];
+        const labelEl = this.els['hud-split-label'];
+        const valEl = this.els['hud-split-val'];
+        if (!box || !valEl) return;
+
+        if (this._splitDeltaTimer) {
+            clearTimeout(this._splitDeltaTimer);
+            this._splitDeltaTimer = null;
+        }
+
+        const isAhead = Number(deltaSec) <= 0;
+        if (labelEl) labelEl.textContent = label || 'SPLIT';
+        valEl.textContent = MINIMAP_formatSplitDelta(deltaSec);
+        valEl.classList.toggle('text-emerald-300', isAhead);
+        valEl.classList.toggle('text-rose-300', !isAhead);
+
+        box.classList.remove('hidden', 'is-ahead', 'is-behind');
+        box.classList.add('flex', isAhead ? 'is-ahead' : 'is-behind');
+
+        this._splitDeltaTimer = setTimeout(() => {
+            this._splitDeltaTimer = null;
+            box.classList.add('hidden');
+            box.classList.remove('flex', 'is-ahead', 'is-behind');
+        }, Math.max(800, Number(durationMs) || MINIMAP_SPLIT_FLASH_MS));
+    }
+
+    syncGhostUI({ mode = 'pb', statusText = '', hasTeacher = false, canExport = false } = {}) {
+        this._ghostMode = mode;
+        this._ghostStatusText = statusText || 'No personal best yet';
+        this._ghostHasTeacher = Boolean(hasTeacher);
+        this._ghostCanExport = Boolean(canExport);
+
+        const group = this.els['ghost-mode-group'];
+        if (group) {
+            group.querySelectorAll('[data-ghost-mode]').forEach(btn => {
+                const m = btn.dataset.ghostMode;
+                const active = m === mode;
+                btn.classList.toggle('is-active', active);
+                btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+            });
+        }
+        const teacherBtn = this.els['btn-ghost-mode-teacher'];
+        if (teacherBtn) {
+            teacherBtn.disabled = !hasTeacher;
+            teacherBtn.classList.toggle('opacity-50', !hasTeacher);
+        }
+        if (this.els['ghost-status-note']) {
+            this.els['ghost-status-note'].textContent = this._ghostStatusText;
+        }
+        if (this.els['rs-summary-ghost']) {
+            this.els['rs-summary-ghost'].textContent = mode === 'off'
+                ? 'OFF'
+                : (mode === 'imported' ? 'TEACHER' : 'MY BEST');
+        }
+        if (this.els['btn-ghost-export']) {
+            this.els['btn-ghost-export'].disabled = !canExport;
+            this.els['btn-ghost-export'].classList.toggle('opacity-50', !canExport);
+        }
     }
 
     updateMathApproachBar(ratio) {
@@ -2959,7 +3193,8 @@ class BorneoUI {
                 isLive: isRemote || (isYou && this._finishIsMultiplayer),
                 isAIPace: !isYou && !isRemote,
                 isWrecked: Boolean(r.wrecked),
-                isProjected
+                isProjected,
+                scholar: Boolean(isYou && r.finished && !r.wrecked && r.perfectGates)
             };
         });
     }
@@ -3005,6 +3240,24 @@ class BorneoUI {
                 : (Number.isFinite(safeRacer.totalDistance) && safeRacer.totalDistance > 0 && finalTime > 0.1
                     ? (safeRacer.totalDistance / Math.max(0.1, finalTime)) * 3.6
                     : 0));
+
+        const isScholar = Boolean(
+            !isSpectator
+            && playerRacer
+            && playerRacer.finished
+            && !playerRacer.wrecked
+            && playerRacer.perfectGates
+        );
+        if (this.els['finish-scholar-badge']) {
+            this.els['finish-scholar-badge'].classList.toggle('hidden', !isScholar);
+        }
+        if (this.els['btn-finish-export-ghost']) {
+            const showExport = Boolean(!isSpectator && !isMultiplayer && playerRacer && playerRacer.finished && !playerRacer.wrecked);
+            this.els['btn-finish-export-ghost'].classList.toggle('hidden', !showExport);
+        }
+        if (this.els['finish-export-ghost-label']) {
+            this.els['finish-export-ghost-label'].textContent = 'Export Ghost';
+        }
 
         if (this.els['finish-subtitle']) this.els['finish-subtitle'].textContent = subtitle || 'BORNEOTREK STAGE COMPLETE';
         if (this.els['finish-rank-title']) this.els['finish-rank-title'].textContent = title || 'RACE COMPLETE';
@@ -3106,7 +3359,8 @@ class BorneoUI {
                 avgSpeedKmh: Math.max(0, Math.round(avgSpeedKmh)),
                 rankInRace: this._lastPlayerRank || 1,
                 mathCorrect,
-                mathTotal: totalQ
+                mathTotal: totalQ,
+                scholar: isScholar
             };
             this._submittedCurrentRun = false;
             this._submittedEntryId = null;
@@ -3338,6 +3592,7 @@ class BorneoUI {
                 <div class="flex items-center gap-1 min-w-0">
                     <span class="font-mono-tech font-extrabold ${row.isYou ? 'text-[#ffd54f]' : 'text-slate-200'} truncate">${escapeUIHtml(row.driverTag)}</span>
                     ${badgeHtml}
+                    ${row.scholar ? '<span class="ui3-scholar-pill shrink-0">SCHOLAR</span>' : ''}
                 </div>
                 <div class="hidden sm:flex items-center gap-1 min-w-0">
                     <span class="w-2 h-1.5 a8-skew inline-block shrink-0 border border-white/20" style="background:${escapeUIHtml(row.colorHex || '#8b9bb4')};"></span>
@@ -3356,13 +3611,13 @@ class BorneoUI {
         listEl.appendChild(frag);
     }
 
-    updateHUD({ playerRacer, racers, track, totalLaps, raceTime, playerRank }) {
+    updateHUD({ playerRacer, racers, track, totalLaps, raceTime, playerRank, ghostState = null, gateMarkers = null }) {
         if (track && Number.isFinite(track.length) && track.length > 0) {
             this._lastTrackLength = track.length;
         }
         if (this._spectatorMode) {
             if (track && racers) {
-                this.drawMinimap(track, racers);
+                this.drawMinimap(track, racers, { ghostState, gateMarkers });
             }
             return;
         }
@@ -3389,6 +3644,35 @@ class BorneoUI {
 
         const totalMath = playerRacer.mathCorrect + playerRacer.mathWrong;
         if (e['hud-math-score']) e['hud-math-score'].textContent = `${playerRacer.mathCorrect}/${totalMath}`;
+
+        const streak = Number(playerRacer.gateStreak) || 0;
+        if (e['hud-gate-streak']) {
+            e['hud-gate-streak'].classList.toggle('hidden', streak < 1);
+            if (streak >= 1) {
+                e['hud-gate-streak'].textContent = `${streak}X`;
+                e['hud-gate-streak'].classList.toggle('text-[#e879f9]', streak >= 3);
+                e['hud-gate-streak'].classList.toggle('text-[#fbbf24]', streak < 3);
+            }
+        }
+
+        const shockRem = Number(playerRacer.shockwaveTimer) || 0;
+        if (e['hud-shockwave-banner']) {
+            const showShock = shockRem > 0;
+            e['hud-shockwave-banner'].classList.toggle('hidden', !showShock);
+            e['hud-shockwave-banner'].classList.toggle('flex', showShock);
+            if (showShock) {
+                if (e['hud-shockwave-label']) {
+                    e['hud-shockwave-label'].textContent = `SHOCKWAVE ${Math.max(3, streak)}X!`;
+                }
+                if (e['hud-shockwave-timer']) {
+                    e['hud-shockwave-timer'].textContent = `IMMUNE · ${shockRem.toFixed(1)}s`;
+                }
+                if (e['hud-shockwave-fill']) {
+                    const pctShock = Math.max(0, Math.min(100, (shockRem / 3.0) * 100));
+                    e['hud-shockwave-fill'].style.width = `${pctShock.toFixed(1)}%`;
+                }
+            }
+        }
 
         const isReversing = playerRacer.speed < -0.5;
         const kmh = Math.round(Math.abs(playerRacer.speed) * 3.6);
@@ -3491,27 +3775,21 @@ class BorneoUI {
             else boostSub.textContent = `${pct}%`;
         }
 
-        this.drawMinimap(track, racers);
+        this.drawMinimap(track, racers, { ghostState, gateMarkers });
     }
 
-    drawMinimap(track, racers) {
+    drawMinimap(track, racers, extras = {}) {
         const minimapCanvas = this.els['minimap-canvas'];
         const minimapCtx = this.minimapCtx;
-        if (!minimapCanvas || !minimapCtx) return;
+        if (!minimapCanvas || !minimapCtx || !track) return;
 
         const w = minimapCanvas.width;
         const h = minimapCanvas.height;
-        minimapCtx.fillStyle = '#0b0e14';
+        minimapCtx.clearRect(0, 0, w, h);
+        minimapCtx.fillStyle = 'rgba(11, 15, 23, 0.72)';
         minimapCtx.fillRect(0, 0, w, h);
 
-        minimapCtx.strokeStyle = 'rgba(255, 255, 255, 0.06)';
-        minimapCtx.lineWidth = 1;
-        minimapCtx.beginPath();
-        minimapCtx.moveTo(w * 0.5, 0); minimapCtx.lineTo(w * 0.5, h);
-        minimapCtx.moveTo(0, h * 0.5); minimapCtx.lineTo(w, h * 0.5);
-        minimapCtx.stroke();
-
-        const pad = 12;
+        const pad = 14;
         const spanX = Math.max(1, track.maxX - track.minX);
         const spanZ = Math.max(1, track.maxZ - track.minZ);
         const scale = Math.min((w - pad * 2) / spanX, (h - pad * 2) / spanZ);
@@ -3519,33 +3797,126 @@ class BorneoUI {
         const offZ = (h - spanZ * scale) * 0.5;
         const mapX = x => offX + (x - track.minX) * scale;
         const mapZ = z => offZ + (z - track.minZ) * scale;
+        const getPt = sVal => (typeof track.getTrackPointAt === 'function'
+            ? track.getTrackPointAt(sVal)
+            : track.getFrameAt(sVal).pos);
 
-        minimapCtx.lineWidth = 3.5;
+        // 1. Crisp outer track casing using active stage spline
+        minimapCtx.beginPath();
+        for (let i = 0; i <= MINIMAP_SPLINE_SAMPLES; i++) {
+            const sVal = (i / MINIMAP_SPLINE_SAMPLES) * track.length;
+            const p = getPt(sVal);
+            const px = mapX(p.x);
+            const pz = mapZ(p.z);
+            if (i === 0) minimapCtx.moveTo(px, pz);
+            else minimapCtx.lineTo(px, pz);
+        }
+        minimapCtx.closePath();
+        minimapCtx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+        minimapCtx.lineWidth = 6.5;
+        minimapCtx.lineJoin = 'round';
+        minimapCtx.stroke();
+
+        // 2. Surface-tinted inner spline segments
+        minimapCtx.lineWidth = 3.2;
         minimapCtx.lineCap = 'round';
-        for (let i = 0; i < TRACK_SAMPLES; i += 6) {
+        const segStep = Math.max(1, Math.floor(TRACK_SAMPLES / MINIMAP_SPLINE_SAMPLES));
+        for (let i = 0; i < TRACK_SAMPLES; i += segStep) {
             const f0 = track.frames[i];
-            const f1 = track.frames[(i + 6) % TRACK_SAMPLES];
+            const f1 = track.frames[(i + segStep) % TRACK_SAMPLES];
             minimapCtx.beginPath();
             minimapCtx.moveTo(mapX(f0.pos.x), mapZ(f0.pos.z));
             minimapCtx.lineTo(mapX(f1.pos.x), mapZ(f1.pos.z));
-            minimapCtx.strokeStyle = f0.surface.color;
+            minimapCtx.strokeStyle = f0.surface ? f0.surface.color : '#94a3b8';
             minimapCtx.stroke();
         }
 
-        for (let i = racers.length - 1; i >= 0; i--) {
-            const r = racers[i];
-            const pos = track.getFrameAt(r.s).pos;
-            const px = mapX(pos.x);
-            const pz = mapZ(pos.z);
+        // 3. Sector ticks (S1, S2)
+        [track.length / 3, (track.length * 2) / 3].forEach(secS => {
+            const sf = track.getFrameAt(secS);
+            const sx = mapX(sf.pos.x);
+            const sz = mapZ(sf.pos.z);
             minimapCtx.beginPath();
-            minimapCtx.arc(px, pz, r.isPlayer ? 4.2 : 2.6, 0, Math.PI * 2);
-            minimapCtx.fillStyle = r.isPlayer ? '#ff4d00' : (r.isRemoteHuman ? '#ffb300' : '#00e5ff');
+            minimapCtx.arc(sx, sz, 2.1, 0, Math.PI * 2);
+            minimapCtx.fillStyle = 'rgba(255, 255, 255, 0.45)';
             minimapCtx.fill();
-            if (r.isPlayer || r.isRemoteHuman) {
-                minimapCtx.strokeStyle = '#ffffff';
-                minimapCtx.lineWidth = 1.5;
-                minimapCtx.stroke();
+        });
+
+        // 4. Start / Finish perpendicular tick at s = 0
+        const startFrame = track.getFrameAt(0);
+        const sfX = mapX(startFrame.pos.x);
+        const sfZ = mapZ(startFrame.pos.z);
+        const rx = startFrame.right.x;
+        const rz = startFrame.right.z;
+        const rLen = Math.hypot(rx, rz) || 1;
+        const nx = (rx / rLen) * 6.5;
+        const nz = (rz / rLen) * 6.5;
+        minimapCtx.beginPath();
+        minimapCtx.moveTo(sfX - nx, sfZ - nz);
+        minimapCtx.lineTo(sfX + nx, sfZ + nz);
+        minimapCtx.strokeStyle = '#ffffff';
+        minimapCtx.lineWidth = 2.6;
+        minimapCtx.stroke();
+
+        // 5. Classroom Gate Markers
+        const markers = Array.isArray(extras.gateMarkers) && extras.gateMarkers.length > 0
+            ? extras.gateMarkers
+            : [{ s: Math.min(180, track.length * 0.04), state: 'active' }];
+        for (let m = 0; m < markers.length; m++) {
+            const gm = markers[m];
+            const gp = getPt(gm.s);
+            const gx = mapX(gp.x);
+            const gz = mapZ(gp.z);
+            minimapCtx.fillStyle = gm.state === 'correct'
+                ? '#10b981'
+                : (gm.state === 'wrong' ? '#f43f5e' : '#fbbf24');
+            minimapCtx.fillRect(gx - 2.6, gz - 2.6, 5.2, 5.2);
+        }
+
+        // 6. Rivals
+        const safeRacers = Array.isArray(racers) ? racers : [];
+        let playerRef = null;
+        for (let i = safeRacers.length - 1; i >= 0; i--) {
+            const r = safeRacers[i];
+            if (!r) continue;
+            if (r.isPlayer) {
+                playerRef = r;
+                continue;
             }
+            const pos = getPt(r.s);
+            minimapCtx.beginPath();
+            minimapCtx.arc(mapX(pos.x), mapZ(pos.z), r.isRemoteHuman ? 3.8 : 2.8, 0, Math.PI * 2);
+            minimapCtx.fillStyle = r.isRemoteHuman ? '#fbbf24' : '#38bdf8';
+            minimapCtx.fill();
+        }
+
+        // 7. Active Ghost Dot (Cyan fill + Amber ring)
+        const gs = extras.ghostState;
+        if (gs && gs.active) {
+            const gPos = getPt(gs.s);
+            const gx = mapX(gPos.x);
+            const gz = mapZ(gPos.z);
+            minimapCtx.beginPath();
+            minimapCtx.arc(gx, gz, 4.2, 0, Math.PI * 2);
+            minimapCtx.fillStyle = gs.isImported ? '#f59e0b' : '#06b6d4';
+            minimapCtx.fill();
+            minimapCtx.strokeStyle = gs.isImported ? '#06b6d4' : '#fde047';
+            minimapCtx.lineWidth = 1.6;
+            minimapCtx.stroke();
+        }
+
+        // 8. Player Dot on top (Orange fill + White ring)
+        if (playerRef) {
+            const pPos = getPt(playerRef.s);
+            const px = mapX(pPos.x);
+            const pz = mapZ(pPos.z);
+            minimapCtx.beginPath();
+            minimapCtx.arc(px, pz, 4.8, 0, Math.PI * 2);
+            minimapCtx.fillStyle = '#f97316';
+            minimapCtx.fill();
+            minimapCtx.strokeStyle = '#ffffff';
+            minimapCtx.lineWidth = 1.8;
+            minimapCtx.stroke();
         }
     }
 }

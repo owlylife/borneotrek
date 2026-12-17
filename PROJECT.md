@@ -31,7 +31,8 @@
     ├── net/
     │   └── multiplayer.js  # Firebase RTDB 6-digit rooms, interpolation, rematch & auto-delete lifecycle
     ├── physics/
-    │   └── racer.js        # Racer entity: durability, pothole/obstacle caps, repair gears, remote sync & AI
+    │   ├── ghost.js        # Phase 2 Ghost telemetry (~150ms), PB/import storage, Export/Import & 3D holographic actor
+    │   └── racer.js        # Racer entity: durability, pothole/obstacle caps, 3x+ Shockwave Overdrive & AI
     ├── styles/
     │   └── main.css        # v3.0 Flat 0px Metro motorsport CSS (#0b0f17, #f97316, #06b6d4, Barlow Condensed + Inter)
     ├── ui/
@@ -71,3 +72,8 @@
 - **Design System (`index.html`, `src/styles/main.css`)**: Flat `0px` sharp Metro geometry with `Barlow Condensed` display headers/telemetry and `Inter` (`tabular-nums`) UI text over borderless obsidian scrims (`#0b0f17`), Rally Amber-Orange (`#f97316 -> #ea580c`) primary CTAs, and Nitro Cyan (`#06b6d4`) telemetry accents.
 - **Garage, Race Setup & Starting Grid (`src/ui/`)**: Single-row horizontal vehicle strip, collapsed floating Leaderboard drawer, inline SVG stage track silhouettes and weather-tinted Metro tiles in Race Setup, and full-width `STARTING GRID` (`P2`–`P6`) car switchers (`◀ [Car Short Name] ▶`).
 - **In-Race HUD, Pause, Settings & MP Lobby**: Borderless top-left rank/lap/timer, slim flat Nitro/HP/Fuel bars, minimal top-right Camera (`C`) & Pause (`II`) with utilities moved into Pause, borderless radial SVG RPM/Speed arc, 4s auto-fading key hints, unboxed Settings (`3px` sliders), 2-column Multiplayer Lobby, and clickable `Version 3.0` changelog modal.
+
+### 7. Version 3.0 Phase 2 — Ghost Replay, Shockwave Overdrive & Live Minimap Splits
+- **Ghost Replay & "Beat the Teacher" (`src/physics/ghost.js`)**: ~150 ms `{ t, s, lat, yaw }` telemetry, `localStorage` Personal Best per `(stageId, laps)`, `OFF | MY BEST | TEACHER` toggle with inline Export/Import JSON/code, and translucent cyan/amber holographic 3D ghost vehicle with `GHOST` sprite.
+- **Shockwave 3x Overdrive & `SCHOLAR` Badge (`src/physics/racer.js`, `src/world/track.js`, `src/ui/leaderboard.js`)**: 3+ consecutive correct gates trigger a 3s `SHOCKWAVE 3X!` overdrive (magenta/amber flames, FOV widen, pothole/mud slowdown immunity), and 100% gate accuracy awards `SCHOLAR` persisted as `scholar: true`.
+- **Bottom-Left 2D Minimap & Split Deltas (`src/ui/index.js`, `src/main.js`)**: Spline-sampled (`getTrackPointAt`) minimap with start/finish tick, gate markers, and Player/Rivals/Ghost dots, plus ~2.2s `tabular-nums` split-time deltas at gates and lap sectors.
