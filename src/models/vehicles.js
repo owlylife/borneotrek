@@ -764,7 +764,10 @@ export function createMalaysianVehicleMesh(spec, isPlayer = false) {
         clearcoatRoughness: 0.06,
         reflectivity: 0.9,
         envMapIntensity: 1.35,
-        side: THREE.DoubleSide
+        side: THREE.DoubleSide,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2
     });
 
     const darkGrilleMat = new THREE.MeshStandardMaterial({
@@ -976,7 +979,7 @@ export function createMalaysianVehicleMesh(spec, isPlayer = false) {
     };
 
     // Flush angled side windows + thin matte-black B/C/D pillars locked to exact cabin tumblehome
-    const addTumblehomeSideWindows = (dloPts, cabinBaseW, beltY, roofY, tumblehome, bPillarZs = [], chromeTrim = false) => {
+    const addTumblehomeSideWindows = (dloPts, cabinBaseW, beltY, roofY, tumblehome, bPillarZs = [], chromeTrim = false, planTaper = activePlanTaper) => {
         const dloShape = new THREE.Shape();
         dloShape.moveTo(dloPts[0][0], dloPts[0][1]);
         for (let i = 1; i < dloPts.length; i++) {
@@ -1011,29 +1014,40 @@ export function createMalaysianVehicleMesh(spec, isPlayer = false) {
                 const wy = pos.getY(i) + cY;
                 const wz = pos.getZ(i) + cZ;
                 const th = evalTumblehome(wy, beltY, roofY, tumblehome);
-                const ps = evalPlanShape(wz, 1.0, noseZ, tailZ, activePlanTaper);
-                pos.setX(i, vx + side * (baseHalfW * th * ps.widthScale + 0.010));
+                const ps = evalPlanShape(wz, 1.0, noseZ, tailZ, planTaper);
+                pos.setX(i, vx + side * (baseHalfW * th * ps.widthScale + 0.016));
             }
             gGeo.computeVertexNormals();
             computeCreasedNormals(gGeo, 0.68);
             addPart(gGeo, glassMat, 0, cY, cZ, 0, 0, 0, false);
 
+            const xAt = (y, z, off) => side * (baseHalfW * evalTumblehome(y, beltY, roofY, tumblehome) * evalPlanShape(z, 1.0, noseZ, tailZ, planTaper).widthScale + off);
+
             // Thin beltline weatherstrip molding
             const zStart = dloPts[0][0], zEnd = dloPts[1][0];
             const yStart = dloPts[0][1], yEnd = dloPts[1][1];
-            const xSill = side * (baseHalfW * evalTumblehome((yStart + yEnd) * 0.5, beltY, roofY, tumblehome) + 0.016);
+            const yMid = (yStart + yEnd) * 0.5;
+            const zMid = (zStart + zEnd) * 0.5;
             addPart(
-                createTubeGeo([[xSill, yStart, zStart], [xSill, (yStart + yEnd) * 0.5, (zStart + zEnd) * 0.5], [xSill, yEnd, zEnd]], 0.011, 10, 6),
+                createTubeGeo([
+                    [xAt(yStart, zStart, 0.022), yStart, zStart],
+                    [xAt(yMid, zMid, 0.022), yMid, zMid],
+                    [xAt(yEnd, zEnd, 0.022), yEnd, zEnd]
+                ], 0.011, 10, 6),
                 chromeTrim ? chromeMat : glossBlackMat,
                 0, 0, 0, 0, 0, 0, false
             );
 
             // Thin flush B/C/D window divider pillars angled at exact tumblehome slope
             bPillarZs.forEach(bp => {
-                const xBot = side * (baseHalfW * evalTumblehome(bp.y1, beltY, roofY, tumblehome) + 0.016);
-                const xTop = side * (baseHalfW * evalTumblehome(bp.y2, beltY, roofY, tumblehome) + 0.016);
+                const yMidP = (bp.y1 + bp.y2) * 0.5;
+                const zMidP = (bp.z1 + bp.z2) * 0.5;
                 addPart(
-                    createTubeGeo([[xBot, bp.y1, bp.z1], [(xBot + xTop) * 0.5, (bp.y1 + bp.y2) * 0.5, (bp.z1 + bp.z2) * 0.5], [xTop, bp.y2, bp.z2]], 0.018, 8, 6),
+                    createTubeGeo([
+                        [xAt(bp.y1, bp.z1, 0.022), bp.y1, bp.z1],
+                        [xAt(yMidP, zMidP, 0.022), yMidP, zMidP],
+                        [xAt(bp.y2, bp.z2, 0.022), bp.y2, bp.z2]
+                    ], 0.018, 8, 6),
                     glossBlackMat,
                     0, 0, 0, 0, 0, 0, false
                 );
@@ -1195,6 +1209,7 @@ export function createMalaysianVehicleMesh(spec, isPlayer = false) {
         const hoodY = H * 0.565;
         const roofY = H * 0.985;
         const tumblehome = 0.21;
+        const cabinPlanTaper = activePlanTaper * 0.5;
         const cabinBaseW = bodyW * 0.96;
         roofTopY = roofY + 0.064;
 
@@ -1239,13 +1254,14 @@ export function createMalaysianVehicleMesh(spec, isPlayer = false) {
             roofRearZ + 0.28, roofY + 0.012,
             roofRearZ + 0.04, roofY - 0.008
         );
-        cabinShape.quadraticCurveTo(roofRearZ - 0.02, roofY - 0.03, cabRearZ, beltY + 0.025);
+        cabinShape.quadraticCurveTo(roofRearZ - 0.005, roofY - 0.016, roofRearZ - 0.01, roofY - 0.045);
+        cabinShape.lineTo(cabRearZ, beltY + 0.025);
         cabinShape.closePath();
 
         addCenteredSection(cabinShape, cabinBaseW, {
             beltY, roofY, groundY, noseZ, tailZ,
             wheelFrontZ: null, wheelRearZ: null, archR: archRadius,
-            tumblehome, planTaper: activePlanTaper * 0.5, rockerTuck: 0, crown: 0.026,
+            tumblehome, planTaper: cabinPlanTaper, rockerTuck: 0, crown: 0.026,
             shoulderCrease: 0, archBlister: 0, refFullWidth: cabinBaseW
         }, bodyMat);
 
@@ -1294,15 +1310,17 @@ export function createMalaysianVehicleMesh(spec, isPlayer = false) {
         addPart(createFlushWindshieldGeo({
             zBottom: cabFrontZ - 0.01, yBottom: hoodY + 0.035,
             zTop: roofFrontZ + 0.04, yTop: roofY - 0.035,
-            cabinBaseW, beltY, roofY, tumblehome, noseZ, tailZ, planTaper: activePlanTaper,
-            crown: 0.026, widthFracBottom: 0.85, widthFracTop: 0.86, isRear: false, proudOffset: 0.050
+            cabinBaseW, beltY, roofY, tumblehome, noseZ, tailZ, planTaper: cabinPlanTaper,
+            crown: 0.026, widthFracBottom: 0.85, widthFracTop: 0.86, isRear: false, proudOffset: 0.052
         }), glassMat, 0, 0, 0, 0, 0, 0, false);
 
         addPart(createFlushWindshieldGeo({
-            zBottom: cabRearZ, yBottom: beltY + 0.045,
-            zTop: roofRearZ + 0.02, yTop: roofY - 0.035,
-            cabinBaseW, beltY, roofY, tumblehome, noseZ, tailZ, planTaper: activePlanTaper,
-            crown: 0.026, widthFracBottom: 0.82, widthFracTop: 0.84, isRear: true, proudOffset: 0.050
+            zBottom: THREE.MathUtils.lerp(cabRearZ, roofRearZ - 0.01, 0.04),
+            yBottom: THREE.MathUtils.lerp(beltY + 0.025, roofY - 0.045, 0.04),
+            zTop: THREE.MathUtils.lerp(cabRearZ, roofRearZ - 0.01, 0.96),
+            yTop: THREE.MathUtils.lerp(beltY + 0.025, roofY - 0.045, 0.96),
+            cabinBaseW, beltY, roofY, tumblehome, noseZ, tailZ, planTaper: cabinPlanTaper,
+            crown: 0.026, widthFracBottom: 0.82, widthFracTop: 0.84, isRear: true, proudOffset: 0.056
         }), glassMat, 0, 0, 0, 0, 0, 0, false);
 
         addWindshieldCowlAndWipers(cabFrontZ + 0.02, hoodY + 0.020, cabinBaseW * 0.78);
@@ -1315,7 +1333,7 @@ export function createMalaysianVehicleMesh(spec, isPlayer = false) {
             [roofFrontZ - 0.25, roofY - 0.022, roofRearZ + 0.22, roofY - 0.024, roofRearZ + 0.08, roofY - 0.035]
         ], cabinBaseW, beltY, roofY, tumblehome, [
             { z1: midDoorZ, y1: (hoodY + 0.035 + beltY + 0.045) * 0.5, z2: midDoorZ - 0.02, y2: roofY - 0.03 }
-        ]);
+        ], false, cabinPlanTaper);
 
         // Lower Front Bumper Valance
         addPart(createCurvedBevelPanelGeo(noseW * 0.90, 0.16, 0.044, 0.026, 0.032), plasticMat, 0, groundY + 0.14, zNoseAt(noseW * 0.44) + 0.004);
@@ -1520,6 +1538,7 @@ export function createMalaysianVehicleMesh(spec, isPlayer = false) {
         const hoodY = H * 0.585;
         const roofY = H * 0.99;
         const tumblehome = isJimny ? 0.09 : 0.12; // Classic upright off-road greenhouse
+        const cabinPlanTaper = activePlanTaper * 0.4;
         const cabinBaseW = bodyW * 0.95;
         roofTopY = roofY + 0.058;
 
@@ -1568,7 +1587,7 @@ export function createMalaysianVehicleMesh(spec, isPlayer = false) {
         addCenteredSection(boxCabinShape, cabinBaseW, {
             beltY, roofY, groundY, noseZ, tailZ,
             wheelFrontZ: null, wheelRearZ: null, archR: archRadius,
-            tumblehome, planTaper: activePlanTaper * 0.4, rockerTuck: 0, crown: 0.018,
+            tumblehome, planTaper: cabinPlanTaper, rockerTuck: 0, crown: 0.018,
             shoulderCrease: 0, archBlister: 0, refFullWidth: cabinBaseW
         }, bodyMat);
 
@@ -1578,15 +1597,17 @@ export function createMalaysianVehicleMesh(spec, isPlayer = false) {
         addPart(createFlushWindshieldGeo({
             zBottom: wsBaseZ - 0.01, yBottom: hoodY + 0.035,
             zTop: roofFrontZ + 0.03, yTop: roofY - 0.030,
-            cabinBaseW, beltY, roofY, tumblehome, noseZ, tailZ, planTaper: activePlanTaper,
-            crown: 0.018, widthFracBottom: 0.86, widthFracTop: 0.87, isRear: false, proudOffset: 0.046
+            cabinBaseW, beltY, roofY, tumblehome, noseZ, tailZ, planTaper: cabinPlanTaper,
+            crown: 0.018, widthFracBottom: 0.86, widthFracTop: 0.87, isRear: false, proudOffset: 0.052
         }), glassMat, 0, 0, 0, 0, 0, 0, false);
 
         addPart(createFlushWindshieldGeo({
-            zBottom: tailZ + 0.06, yBottom: beltY + 0.045,
-            zTop: roofRearZ - 0.01, yTop: roofY - 0.040,
-            cabinBaseW, beltY, roofY, tumblehome, noseZ, tailZ, planTaper: activePlanTaper,
-            crown: 0.018, widthFracBottom: 0.82, widthFracTop: 0.84, isRear: true, proudOffset: 0.046
+            zBottom: THREE.MathUtils.lerp(tailZ + 0.05, roofRearZ - 0.03, 0.04),
+            yBottom: THREE.MathUtils.lerp(beltY + 0.025, roofY - 0.04, 0.04),
+            zTop: THREE.MathUtils.lerp(tailZ + 0.05, roofRearZ - 0.03, 0.96),
+            yTop: THREE.MathUtils.lerp(beltY + 0.025, roofY - 0.04, 0.96),
+            cabinBaseW, beltY, roofY, tumblehome, noseZ, tailZ, planTaper: cabinPlanTaper,
+            crown: 0.018, widthFracBottom: 0.82, widthFracTop: 0.84, isRear: true, proudOffset: 0.056
         }), glassMat, 0, 0, 0, 0, 0, 0, false);
 
         addWindshieldCowlAndWipers(wsBaseZ + 0.02, hoodY + 0.020, cabinBaseW * 0.78);
@@ -1599,7 +1620,7 @@ export function createMalaysianVehicleMesh(spec, isPlayer = false) {
         ], cabinBaseW, beltY, roofY, tumblehome, [
             { z1: 0.02, y1: beltY + 0.035, z2: 0.00, y2: roofY - 0.03 },
             { z1: -WB * 0.36, y1: beltY + 0.04, z2: -WB * 0.38, y2: roofY - 0.03 }
-        ]);
+        ], false, cabinPlanTaper);
 
         // Chunky Matte-Black Front & Rear Off-Road Bumpers (no floating side-step tubes)
         addPart(createCurvedBevelPanelGeo(bodyW * 0.96, 0.20, 0.13, 0.028, 0.020), plasticMat, 0, groundY + 0.15, zNoseAt(0) + 0.018);
@@ -1697,6 +1718,7 @@ export function createMalaysianVehicleMesh(spec, isPlayer = false) {
         const hoodY = H * (isCoupeSUV ? 0.548 : 0.530);
         const roofY = H * 0.99;
         const tumblehome = isCoupeSUV ? 0.23 : 0.20;
+        const cabinPlanTaper = activePlanTaper * 0.6;
         const cabinBaseW = bodyW * 0.96;
         roofTopY = roofY + 0.062;
 
@@ -1731,6 +1753,7 @@ export function createMalaysianVehicleMesh(spec, isPlayer = false) {
         addHoodPowerDome(wsBaseZ + 0.05, noseZ - 0.24, hoodY + 0.018, hoodY - 0.004, W * 0.50);
 
         // SECTION 3: Separate Tumblehome Greenhouse Cabin (~78% roof width)
+        const suvRearTopY = roofY - (isCoupeSUV ? 0.048 : 0.030);
         const suvCabinShape = new THREE.Shape();
         suvCabinShape.moveTo(tailZ + 0.06, beltY - 0.04);
         suvCabinShape.lineTo(wsBaseZ + 0.04, hoodY - 0.02);
@@ -1740,23 +1763,19 @@ export function createMalaysianVehicleMesh(spec, isPlayer = false) {
         suvCabinShape.bezierCurveTo(
             roofFrontZ - 0.45, roofY + 0.016,
             roofRearZ + 0.45, roofY + 0.004,
-            roofRearZ, roofY - (isCoupeSUV ? 0.048 : 0.030)
+            roofRearZ, suvRearTopY
         );
-        suvCabinShape.bezierCurveTo(
-            roofRearZ - (isCoupeSUV ? 0.22 : 0.10), roofY - 0.13,
-            tailZ + 0.12, beltY + 0.16,
-            tailZ + 0.05, beltY + 0.025
-        );
+        suvCabinShape.lineTo(tailZ + 0.05, beltY + 0.025);
         suvCabinShape.closePath();
 
         addCenteredSection(suvCabinShape, cabinBaseW, {
             beltY, roofY, groundY, noseZ, tailZ,
             wheelFrontZ: null, wheelRearZ: null, archR: archRadius,
-            tumblehome, planTaper: activePlanTaper * 0.6, rockerTuck: 0, crown: 0.026,
+            tumblehome, planTaper: cabinPlanTaper, rockerTuck: 0, crown: 0.026,
             shoulderCrease: 0, archBlister: 0, refFullWidth: cabinBaseW
         }, bodyMat);
 
-        addRoofCap(roofRearZ + 0.02, roofFrontZ - 0.05, roofY - (isCoupeSUV ? 0.048 : 0.030), roofY + 0.014, roofY - 0.006, cabinBaseW, beltY, roofY, tumblehome, roofMat);
+        addRoofCap(roofRearZ + 0.02, roofFrontZ - 0.05, suvRearTopY, roofY + 0.014, roofY - 0.006, cabinBaseW, beltY, roofY, tumblehome, roofMat);
 
         // Two-tone black A-pillars seated tightly into cabin A-pillar contour
         if (spec.roofColor) {
@@ -1771,15 +1790,17 @@ export function createMalaysianVehicleMesh(spec, isPlayer = false) {
         addPart(createFlushWindshieldGeo({
             zBottom: wsBaseZ - 0.01, yBottom: hoodY + 0.035,
             zTop: roofFrontZ + 0.04, yTop: roofY - 0.035,
-            cabinBaseW, beltY, roofY, tumblehome, noseZ, tailZ, planTaper: activePlanTaper,
-            crown: 0.026, widthFracBottom: 0.85, widthFracTop: 0.86, isRear: false, proudOffset: 0.050
+            cabinBaseW, beltY, roofY, tumblehome, noseZ, tailZ, planTaper: cabinPlanTaper,
+            crown: 0.026, widthFracBottom: 0.85, widthFracTop: 0.86, isRear: false, proudOffset: 0.052
         }), glassMat, 0, 0, 0, 0, 0, 0, false);
 
         addPart(createFlushWindshieldGeo({
-            zBottom: tailZ + 0.07, yBottom: beltY + 0.045,
-            zTop: roofRearZ - 0.01, yTop: roofY - (isCoupeSUV ? 0.058 : 0.045),
-            cabinBaseW, beltY, roofY, tumblehome, noseZ, tailZ, planTaper: activePlanTaper,
-            crown: 0.026, widthFracBottom: 0.82, widthFracTop: 0.84, isRear: true, proudOffset: 0.050
+            zBottom: THREE.MathUtils.lerp(tailZ + 0.05, roofRearZ, 0.04),
+            yBottom: THREE.MathUtils.lerp(beltY + 0.025, suvRearTopY, 0.04),
+            zTop: THREE.MathUtils.lerp(tailZ + 0.05, roofRearZ, 0.95),
+            yTop: THREE.MathUtils.lerp(beltY + 0.025, suvRearTopY, 0.95),
+            cabinBaseW, beltY, roofY, tumblehome, noseZ, tailZ, planTaper: cabinPlanTaper,
+            crown: 0.026, widthFracBottom: 0.82, widthFracTop: 0.84, isRear: true, proudOffset: 0.056
         }), glassMat, 0, 0, 0, 0, 0, 0, false);
 
         addWindshieldCowlAndWipers(wsBaseZ + 0.02, hoodY + 0.020, cabinBaseW * 0.78);
@@ -1792,7 +1813,7 @@ export function createMalaysianVehicleMesh(spec, isPlayer = false) {
         ], cabinBaseW, beltY, roofY, tumblehome, [
             { z1: 0.02, y1: (hoodY + 0.035 + beltY + 0.045) * 0.5, z2: -0.02, y2: roofY - 0.03 },
             { z1: -WB * 0.34, y1: beltY + 0.042, z2: -WB * 0.38, y2: roofY - 0.038 }
-        ], isX70 || isOmoda);
+        ], isX70 || isOmoda, cabinPlanTaper);
 
         const wsTopW = cabinBaseW * evalTumblehome(roofY - 0.04, beltY, roofY, tumblehome) * 0.90;
         addPart(createCurvedBevelPanelGeo(wsTopW, 0.18, 0.030, 0.02, -0.024), spec.roofColor ? glossBlackMat : bodyMat, 0, roofTopY - 0.045, roofRearZ - 0.09, Math.PI * 0.44, 0, 0);
@@ -1976,6 +1997,7 @@ export function createMalaysianVehicleMesh(spec, isPlayer = false) {
         const hoodY = H * 0.515;
         const roofY = H * 0.99;
         const tumblehome = 0.21;
+        const cabinPlanTaper = activePlanTaper * 0.6;
         const cabinBaseW = bodyW * 0.96;
         roofTopY = roofY + 0.062;
 
@@ -2010,6 +2032,7 @@ export function createMalaysianVehicleMesh(spec, isPlayer = false) {
         addHoodPowerDome(wsBaseZ + 0.04, noseZ - 0.22, hoodY + 0.018, hoodY - 0.004, W * 0.48);
 
         // SECTION 3: Tumblehome Greenhouse Cabin
+        const hatchRearTopY = roofY - 0.032;
         const hatchCabinShape = new THREE.Shape();
         hatchCabinShape.moveTo(tailZ + 0.05, beltY - 0.04);
         hatchCabinShape.lineTo(wsBaseZ + 0.03, hoodY - 0.02);
@@ -2019,36 +2042,34 @@ export function createMalaysianVehicleMesh(spec, isPlayer = false) {
         hatchCabinShape.bezierCurveTo(
             roofFrontZ - 0.42, roofY + 0.015,
             roofRearZ + 0.42, roofY + 0.005,
-            roofRearZ, roofY - 0.032
+            roofRearZ, hatchRearTopY
         );
-        hatchCabinShape.bezierCurveTo(
-            roofRearZ - 0.10, roofY - 0.13,
-            tailZ + 0.09, beltY + 0.14,
-            tailZ + 0.04, beltY + 0.025
-        );
+        hatchCabinShape.lineTo(tailZ + 0.04, beltY + 0.025);
         hatchCabinShape.closePath();
 
         addCenteredSection(hatchCabinShape, cabinBaseW, {
             beltY, roofY, groundY, noseZ, tailZ,
             wheelFrontZ: null, wheelRearZ: null, archR: archRadius,
-            tumblehome, planTaper: activePlanTaper * 0.6, rockerTuck: 0, crown: 0.024,
+            tumblehome, planTaper: cabinPlanTaper, rockerTuck: 0, crown: 0.024,
             shoulderCrease: 0, archBlister: 0, refFullWidth: cabinBaseW
         }, bodyMat);
 
-        addRoofCap(roofRearZ + 0.02, roofFrontZ - 0.05, roofY - 0.032, roofY + 0.012, roofY - 0.006, cabinBaseW, beltY, roofY, tumblehome, roofMat);
+        addRoofCap(roofRearZ + 0.02, roofFrontZ - 0.05, hatchRearTopY, roofY + 0.012, roofY - 0.006, cabinBaseW, beltY, roofY, tumblehome, roofMat);
 
         addPart(createFlushWindshieldGeo({
             zBottom: wsBaseZ - 0.01, yBottom: hoodY + 0.035,
             zTop: roofFrontZ + 0.04, yTop: roofY - 0.035,
-            cabinBaseW, beltY, roofY, tumblehome, noseZ, tailZ, planTaper: activePlanTaper,
-            crown: 0.024, widthFracBottom: 0.85, widthFracTop: 0.86, isRear: false, proudOffset: 0.050
+            cabinBaseW, beltY, roofY, tumblehome, noseZ, tailZ, planTaper: cabinPlanTaper,
+            crown: 0.024, widthFracBottom: 0.85, widthFracTop: 0.86, isRear: false, proudOffset: 0.052
         }), glassMat, 0, 0, 0, 0, 0, 0, false);
 
         addPart(createFlushWindshieldGeo({
-            zBottom: tailZ + 0.05, yBottom: beltY + 0.045,
-            zTop: roofRearZ - 0.01, yTop: roofY - 0.045,
-            cabinBaseW, beltY, roofY, tumblehome, noseZ, tailZ, planTaper: activePlanTaper,
-            crown: 0.024, widthFracBottom: 0.82, widthFracTop: 0.84, isRear: true, proudOffset: 0.050
+            zBottom: THREE.MathUtils.lerp(tailZ + 0.04, roofRearZ, 0.04),
+            yBottom: THREE.MathUtils.lerp(beltY + 0.025, hatchRearTopY, 0.04),
+            zTop: THREE.MathUtils.lerp(tailZ + 0.04, roofRearZ, 0.95),
+            yTop: THREE.MathUtils.lerp(beltY + 0.025, hatchRearTopY, 0.95),
+            cabinBaseW, beltY, roofY, tumblehome, noseZ, tailZ, planTaper: cabinPlanTaper,
+            crown: 0.024, widthFracBottom: 0.82, widthFracTop: 0.84, isRear: true, proudOffset: 0.056
         }), glassMat, 0, 0, 0, 0, 0, 0, false);
 
         addWindshieldCowlAndWipers(wsBaseZ + 0.02, hoodY + 0.020, cabinBaseW * 0.78);
@@ -2060,7 +2081,7 @@ export function createMalaysianVehicleMesh(spec, isPlayer = false) {
             [roofFrontZ - 0.34, roofY - 0.018, roofRearZ + 0.34, roofY - 0.022, roofRearZ + 0.08, roofY - 0.040]
         ], cabinBaseW, beltY, roofY, tumblehome, [
             { z1: 0.03, y1: (hoodY + 0.035 + beltY + 0.045) * 0.5, z2: 0.00, y2: roofY - 0.03 }
-        ]);
+        ], false, cabinPlanTaper);
 
         const wsTopW = cabinBaseW * evalTumblehome(roofY - 0.04, beltY, roofY, tumblehome) * 0.88;
         addPart(createCurvedBevelPanelGeo(wsTopW, 0.16, 0.028, 0.018, -0.022), isMyvi ? glossBlackMat : bodyMat, 0, roofTopY - 0.04, roofRearZ - 0.08, Math.PI * 0.44, 0, 0);
@@ -2123,6 +2144,7 @@ export function createMalaysianVehicleMesh(spec, isPlayer = false) {
         const hoodY = H * (isCivic ? 0.525 : (isS70 ? 0.520 : 0.505));
         const roofY = H * 0.99;
         const tumblehome = isSportSedan ? 0.22 : 0.20;
+        const cabinPlanTaper = activePlanTaper * 0.6;
         const cabinBaseW = bodyW * 0.96;
         roofTopY = roofY + 0.060;
 
@@ -2160,6 +2182,7 @@ export function createMalaysianVehicleMesh(spec, isPlayer = false) {
         addHoodPowerDome(wsBaseZ + 0.04, noseZ - 0.24, hoodY + 0.018, hoodY - 0.004, W * 0.48);
 
         // SECTION 3: Separate Tumblehome Greenhouse Cabin (fastback sweep on S70 RS & Civic RS)
+        const sedanRearTopY = roofY - 0.024;
         const sedanCabinShape = new THREE.Shape();
         sedanCabinShape.moveTo(trunkStartZ, beltY - 0.04);
         sedanCabinShape.lineTo(wsBaseZ + 0.04, hoodY - 0.02);
@@ -2169,36 +2192,34 @@ export function createMalaysianVehicleMesh(spec, isPlayer = false) {
         sedanCabinShape.bezierCurveTo(
             roofFrontZ - 0.36, roofY + 0.015,
             roofRearZ + 0.30, roofY + 0.010,
-            roofRearZ, roofY - 0.024
+            roofRearZ, sedanRearTopY
         );
-        sedanCabinShape.bezierCurveTo(
-            roofRearZ - 0.18, roofY - 0.09,
-            trunkStartZ + 0.14, beltY + 0.08,
-            trunkStartZ, beltY + 0.045
-        );
+        sedanCabinShape.lineTo(trunkStartZ, beltY + 0.045);
         sedanCabinShape.closePath();
 
         addCenteredSection(sedanCabinShape, cabinBaseW, {
             beltY, roofY, groundY, noseZ, tailZ,
             wheelFrontZ: null, wheelRearZ: null, archR: archRadius,
-            tumblehome, planTaper: activePlanTaper * 0.6, rockerTuck: 0, crown: 0.024,
+            tumblehome, planTaper: cabinPlanTaper, rockerTuck: 0, crown: 0.024,
             shoulderCrease: 0, archBlister: 0, refFullWidth: cabinBaseW
         }, bodyMat);
 
-        addRoofCap(roofRearZ + 0.02, roofFrontZ - 0.05, roofY - 0.024, roofY + 0.012, roofY - 0.006, cabinBaseW, beltY, roofY, tumblehome, roofMat);
+        addRoofCap(roofRearZ + 0.02, roofFrontZ - 0.05, sedanRearTopY, roofY + 0.012, roofY - 0.006, cabinBaseW, beltY, roofY, tumblehome, roofMat);
 
         addPart(createFlushWindshieldGeo({
             zBottom: wsBaseZ - 0.01, yBottom: hoodY + 0.035,
             zTop: roofFrontZ + 0.04, yTop: roofY - 0.035,
-            cabinBaseW, beltY, roofY, tumblehome, noseZ, tailZ, planTaper: activePlanTaper,
-            crown: 0.024, widthFracBottom: 0.85, widthFracTop: 0.86, isRear: false, proudOffset: 0.050
+            cabinBaseW, beltY, roofY, tumblehome, noseZ, tailZ, planTaper: cabinPlanTaper,
+            crown: 0.024, widthFracBottom: 0.85, widthFracTop: 0.86, isRear: false, proudOffset: 0.052
         }), glassMat, 0, 0, 0, 0, 0, 0, false);
 
         addPart(createFlushWindshieldGeo({
-            zBottom: trunkStartZ + 0.02, yBottom: beltY + 0.045,
-            zTop: roofRearZ - 0.01, yTop: roofY - 0.036,
-            cabinBaseW, beltY, roofY, tumblehome, noseZ, tailZ, planTaper: activePlanTaper,
-            crown: 0.024, widthFracBottom: 0.82, widthFracTop: 0.84, isRear: true, proudOffset: 0.050
+            zBottom: THREE.MathUtils.lerp(trunkStartZ, roofRearZ, 0.04),
+            yBottom: THREE.MathUtils.lerp(beltY + 0.045, sedanRearTopY, 0.04),
+            zTop: THREE.MathUtils.lerp(trunkStartZ, roofRearZ, 0.95),
+            yTop: THREE.MathUtils.lerp(beltY + 0.045, sedanRearTopY, 0.95),
+            cabinBaseW, beltY, roofY, tumblehome, noseZ, tailZ, planTaper: cabinPlanTaper,
+            crown: 0.024, widthFracBottom: 0.82, widthFracTop: 0.84, isRear: true, proudOffset: 0.056
         }), glassMat, 0, 0, 0, 0, 0, 0, false);
 
         addWindshieldCowlAndWipers(wsBaseZ + 0.02, hoodY + 0.020, cabinBaseW * 0.78);
@@ -2210,7 +2231,7 @@ export function createMalaysianVehicleMesh(spec, isPlayer = false) {
             [roofFrontZ - 0.30, roofY - 0.018, roofRearZ + 0.24, roofY - 0.020, roofRearZ + 0.04, roofY - 0.035]
         ], cabinBaseW, beltY, roofY, tumblehome, [
             { z1: -0.08, y1: (hoodY + 0.035 + beltY + 0.045) * 0.5, z2: -0.11, y2: roofY - 0.03 }
-        ], isS70);
+        ], isS70, cabinPlanTaper);
 
         if (isS70) {
             // Proton S70 RS 1.5T
