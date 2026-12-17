@@ -1,3 +1,6 @@
+import { SABAH_STAGES, WEATHER_PRESETS } from '../data/stages.js';
+import { GATE_PACKS } from '../data/gatePacks.js';
+
 export const ICONS = {
     ute: `<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 15h2m16 0h2v-4l-4-1-3-4H8L6 10H2v5"/><path d="M9 15h6"/><circle cx="6.5" cy="16.5" r="2.2"/><circle cx="17.5" cy="16.5" r="2.2"/></svg>`,
     suv: `<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 15h2m16 0h2v-3.5l-3-1.5-2.5-4h-9L5 10l-3 1.5V15"/><path d="M9 15h6"/><circle cx="6.5" cy="16.5" r="2.2"/><circle cx="17.5" cy="16.5" r="2.2"/></svg>`,
@@ -19,6 +22,7 @@ export const ICONS = {
     math: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 4H6l6 8-6 8h12"/></svg>`,
     chevLeft: `<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>`,
     chevRight: `<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>`,
+    chevDown: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>`,
     trophy: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>`,
     close: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`,
     refresh: `<svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>`,
@@ -29,15 +33,212 @@ export const ICONS = {
     rotatePhone: `<svg class="w-16 h-16 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2" width="10" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>`,
     fullscreenEnter: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>`,
     fullscreenExit: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v3a2 2 0 0 1-2 2H3"/><path d="M21 8h-3a2 2 0 0 1-2-2V3"/><path d="M3 16h3a2 2 0 0 1 2 2v3"/><path d="M16 21v-3a2 2 0 0 1 2-2h3"/></svg>`,
-    settings: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`
+    settings: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`,
+    multiplayer: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>`,
+    tv: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><polyline points="17 2 12 7 7 2"/></svg>`,
+    copy: `<svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`,
+    map: `<svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>`,
+    weather: `<svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>`
 };
+
+function uiSanitizeHex(raw, fallback = '#ff4d00') {
+    if (typeof raw === 'number' && Number.isFinite(raw)) {
+        return `#${Math.max(0, Math.min(0xffffff, Math.floor(raw))).toString(16).padStart(6, '0')}`;
+    }
+    if (typeof raw === 'string') {
+        const trimmed = raw.trim();
+        if (/^#[0-9a-fA-F]{6}$/.test(trimmed)) return trimmed;
+    }
+    return fallback;
+}
+
+export function uiHexToRgba(hex, alpha = 0.3) {
+    const clean = uiSanitizeHex(hex, '#ff4d00').slice(1);
+    const r = parseInt(clean.slice(0, 2), 16);
+    const g = parseInt(clean.slice(2, 4), 16);
+    const b = parseInt(clean.slice(4, 6), 16);
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+export function getCarCardThumbSvg(vehicle, className = 'car-thumb-svg') {
+    const v = vehicle || {};
+    const bodyHex = uiSanitizeHex(v.colorHex || v.bodyColor, '#ff4d00');
+    const roofHex = v.roofColor !== null && v.roofColor !== undefined
+        ? uiSanitizeHex(v.roofColor, bodyHex)
+        : bodyHex;
+    const hasTwoTone = roofHex.toLowerCase() !== bodyHex.toLowerCase();
+    const archetype = v.archetype || (v.cat === 'ute' ? 'ute' : (v.cat === 'suv' ? 'suv' : 'sedan'));
+    const rimHex = v.caliperColor ? uiSanitizeHex(v.caliperColor, '#00e5ff') : '#94a3b8';
+
+    let bodyPaths = '';
+    let wheels = '';
+
+    if (archetype === 'ute') {
+        bodyPaths = `
+            <path d="M9 28 L12 22 L43 22 L47 12 L72 12 L84 20 L107 22 L111 26 L110 31 L100 31 A9 9 0 0 0 82 31 L38 31 A9 9 0 0 0 20 31 L9 31 Z" fill="${bodyHex}" stroke="#0b0e14" stroke-width="1.3" stroke-linejoin="round"/>
+            ${hasTwoTone ? `<path d="M46 13.2 L71.5 13.2 L81 19.5 L47.5 19.5 Z" fill="${roofHex}" stroke="#0b0e14" stroke-width="0.9"/>` : ''}
+            <path d="M49 14.5 L60 14.5 L60 21 L47.5 21 Z" fill="#0d1520" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="0.7"/>
+            <path d="M62.5 14.5 L71 14.5 L79.5 20.5 L62.5 21 Z" fill="#0d1520" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="0.7"/>
+            <path d="M13 22 L43 22 L45 14.5" fill="none" stroke="#1e293b" stroke-width="1.7" stroke-linecap="round"/>
+            <rect x="105" y="23.5" width="5" height="2.4" fill="#fef08a"/>
+            <rect x="9.5" y="23" width="3.5" height="3" fill="#ff2e55"/>
+        `;
+        wheels = `
+            <g><circle cx="29" cy="31.5" r="8.2" fill="#0b0e14" stroke="#334155" stroke-width="1.2"/><circle cx="29" cy="31.5" r="4.3" fill="#475569"/><circle cx="29" cy="31.5" r="1.7" fill="${rimHex}"/></g>
+            <g><circle cx="91" cy="31.5" r="8.2" fill="#0b0e14" stroke="#334155" stroke-width="1.2"/><circle cx="91" cy="31.5" r="4.3" fill="#475569"/><circle cx="91" cy="31.5" r="1.7" fill="${rimHex}"/></g>
+        `;
+    } else if (archetype === 'offroad_box') {
+        bodyPaths = `
+            <rect x="11" y="18" width="5" height="10" rx="1" fill="#111827" stroke="#334155" stroke-width="0.9"/>
+            <path d="M16 30 L17 12 L75 11.5 L83 20.5 L105 22 L108 26 L107 31 L98 31 A8.5 8.5 0 0 0 81 31 L39 31 A8.5 8.5 0 0 0 22 31 L16 31 Z" fill="${bodyHex}" stroke="#0b0e14" stroke-width="1.3" stroke-linejoin="round"/>
+            ${hasTwoTone ? `<path d="M17.5 12 L74.5 11.8 L79 16 L17.5 16 Z" fill="${roofHex}"/>` : ''}
+            <rect x="21" y="14.2" width="16" height="6.8" fill="#0d1520" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="0.7"/>
+            <rect x="40" y="14.2" width="16" height="6.8" fill="#0d1520" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="0.7"/>
+            <path d="M59 14.2 L73.5 14.2 L79.5 21 L59 21 Z" fill="#0d1520" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="0.7"/>
+            <rect x="103" y="23.5" width="4.5" height="2.6" fill="#fef08a"/>
+            <rect x="16" y="24" width="3.5" height="2.8" fill="#ff2e55"/>
+        `;
+        wheels = `
+            <g><circle cx="30.5" cy="31.5" r="8" fill="#0b0e14" stroke="#334155" stroke-width="1.2"/><circle cx="30.5" cy="31.5" r="4.1" fill="#475569"/><circle cx="30.5" cy="31.5" r="1.6" fill="${rimHex}"/></g>
+            <g><circle cx="89.5" cy="31.5" r="8" fill="#0b0e14" stroke="#334155" stroke-width="1.2"/><circle cx="89.5" cy="31.5" r="4.1" fill="#475569"/><circle cx="89.5" cy="31.5" r="1.6" fill="${rimHex}"/></g>
+        `;
+    } else if (archetype === 'suv') {
+        bodyPaths = `
+            <path d="M12 29 L14 21 L23 12.5 L67 12 L84 20 L107 22.5 L110 27 L108 31.5 L99 31.5 A8 8 0 0 0 83 31.5 L38 31.5 A8 8 0 0 0 22 31.5 L12 31.5 Z" fill="${bodyHex}" stroke="#0b0e14" stroke-width="1.3" stroke-linejoin="round"/>
+            ${hasTwoTone ? `<path d="M23.5 12.5 L67 12 L81 19.5 L18 19.5 Z" fill="${roofHex}" stroke="#0b0e14" stroke-width="0.8"/>` : ''}
+            <path d="M21 19.5 L26 14.5 L42 14.5 L42 20.5 Z" fill="#0d1520" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="0.7"/>
+            <path d="M44.5 14.5 L65.5 14.5 L78.5 20.2 L44.5 20.5 Z" fill="#0d1520" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="0.7"/>
+            <rect x="103" y="23.8" width="5.5" height="2.2" fill="#fef08a"/>
+            <rect x="12.5" y="22.5" width="4" height="2.4" fill="#ff2e55"/>
+        `;
+        wheels = `
+            <g><circle cx="30" cy="32" r="7.4" fill="#0b0e14" stroke="#334155" stroke-width="1.2"/><circle cx="30" cy="32" r="4" fill="#475569"/><circle cx="30" cy="32" r="1.5" fill="${rimHex}"/></g>
+            <g><circle cx="91" cy="32" r="7.4" fill="#0b0e14" stroke="#334155" stroke-width="1.2"/><circle cx="91" cy="32" r="4" fill="#475569"/><circle cx="91" cy="32" r="1.5" fill="${rimHex}"/></g>
+        `;
+    } else if (archetype === 'hatchback') {
+        bodyPaths = `
+            <path d="M16 30 L17 21 L27 13.5 L64 13 L82 21 L104 23.5 L106 28 L104 32 L95 32 A7.5 7.5 0 0 0 80 32 L40 32 A7.5 7.5 0 0 0 25 32 L16 32 Z" fill="${bodyHex}" stroke="#0b0e14" stroke-width="1.3" stroke-linejoin="round"/>
+            ${hasTwoTone ? `<path d="M27.5 13.5 L64 13 L79 20.5 L22 20.5 Z" fill="${roofHex}"/>` : ''}
+            <path d="M25 20.2 L30 15.2 L45 15.2 L45 21 Z" fill="#0d1520" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="0.7"/>
+            <path d="M47.5 15.2 L62.5 15.2 L76 20.8 L47.5 21 Z" fill="#0d1520" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="0.7"/>
+            <rect x="99.5" y="24.5" width="5" height="2" fill="#fef08a"/>
+            <rect x="16.5" y="23" width="3.5" height="2.4" fill="#ff2e55"/>
+        `;
+        wheels = `
+            <g><circle cx="32.5" cy="32.5" r="6.8" fill="#0b0e14" stroke="#334155" stroke-width="1.2"/><circle cx="32.5" cy="32.5" r="3.6" fill="#475569"/><circle cx="32.5" cy="32.5" r="1.4" fill="${rimHex}"/></g>
+            <g><circle cx="87.5" cy="32.5" r="6.8" fill="#0b0e14" stroke="#334155" stroke-width="1.2"/><circle cx="87.5" cy="32.5" r="3.6" fill="#475569"/><circle cx="87.5" cy="32.5" r="1.4" fill="${rimHex}"/></g>
+        `;
+    } else {
+        // 'sedan'
+        bodyPaths = `
+            <path d="M10 30 L12 22.5 L25 21.5 L39 13.5 L69 13.5 L86 21 L108 23.5 L111 27.5 L108 32 L98 32 A7.5 7.5 0 0 0 83 32 L38 32 A7.5 7.5 0 0 0 23 32 L10 32 Z" fill="${bodyHex}" stroke="#0b0e14" stroke-width="1.3" stroke-linejoin="round"/>
+            ${hasTwoTone ? `<path d="M39.5 13.5 L69 13.5 L82 20.5 L29 20.5 Z" fill="${roofHex}" stroke="#0b0e14" stroke-width="0.7"/>` : ''}
+            <path d="M31 20.5 L41 15.3 L54 15.3 L54 21 Z" fill="#0d1520" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="0.7"/>
+            <path d="M56.5 15.3 L68 15.3 L81.5 21 L56.5 21 Z" fill="#0d1520" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="0.7"/>
+            <rect x="104" y="24.5" width="5.5" height="2" fill="#fef08a"/>
+            <rect x="10.5" y="23.5" width="4" height="2.3" fill="#ff2e55"/>
+        `;
+        wheels = `
+            <g><circle cx="30.5" cy="32.5" r="6.8" fill="#0b0e14" stroke="#334155" stroke-width="1.2"/><circle cx="30.5" cy="32.5" r="3.6" fill="#475569"/><circle cx="30.5" cy="32.5" r="1.4" fill="${rimHex}"/></g>
+            <g><circle cx="90.5" cy="32.5" r="6.8" fill="#0b0e14" stroke="#334155" stroke-width="1.2"/><circle cx="90.5" cy="32.5" r="3.6" fill="#475569"/><circle cx="90.5" cy="32.5" r="1.4" fill="${rimHex}"/></g>
+        `;
+    }
+
+    return `<svg class="${className}" viewBox="0 0 120 42" aria-hidden="true">
+        <ellipse cx="60" cy="38.5" rx="46" ry="2.6" fill="rgba(0,0,0,0.48)"/>
+        ${bodyPaths}
+        ${wheels}
+    </svg>`;
+}
+
+function uiBuildStagePillsHtml() {
+    const list = Array.isArray(SABAH_STAGES) && SABAH_STAGES.length
+        ? SABAH_STAGES
+        : [
+            { id: 'borneo_classic', shortName: 'BORNEO LOOP', name: 'BORNEO CLASSIC' },
+            { id: 'kundasang_hillclimb', shortName: 'KUNDASANG', name: 'KUNDASANG HILLCLIMB' },
+            { id: 'tongod_mud_trail', shortName: 'TONGOD MUD', name: 'TONGOD MUD TRAIL' }
+        ];
+    return list.map((s, i) => `
+        <button type="button" data-stage-id="${s.id}" title="${s.name || s.shortName}" class="a8-pill-btn ${i === 0 ? 'is-active' : ''}">
+            <span class="a8-unskew">${s.shortName || s.name}</span>
+        </button>
+    `).join('');
+}
+
+function uiBuildWeatherPillsHtml() {
+    const list = Array.isArray(WEATHER_PRESETS) && WEATHER_PRESETS.length
+        ? WEATHER_PRESETS
+        : [
+            { id: 'dusk', shortName: 'DUSK', name: 'GOLDEN DUSK' },
+            { id: 'morning_mist', shortName: 'MIST', name: 'MORNING MIST' },
+            { id: 'tropical_rain', shortName: 'RAIN', name: 'TROPICAL RAIN' }
+        ];
+    return list.map((w, i) => `
+        <button type="button" data-weather-id="${w.id}" title="${w.name || w.shortName}" class="a8-pill-btn a8-pill-cyan ${i === 0 ? 'is-active' : ''}">
+            <span class="a8-unskew">${w.shortName || w.name}</span>
+        </button>
+    `).join('');
+}
+
+function uiBuildGatePackPillsHtml() {
+    const list = Array.isArray(GATE_PACKS) && GATE_PACKS.length
+        ? GATE_PACKS
+        : [
+            { id: 'math_junior', shortLabel: 'MATH JR', label: 'Math Junior' },
+            { id: 'math_senior', shortLabel: 'MATH SR', label: 'Math Senior' },
+            { id: 'english_grammar', shortLabel: 'ENGLISH', label: 'English Grammar' },
+            { id: 'science_y6', shortLabel: 'SCIENCE', label: 'Science Y6' },
+            { id: 'off', shortLabel: 'OFF', label: 'Off (Time Trial)' }
+        ];
+    return list.map((g, i) => `
+        <button type="button" data-gate-pack="${g.id}" title="${g.description || g.label}" class="a8-pill-btn a8-pill-cyan ${i === 0 ? 'is-active' : ''}">
+            <span class="a8-unskew">${g.shortLabel || g.label}</span>
+        </button>
+    `).join('');
+}
+
+function uiBuildStageOptionsHtml() {
+    const list = Array.isArray(SABAH_STAGES) && SABAH_STAGES.length
+        ? SABAH_STAGES
+        : [
+            { id: 'borneo_classic', shortName: 'BORNEO LOOP', name: 'Borneo Classic' },
+            { id: 'kundasang_hillclimb', shortName: 'KUNDASANG', name: 'Kundasang Hillclimb' },
+            { id: 'tongod_mud_trail', shortName: 'TONGOD MUD', name: 'Tongod Mud Trail' }
+        ];
+    return list.map(s => `<option value="${s.id}">${s.shortName || s.name}</option>`).join('');
+}
+
+function uiBuildWeatherOptionsHtml() {
+    const list = Array.isArray(WEATHER_PRESETS) && WEATHER_PRESETS.length
+        ? WEATHER_PRESETS
+        : [
+            { id: 'dusk', shortName: 'DUSK', name: 'Golden Dusk' },
+            { id: 'morning_mist', shortName: 'MIST', name: 'Morning Mist' },
+            { id: 'tropical_rain', shortName: 'RAIN', name: 'Tropical Rain' }
+        ];
+    return list.map(w => `<option value="${w.id}">${w.shortName || w.name}</option>`).join('');
+}
+
+function uiBuildGatePackOptionsHtml() {
+    const list = Array.isArray(GATE_PACKS) && GATE_PACKS.length
+        ? GATE_PACKS
+        : [
+            { id: 'math_junior', shortLabel: 'MATH JR', label: 'Math Junior' },
+            { id: 'math_senior', shortLabel: 'MATH SR', label: 'Math Senior' },
+            { id: 'english_grammar', shortLabel: 'ENGLISH', label: 'English Grammar' },
+            { id: 'science_y6', shortLabel: 'SCIENCE', label: 'Science Y6' },
+            { id: 'off', shortLabel: 'OFF', label: 'Off' }
+        ];
+    return list.map(g => `<option value="${g.id}">${g.shortLabel || g.label}</option>`).join('');
+}
 
 export function getUITemplate() {
     return `    <div id="shockwave-vignette"></div>
     <div id="impact-flash"></div>
 
     <!-- =====================================================================
-         IN-RACE ASPHALT 8: AIRBORNE-INSPIRED HUD
+         IN-RACE ASPHALT 8: AIRBORNE-INSPIRED HUD + PROJECTOR SPECTATOR OVERLAY
          ===================================================================== -->
     <div id="hud-layer" class="fixed inset-0 z-10 hidden flex-col justify-between p-2 sm:p-4 pointer-events-none">
 
@@ -64,8 +265,8 @@ export function getUITemplate() {
         <!-- TOP HUD ROW -->
         <div class="relative z-20 w-full flex items-start justify-between gap-1.5 sm:gap-2">
 
-            <!-- TOP LEFT: Rank, Lap, Timer, Surface & Math -->
-            <div class="flex flex-col gap-1.5 min-w-0">
+            <!-- TOP LEFT: Player Rank, Lap, Timer, Surface & Math (Hidden in Spectator Mode) -->
+            <div id="hud-player-topleft" class="flex flex-col gap-1.5 min-w-0">
                 <div class="a8-tile a8-tile-accent-orange px-2 sm:px-3 py-1 sm:py-1.5 flex items-center gap-2 sm:gap-3">
                     <div class="a8-unskew flex items-baseline gap-0.5">
                         <span id="hud-pos" class="font-display italic text-xl sm:text-3xl font-black text-[#ff4d00] leading-none">6TH</span>
@@ -95,7 +296,7 @@ export function getUITemplate() {
                 </div>
             </div>
 
-            <!-- TOP CENTER: Sleek Nitro + Health + Fuel Angled Bar Cluster -->
+            <!-- TOP CENTER: Sleek Nitro + Health + Fuel Angled Bar Cluster (Hidden in Spectator Mode) -->
             <div id="bars-panel" class="a8-panel px-2 sm:px-3 py-1.5 sm:py-2 w-[34vw] min-w-[116px] sm:w-[260px] md:w-[295px] flex flex-col gap-1 sm:gap-1.5 shrink-0">
                 <!-- Primary Nitro Bar -->
                 <div>
@@ -141,7 +342,7 @@ export function getUITemplate() {
             </div>
 
             <!-- TOP RIGHT: Compact Icon Controls & Track Minimap -->
-            <div class="flex flex-col items-end gap-2 shrink-0">
+            <div class="flex flex-col items-end gap-2 shrink-0 ml-auto">
                 <div class="hud-quick-actions flex items-center gap-1 sm:gap-1.5 pointer-events-auto">
                     <button id="btn-touch-toggle" title="Toggle Touch Controls" aria-label="Toggle Touch Controls" class="a8-btn hud-quick-btn px-2 sm:px-2.5 py-1.5 text-[10px]">
                         <span class="a8-unskew">${ICONS.gamepad}</span>
@@ -182,6 +383,54 @@ export function getUITemplate() {
             </div>
         </div>
 
+        <!-- PROJECTOR SPECTATOR BROADCAST OVERLAY (Shown ONLY in Spectator Mode) -->
+        <div id="spectator-hud" class="hidden fixed inset-0 z-[18] pointer-events-none p-2 sm:p-4 flex-col justify-between">
+            <!-- Top Broadcast Row: Left Live Header + Top-Right Giant 6-Digit Room Code -->
+            <div class="flex items-start justify-between gap-2 pr-0 sm:pr-44">
+                <div class="flex flex-col gap-1.5 pointer-events-auto max-w-[260px] sm:max-w-[300px]">
+                    <div class="a8-tile a8-tile-accent-orange px-2.5 py-1.5 flex items-center gap-2">
+                        <span class="a8-unskew flex items-center gap-1.5">
+                            <span class="w-2 h-2 rounded-full bg-[#ff2e55] animate-pulse"></span>
+                            <span class="font-display italic text-[10px] sm:text-xs font-black text-white tracking-wider">TV BROADCAST</span>
+                            <span class="text-white/25">·</span>
+                            <span id="spec-stage-label" class="font-mono-tech text-[9px] sm:text-[10px] font-bold text-[#00e5ff] uppercase">BORNEO LOOP</span>
+                        </span>
+                    </div>
+                    <div class="a8-tile px-2.5 py-1 flex items-center justify-between gap-3">
+                        <span id="spec-lap-time" class="a8-unskew font-mono-tech text-[10px] sm:text-[11px] font-extrabold text-white">LAP 1/3 · 00:00.00</span>
+                    </div>
+                    <!-- Clickable F1-Style Standings Tower (P1-P6) -->
+                    <div id="spec-standings-tower" class="flex flex-col gap-1 mt-0.5 pointer-events-auto">
+                        <!-- Populated dynamically by src/ui/index.js -->
+                    </div>
+                </div>
+
+                <!-- Giant 6-Digit ROOM CODE Badge -->
+                <div id="spec-room-badge" class="a8-panel-solid border-l-4 border-l-[#00e5ff] border-t border-t-white/20 px-3 sm:px-4 py-1.5 sm:py-2 flex flex-col items-center mr-12 sm:mr-0">
+                    <span class="font-mono-tech text-[8px] sm:text-[9px] font-extrabold tracking-[0.22em] text-[#00e5ff] uppercase">ROOM CODE</span>
+                    <span id="spec-room-code" class="font-mono-tech text-xl sm:text-3xl font-black tracking-[0.16em] text-white leading-tight">000 000</span>
+                </div>
+            </div>
+
+            <!-- Bottom Broadcast Camera Bar -->
+            <div class="flex flex-col items-center gap-1 pointer-events-auto mx-auto pb-0.5">
+                <div id="spec-cam-bar" class="a8-panel px-2 py-1.5 flex items-center gap-1.5">
+                    <button type="button" data-spec-cam="auto" class="a8-btn is-active px-2.5 sm:px-3 py-1.5 text-[10px] sm:text-[11px]">
+                        <span class="a8-unskew flex items-center gap-1">${ICONS.tv}<span>TV AUTO</span></span>
+                    </button>
+                    <button type="button" data-spec-cam="heli" class="a8-btn px-2.5 sm:px-3 py-1.5 text-[10px] sm:text-[11px]">
+                        <span class="a8-unskew">HELI CAM</span>
+                    </button>
+                    <button type="button" data-spec-cam="driver" class="a8-btn px-2.5 sm:px-3 py-1.5 text-[10px] sm:text-[11px]">
+                        <span class="a8-unskew flex items-center gap-1">${ICONS.cam}<span>DRIVER CAM</span></span>
+                    </button>
+                </div>
+                <span class="font-mono-tech text-[9px] font-bold tracking-wider text-slate-300/80 bg-[#0b0e14]/75 px-2 py-0.5">
+                    CLICK STANDINGS TOWER OR PRESS 1–6 TO FOLLOW A DRIVER
+                </span>
+            </div>
+        </div>
+
         <!-- CENTER COUNTDOWN + EVENT CALLOUTS -->
         <div class="relative z-[15] flex flex-col items-center justify-start flex-1 min-h-0 pointer-events-none pt-1 sm:pt-2">
             <div id="countdown-display" class="hidden mt-4 sm:mt-8 a8-panel-solid border-2 border-[#ff4d00] px-8 sm:px-11 py-2 sm:py-3 flex-col items-center gap-0.5 shadow-[0_0_40px_rgba(255,77,0,0.45)]">
@@ -198,7 +447,7 @@ export function getUITemplate() {
                     <div class="bg-gradient-to-br from-[#ff4d00] to-[#ff7b00] text-[#0b0e14] px-3 py-2 flex items-center justify-center">
                         ${ICONS.math}
                     </div>
-                    <div id="math-question-text" class="flex-1 px-4 py-1.5 font-display italic text-2xl sm:text-3xl font-black text-white tracking-wider text-center">
+                    <div id="math-question-text" class="flex-1 px-4 py-1.5 font-display italic text-lg sm:text-2xl font-black text-white tracking-wider text-center">
                         5 + 5 = ?
                     </div>
                 </div>
@@ -284,27 +533,22 @@ export function getUITemplate() {
     </div>
 
     <!-- =====================================================================
-         ASPHALT 8: AIRBORNE-INSPIRED GARAGE OVERLAY (21 MALAYSIAN VEHICLES)
+         ASPHALT 8: AIRBORNE-INSPIRED GARAGE OVERLAY (22 MALAYSIAN VEHICLES)
          ===================================================================== -->
     <div id="menu-overlay" class="fixed inset-0 z-20 flex flex-col justify-between pointer-events-none">
 
         <!-- SLIM FLOATING TOP BAR -->
         <div class="garage-topbar w-full px-3 py-2 sm:px-5 sm:py-2.5 flex flex-wrap items-center justify-between gap-2 pointer-events-auto bg-gradient-to-b from-[#0b0e14]/88 via-[#0b0e14]/45 to-transparent">
-            <!-- Compact Angled Brand Wordmark + Persistent Home Driver Name Box -->
+            <!-- Compact Angled Brand Wordmark + Version 2.0 Badge -->
             <div class="flex items-center gap-2 sm:gap-3 min-w-0">
                 <div class="flex items-center gap-2 shrink-0">
                     <span class="w-1.5 h-6 bg-[#ff4d00] a8-skew inline-block"></span>
                     <h1 class="font-display italic text-base sm:text-2xl font-black tracking-wider leading-none uppercase">
                         <span class="text-white">BORNEO</span><span class="text-[#ff4d00]">TREK</span>
                     </h1>
-                    <span id="app-version-badge" class="a8-version-badge font-mono-tech text-[9px] sm:text-[10px] font-bold tracking-wider text-[#8b9bb4] border border-white/15 bg-[#0b0e14]/75 px-1.5 py-0.5 shrink-0" title="BorneoTrek Version 1.2">
-                        <span class="a8-unskew inline-block">Version 1.2</span>
+                    <span id="app-version-badge" class="a8-version-badge font-mono-tech text-[9px] sm:text-[10px] font-bold tracking-wider text-[#00e5ff] border border-[#00e5ff]/40 bg-[#0b0e14]/80 px-1.5 py-0.5 shrink-0" title="BorneoTrek Version 2.0">
+                        <span class="a8-unskew inline-block">Version 2.0</span>
                     </span>
-                </div>
-                <div id="home-driver-box" class="a8-skew flex items-center gap-1.5 bg-[#0b0e14]/85 border border-[#00e5ff]/35 px-2 py-1 min-w-[128px] sm:min-w-[168px]">
-                    <span class="a8-unskew text-[#00e5ff] shrink-0" title="Driver Name">${ICONS.tag}</span>
-                    <label for="home-driver-input" class="a8-unskew hidden md:inline font-display text-[8px] font-bold tracking-wider text-[#8b9bb4] shrink-0">DRIVER</label>
-                    <input id="home-driver-input" type="text" maxlength="20" autocomplete="off" spellcheck="false" placeholder="SABAH_ACE" class="a8-unskew a8-lb-input w-24 sm:w-28 px-1.5 py-0.5 text-[10px]" />
                 </div>
             </div>
 
@@ -313,7 +557,7 @@ export function getUITemplate() {
                 <button data-cat="all" class="cat-tab active px-2 sm:px-3 py-1 sm:py-1.5 text-[10px] sm:text-[11px]" title="All Vehicles">
                     <span class="a8-unskew flex items-center gap-1 sm:gap-1.5">
                         <span>ALL</span>
-                        <span id="cat-count-all" class="cat-count">21</span>
+                        <span id="cat-count-all" class="cat-count">22</span>
                     </span>
                 </button>
                 <button data-cat="ute" class="cat-tab px-2 sm:px-3 py-1 sm:py-1.5 text-[10px] sm:text-[11px]" title="4x4 Pickups">
@@ -327,7 +571,7 @@ export function getUITemplate() {
                     <span class="a8-unskew flex items-center gap-1 sm:gap-1.5">
                         ${ICONS.suv}
                         <span class="hidden md:inline">SUV</span>
-                        <span id="cat-count-suv" class="cat-count">8</span>
+                        <span id="cat-count-suv" class="cat-count">9</span>
                     </span>
                 </button>
                 <button data-cat="car" class="cat-tab px-2 sm:px-3 py-1 sm:py-1.5 text-[10px] sm:text-[11px]" title="Road Cars">
@@ -339,7 +583,7 @@ export function getUITemplate() {
                 </button>
             </div>
 
-            <!-- Compact Icon Toggles: Leaderboard, Laps, Auto-Gas, Audio Mute, Fullscreen -->
+            <!-- Compact Icon Toggles: Leaderboard, Laps, Auto-Gas, Audio Mute, Fullscreen, Settings -->
             <div class="garage-topbar-toggles flex items-center gap-1.5 order-2 sm:order-3">
                 <button id="toggle-leaderboard" title="Track Leaderboard" class="a8-btn px-2 sm:px-2.5 py-1.5 text-[10px] sm:text-[11px]">
                     <span class="a8-unskew">
@@ -375,7 +619,7 @@ export function getUITemplate() {
         <div class="relative flex-1 flex items-end md:items-center justify-between gap-3 px-3 sm:px-6 py-1.5 min-h-0">
 
             <!-- LEFT: Toggleable Asphalt 8 Leaderboard Panel -->
-            <div id="leaderboard-panel" class="a8-panel absolute inset-x-3 top-1.5 bottom-1.5 z-20 md:static md:inset-auto md:z-auto md:w-[278px] lg:w-[324px] xl:w-[346px] max-h-full pointer-events-auto hidden flex-col gap-2 p-2.5 sm:p-3 border-l-2 border-l-[#00e5ff]">
+            <div id="leaderboard-panel" class="a8-panel absolute inset-x-3 top-1.5 bottom-1.5 z-20 md:static md:inset-auto md:z-auto md:w-[278px] lg:w-[324px] xl:w-[346px] max-h-full pointer-events-auto hidden flex-col gap-1.5 p-2.5 sm:p-3 border-l-2 border-l-[#00e5ff]">
                 <!-- Panel Header -->
                 <div class="flex items-center justify-between gap-2">
                     <div class="flex items-center gap-1.5 min-w-0">
@@ -413,6 +657,14 @@ export function getUITemplate() {
                     <button data-lb-laps="5" class="lb-tab py-1"><span class="a8-unskew">5L</span></button>
                 </div>
 
+                <!-- Stage Filter Tabs -->
+                <div id="lb-stage-filters" class="grid grid-cols-4 gap-1">
+                    <button data-lb-stage="all" class="lb-tab lb-stage-tab active py-0.5 text-[8px]"><span class="a8-unskew">ALL STAGES</span></button>
+                    <button data-lb-stage="borneo_classic" class="lb-tab lb-stage-tab py-0.5 text-[8px]"><span class="a8-unskew">BORNEO</span></button>
+                    <button data-lb-stage="kundasang_hillclimb" class="lb-tab lb-stage-tab py-0.5 text-[8px]"><span class="a8-unskew">KUNDASANG</span></button>
+                    <button data-lb-stage="tongod_mud_trail" class="lb-tab lb-stage-tab py-0.5 text-[8px]"><span class="a8-unskew">TONGOD</span></button>
+                </div>
+
                 <div class="a8-hairline-h"></div>
 
                 <!-- Scrollable Leaderboard Entries -->
@@ -425,7 +677,7 @@ export function getUITemplate() {
             <div class="hidden md:block flex-1 pointer-events-none"></div>
 
             <!-- RIGHT: Compact Floating Car Stats Card -->
-            <div id="selected-car-summary" class="a8-panel ml-auto w-[264px] md:w-[264px] lg:w-[298px] max-h-full overflow-y-auto lb-scroll pointer-events-auto flex flex-col gap-2 sm:gap-2.5 p-3 sm:p-3.5 border-r-2 border-r-[#ff4d00]">
+            <div id="selected-car-summary" class="a8-panel ml-auto w-[264px] md:w-[274px] lg:w-[306px] max-h-full overflow-y-auto lb-scroll pointer-events-auto flex flex-col gap-2 sm:gap-2.5 p-3 sm:p-3.5 border-r-2 border-r-[#ff4d00]">
                 <!-- Vehicle Name + Paint Accent + Drivetrain Badge -->
                 <div class="flex flex-col gap-1">
                     <div class="flex items-center justify-between gap-2">
@@ -449,7 +701,6 @@ export function getUITemplate() {
 
                 <!-- 5 Labeled Icon Stat Rows with Angled Fill Bars -->
                 <div class="car-stats-grid flex flex-col gap-1.5 sm:gap-2">
-                    <!-- 1. Top Speed -->
                     <div class="flex flex-col gap-1">
                         <div class="flex items-center justify-between gap-2">
                             <span class="flex items-center gap-1.5 text-[#00e5ff]">
@@ -463,7 +714,6 @@ export function getUITemplate() {
                         </div>
                     </div>
 
-                    <!-- 2. 0-100 Accel -->
                     <div class="flex flex-col gap-1">
                         <div class="flex items-center justify-between gap-2">
                             <span class="flex items-center gap-1.5 text-[#ff4d00]">
@@ -477,7 +727,6 @@ export function getUITemplate() {
                         </div>
                     </div>
 
-                    <!-- 3. On-Road Grip -->
                     <div class="flex flex-col gap-1">
                         <div class="flex items-center justify-between gap-2">
                             <span class="flex items-center gap-1.5 text-emerald-400">
@@ -491,7 +740,6 @@ export function getUITemplate() {
                         </div>
                     </div>
 
-                    <!-- 4. Off-Road Grip -->
                     <div class="flex flex-col gap-1">
                         <div class="flex items-center justify-between gap-2">
                             <span class="flex items-center gap-1.5 text-[#ffb300]">
@@ -505,7 +753,6 @@ export function getUITemplate() {
                         </div>
                     </div>
 
-                    <!-- 5. Power (HP & Torque) -->
                     <div class="car-stat-power flex flex-col gap-1">
                         <div class="flex items-center justify-between gap-2">
                             <span class="flex items-center gap-1.5 text-[#00e5ff]">
@@ -520,30 +767,253 @@ export function getUITemplate() {
                     </div>
                 </div>
 
-                <!-- Bold Angled RACE Button -->
-                <button id="btn-start-race" class="a8-btn-race py-2 sm:py-2.5 text-sm sm:text-base mt-0.5">
-                    <span class="a8-unskew flex items-center justify-center gap-2">
-                        <span>RACE</span>
-                        <span class="text-xs leading-none">&#9654;</span>
-                    </span>
-                </button>
+                <!-- Primary RACE + MULTIPLAYER Action Buttons -->
+                <div class="grid grid-cols-2 gap-1.5 mt-0.5">
+                    <button id="btn-start-race" class="a8-btn-race py-2 sm:py-2.5 text-xs sm:text-sm">
+                        <span class="a8-unskew flex items-center justify-center gap-1.5">
+                            <span>RACE</span>
+                            <span class="text-[11px] leading-none">&#9654;</span>
+                        </span>
+                    </button>
+                    <button id="btn-open-multiplayer" type="button" class="a8-btn-mp py-2 sm:py-2.5 text-[10px] sm:text-xs">
+                        <span class="a8-unskew flex items-center justify-center gap-1.5">
+                            ${ICONS.multiplayer}
+                            <span>MULTIPLAYER</span>
+                        </span>
+                    </button>
+                </div>
             </div>
         </div>
 
-        <!-- BOTTOM 21-CAR 2-TIER SELECTOR GRID -->
-        <div class="garage-selector-bar pointer-events-auto px-2 sm:px-4 py-2">
+        <!-- BOTTOM STAGE/WEATHER SELECTOR + 22-CAR 2-TIER SELECTOR GRID -->
+        <div class="garage-selector-bar pointer-events-auto px-2 sm:px-4 pt-1.5 pb-2 flex flex-col gap-1.5">
+            <!-- Compact STAGE & WEATHER Selector Bar -->
+            <div id="garage-stage-weather-bar" class="flex flex-wrap items-center justify-between gap-1.5 px-1 sm:px-2">
+                <div class="flex items-center gap-1.5 min-w-0">
+                    <span class="flex items-center gap-1 font-display text-[9px] font-extrabold tracking-wider text-[#ff4d00] shrink-0">
+                        ${ICONS.map}
+                        <span>STAGE</span>
+                    </span>
+                    <div id="garage-stage-pills" class="flex items-center gap-1 flex-wrap">
+                        ${uiBuildStagePillsHtml()}
+                    </div>
+                </div>
+                <div class="flex items-center gap-1.5 min-w-0">
+                    <span class="flex items-center gap-1 font-display text-[9px] font-extrabold tracking-wider text-[#00e5ff] shrink-0">
+                        ${ICONS.weather}
+                        <span>WEATHER</span>
+                    </span>
+                    <div id="garage-weather-pills" class="flex items-center gap-1 flex-wrap">
+                        ${uiBuildWeatherPillsHtml()}
+                    </div>
+                </div>
+            </div>
+
             <div class="flex items-center gap-2">
-                <button id="btn-prev-car" title="Previous Vehicle" class="a8-btn w-8 sm:w-9 h-[138px] sm:h-[150px] shrink-0">
+                <button id="btn-prev-car" title="Previous Vehicle" class="a8-btn w-8 sm:w-9 h-[162px] sm:h-[176px] shrink-0">
                     <span class="a8-unskew">${ICONS.chevLeft}</span>
                 </button>
 
                 <div id="garage-cards" class="garage-scroll garage-grid-2tier overflow-x-auto flex-1 py-1.5 px-3">
-                    <!-- Populated dynamically with all 21 compact 2-tier parallelogram cards -->
+                    <!-- Populated dynamically with all 22 gradient + SVG car cards -->
                 </div>
 
-                <button id="btn-next-car" title="Next Vehicle" class="a8-btn w-8 sm:w-9 h-[138px] sm:h-[150px] shrink-0">
+                <button id="btn-next-car" title="Next Vehicle" class="a8-btn w-8 sm:w-9 h-[162px] sm:h-[176px] shrink-0">
                     <span class="a8-unskew">${ICONS.chevRight}</span>
                 </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- =====================================================================
+         STEP 2: PRE-RACE ANIMATED BOT DRAFT OVERLAY (LANDSCAPE 844x390 SAFE)
+         ===================================================================== -->
+    <div id="opponent-overlay" class="fixed inset-0 z-30 hidden items-center justify-center bg-[#0b0e14]/90 backdrop-blur-sm p-2 sm:p-4 pointer-events-auto">
+        <div id="opponent-modal-card" class="a8-panel-solid border-t-2 border-t-[#ff4d00] max-w-5xl w-full max-h-[95dvh] flex flex-col gap-2 sm:gap-2.5 p-2.5 sm:p-4 overflow-hidden">
+            <!-- Top Row: Large Driver Name + Gate Pack Selector + Your Ride Pill -->
+            <div class="opp-header flex flex-wrap items-center justify-between gap-2 shrink-0">
+                <div class="flex items-center gap-2 flex-wrap min-w-0">
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <span class="w-1.5 h-5 bg-[#ff4d00] a8-skew inline-block"></span>
+                        <h2 class="font-display italic text-sm sm:text-lg font-black text-white tracking-wider uppercase">BOT DRAFT</h2>
+                    </div>
+
+                    <div class="opp-driver-wrap flex items-center gap-1.5 bg-[#0b0e14] border border-[#00e5ff]/55 px-2 py-1">
+                        <span class="text-[#00e5ff] shrink-0">${ICONS.tag}</span>
+                        <label for="opp-driver-input" class="font-display text-[8px] sm:text-[9px] font-extrabold tracking-wider text-[#00e5ff] shrink-0 uppercase">YOUR DRIVER NAME</label>
+                        <input id="opp-driver-input" type="text" maxlength="20" autocomplete="off" spellcheck="false" placeholder="SABAH_ACE" class="a8-lb-input opp-driver-input w-28 sm:w-40 px-2 py-0.5 text-xs sm:text-sm" />
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-2 flex-wrap">
+                    <div class="flex items-center gap-1">
+                        <span class="font-display text-[8px] sm:text-[9px] font-extrabold tracking-wider text-[#ffb300] mr-0.5">GATES</span>
+                        <div id="opp-gate-packs" class="flex items-center gap-1 flex-wrap">
+                            ${uiBuildGatePackPillsHtml()}
+                        </div>
+                    </div>
+                    <span id="opp-player-pill" class="a8-skew bg-white/5 border border-[#ff4d00]/55 px-2 py-0.5 font-mono-tech text-[9px] sm:text-[10px] font-extrabold text-slate-100 uppercase">
+                        <span class="a8-unskew inline-block">[01] HILUX ROGUE · 4WD</span>
+                    </span>
+                </div>
+            </div>
+
+            <div class="a8-hairline-h shrink-0"></div>
+
+            <!-- Center: Horizontal 5-Card Bot Draft Grid -->
+            <div id="opponent-rows" class="opp-draft-grid flex-1 min-h-0 overflow-y-auto lb-scroll grid grid-cols-2 sm:grid-cols-5 gap-1.5 sm:gap-2 pr-0.5">
+                <!-- Populated dynamically by src/ui/index.js -->
+            </div>
+
+            <div class="a8-hairline-h shrink-0"></div>
+
+            <!-- Bottom Actions -->
+            <div class="opp-footer grid grid-cols-2 sm:grid-cols-12 gap-2 shrink-0">
+                <button id="btn-opponents-back" type="button" class="a8-btn-secondary sm:col-span-4 py-2 px-2 text-[10px] sm:text-xs border-white/20 text-slate-200">
+                    <span class="a8-unskew flex items-center justify-center gap-1.5">${ICONS.chevLeft}<span>BACK TO GARAGE</span></span>
+                </button>
+                <button id="btn-opponents-random" type="button" class="a8-btn-secondary sm:col-span-4 py-2 px-2 text-[10px] sm:text-xs border-[#00e5ff]/45 text-[#00e5ff]">
+                    <span class="a8-unskew flex items-center justify-center gap-1.5">${ICONS.refresh}<span>RE-DRAFT BOTS</span></span>
+                </button>
+                <button id="btn-opponents-start" type="button" class="a8-btn-race col-span-2 sm:col-span-4 py-2 px-3 text-xs sm:text-sm">
+                    <span class="a8-unskew flex items-center justify-center gap-2"><span>START RACE</span><span class="text-xs leading-none">&#9654;</span></span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- =====================================================================
+         MULTIPLAYER 6-PLAYER & TEACHER SPECTATOR LOBBY OVERLAY
+         ===================================================================== -->
+    <div id="multiplayer-overlay" class="fixed inset-0 z-30 hidden items-center justify-center bg-[#0b0e14]/90 backdrop-blur-sm p-2 sm:p-4 pointer-events-auto">
+        <div id="multiplayer-modal-card" class="a8-panel-solid border-t-2 border-t-[#00e5ff] max-w-4xl w-full max-h-[95dvh] flex flex-col gap-2.5 p-3 sm:p-4 overflow-y-auto lb-scroll">
+            <!-- Header -->
+            <div class="flex flex-wrap items-center justify-between gap-2 shrink-0">
+                <div class="flex items-center gap-2 min-w-0">
+                    <span class="text-[#00e5ff]">${ICONS.multiplayer}</span>
+                    <h2 class="font-display italic text-base sm:text-xl font-black text-white tracking-wider uppercase">MULTIPLAYER LOBBY</h2>
+                    <span class="font-mono-tech text-[8px] sm:text-[9px] font-bold tracking-wider text-[#ffb300] bg-[#ffb300]/10 border border-[#ffb300]/40 px-2 py-0.5 uppercase">
+                        ONE-TIME ROOM · 1 REMATCH · AUTO-CLOSES AFTER RACE
+                    </span>
+                </div>
+                <button id="btn-mp-close" type="button" aria-label="Close Multiplayer Lobby" class="a8-btn px-2.5 py-1.5 text-[10px]">
+                    <span class="a8-unskew">${ICONS.close}</span>
+                </button>
+            </div>
+
+            <!-- Large Driver Name Input -->
+            <div class="flex flex-wrap items-center justify-between gap-2 bg-[#0b0e14]/85 border border-[#00e5ff]/40 px-3 py-1.5 shrink-0">
+                <div class="flex items-center gap-2 flex-1 min-w-[210px]">
+                    <span class="text-[#00e5ff] shrink-0">${ICONS.tag}</span>
+                    <label for="mp-driver-input" class="font-display text-[9px] sm:text-[10px] font-extrabold tracking-wider text-[#00e5ff] shrink-0 uppercase">YOUR DRIVER NAME</label>
+                    <input id="mp-driver-input" type="text" maxlength="20" autocomplete="off" spellcheck="false" placeholder="SABAH_ACE" class="a8-lb-input flex-1 min-w-0 px-2.5 py-1 text-xs sm:text-sm" />
+                </div>
+                <span id="mp-your-car-pill" class="font-mono-tech text-[9px] sm:text-[10px] font-bold text-slate-300 uppercase"></span>
+            </div>
+
+            <!-- Error Banner -->
+            <div id="mp-error-banner" class="hidden bg-rose-950/70 border border-rose-500/70 text-rose-200 px-3 py-1.5 font-mono-tech text-[10px] sm:text-xs font-bold"></div>
+
+            <!-- PRE-ROOM SETUP VIEW (CREATE OR JOIN) -->
+            <div id="mp-setup-view" class="grid grid-cols-1 sm:grid-cols-2 gap-3 min-h-0">
+                <!-- CREATE ROOM PANEL -->
+                <div class="a8-setting-row p-3 flex flex-col gap-2.5 border-l-2 border-l-[#ff4d00]">
+                    <div class="flex items-center justify-between">
+                        <h3 class="font-display italic text-xs sm:text-sm font-black text-white tracking-wider uppercase">CREATE ROOM</h3>
+                        <span class="font-mono-tech text-[9px] text-[#ff4d00] font-bold">UP TO 6 RACERS</span>
+                    </div>
+
+                    <button id="mp-spectator-toggle" type="button" aria-pressed="false" class="a8-btn w-full justify-between px-3 py-2 text-[10px]">
+                        <span class="a8-unskew flex items-center justify-between w-full gap-2">
+                            <span class="flex items-center gap-1.5">${ICONS.tv}<span>HOST AS SPECTATOR (PROJECTOR TV)</span></span>
+                            <span id="mp-spectator-state" class="font-mono-tech font-black text-[#8b9bb4]">OFF</span>
+                        </span>
+                    </button>
+
+                    <div class="grid grid-cols-2 gap-2">
+                        <label class="flex flex-col gap-1">
+                            <span class="font-mono-tech text-[8px] font-bold text-[#8b9bb4] uppercase">STAGE</span>
+                            <select id="mp-create-stage" class="a8-opp-select w-full">${uiBuildStageOptionsHtml()}</select>
+                        </label>
+                        <label class="flex flex-col gap-1">
+                            <span class="font-mono-tech text-[8px] font-bold text-[#8b9bb4] uppercase">WEATHER</span>
+                            <select id="mp-create-weather" class="a8-opp-select w-full">${uiBuildWeatherOptionsHtml()}</select>
+                        </label>
+                        <label class="flex flex-col gap-1">
+                            <span class="font-mono-tech text-[8px] font-bold text-[#8b9bb4] uppercase">GATE PACK</span>
+                            <select id="mp-create-gatepack" class="a8-opp-select w-full">${uiBuildGatePackOptionsHtml()}</select>
+                        </label>
+                        <label class="flex flex-col gap-1">
+                            <span class="font-mono-tech text-[8px] font-bold text-[#8b9bb4] uppercase">LAPS</span>
+                            <select id="mp-create-laps" class="a8-opp-select w-full">
+                                <option value="1">1 LAP</option>
+                                <option value="2">2 LAPS</option>
+                                <option value="3" selected>3 LAPS</option>
+                                <option value="5">5 LAPS</option>
+                            </select>
+                        </label>
+                    </div>
+
+                    <button id="btn-mp-create" type="button" class="a8-btn-race py-2.5 text-xs sm:text-sm mt-auto">
+                        <span class="a8-unskew flex items-center justify-center gap-2"><span>CREATE ROOM</span><span>&#9654;</span></span>
+                    </button>
+                </div>
+
+                <!-- JOIN ROOM PANEL -->
+                <div class="a8-setting-row p-3 flex flex-col gap-2.5 border-l-2 border-l-[#00e5ff]">
+                    <div class="flex items-center justify-between">
+                        <h3 class="font-display italic text-xs sm:text-sm font-black text-white tracking-wider uppercase">JOIN ROOM</h3>
+                        <span class="font-mono-tech text-[9px] text-[#00e5ff] font-bold">6-DIGIT PIN</span>
+                    </div>
+                    <p class="font-mono-tech text-[10px] text-[#8b9bb4] leading-relaxed">
+                        ENTER THE 6-DIGIT ROOM CODE SHOWN ON THE HOST SCREEN OR PROJECTOR TV.
+                    </p>
+                    <div class="flex flex-col gap-1 my-auto">
+                        <label for="mp-join-code-input" class="font-mono-tech text-[9px] font-bold text-[#00e5ff] uppercase">ROOM CODE</label>
+                        <input id="mp-join-code-input" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" spellcheck="false" placeholder="482915" class="a8-lb-input w-full py-2.5 px-3 text-center text-2xl sm:text-3xl tracking-[0.28em]" />
+                    </div>
+                    <button id="btn-mp-join" type="button" class="a8-btn-submit py-2.5 text-xs sm:text-sm mt-auto">
+                        <span class="a8-unskew flex items-center justify-center gap-2"><span>JOIN ROOM</span><span>&#9654;</span></span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- ACTIVE ROOM VIEW (HIDDEN UNTIL JOINED/CREATED) -->
+            <div id="mp-room-view" class="hidden flex-col gap-2.5 min-h-0">
+                <!-- Bold Room Code Banner + Meta -->
+                <div class="flex flex-wrap items-center justify-between gap-2 bg-[#0b0e14] border border-[#00e5ff]/55 px-3 py-2">
+                    <div class="flex items-center gap-3">
+                        <div class="flex flex-col leading-tight">
+                            <span class="font-mono-tech text-[8px] font-extrabold tracking-[0.2em] text-[#00e5ff] uppercase">ROOM CODE</span>
+                            <span id="mp-room-code-display" class="font-mono-tech text-2xl sm:text-3xl font-black tracking-[0.18em] text-white">000 000</span>
+                        </div>
+                        <button id="btn-mp-copy-code" type="button" class="a8-btn px-2.5 py-1.5 text-[10px] border-[#00e5ff]/50 text-[#00e5ff]">
+                            <span class="a8-unskew flex items-center gap-1">${ICONS.copy}<span id="mp-copy-label">COPY</span></span>
+                        </button>
+                    </div>
+                    <div id="mp-room-meta" class="flex flex-wrap items-center gap-1.5 font-mono-tech text-[9px] font-bold text-slate-200"></div>
+                </div>
+
+                <!-- Live 6-Slot Roster Grid -->
+                <div id="mp-roster-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    <!-- Populated dynamically by src/ui/index.js -->
+                </div>
+
+                <!-- Lobby Actions -->
+                <div class="grid grid-cols-2 sm:grid-cols-12 gap-2 pt-1">
+                    <button id="btn-mp-leave" type="button" class="a8-btn-secondary sm:col-span-3 py-2.5 px-2 text-[10px] sm:text-xs border-rose-500/45 text-rose-300">
+                        <span class="a8-unskew">LEAVE LOBBY</span>
+                    </button>
+                    <button id="btn-mp-ready" type="button" class="a8-btn sm:col-span-4 py-2.5 px-2 text-[10px] sm:text-xs">
+                        <span class="a8-unskew">READY</span>
+                    </button>
+                    <button id="btn-mp-start" type="button" class="a8-btn-race col-span-2 sm:col-span-5 py-2.5 px-3 text-xs sm:text-sm">
+                        <span class="a8-unskew flex items-center justify-center gap-2"><span>START MULTIPLAYER RACE</span><span>&#9654;</span></span>
+                    </button>
+                    <div id="mp-wait-host-note" class="hidden col-span-2 sm:col-span-5 flex items-center justify-center font-mono-tech text-[10px] font-bold text-[#00e5ff] border border-[#00e5ff]/30 bg-[#00e5ff]/10 px-2 py-2">
+                        WAITING FOR HOST TO START...
+                    </div>
+                </div>
             </div>
         </div>
     </div>
@@ -552,7 +1022,7 @@ export function getUITemplate() {
          PAUSE MODAL OVERLAY
          ===================================================================== -->
     <div id="pause-overlay" class="fixed inset-0 z-30 hidden items-center justify-center bg-[#0b0e14]/80 backdrop-blur-sm p-4">
-        <div class="a8-panel-solid border-t-2 border-t-[#ff4d00] max-w-sm w-full p-6 flex flex-col gap-5">
+        <div class="a8-panel-solid border-t-2 border-t-[#ff4d00] max-w-sm w-full p-6 flex flex-col gap-4">
             <div class="flex items-center justify-between">
                 <h2 class="font-display italic text-2xl font-black text-white tracking-wider uppercase">PAUSED</h2>
                 <span class="font-mono-tech text-[10px] font-bold text-[#8b9bb4] border border-white/15 px-2 py-0.5">ESC</span>
@@ -562,10 +1032,13 @@ export function getUITemplate() {
                 <button id="btn-resume" class="a8-btn-race py-3 text-sm">
                     <span class="a8-unskew flex items-center gap-2">RESUME &#9654;</span>
                 </button>
-                <button id="btn-restart-pause" class="a8-btn-secondary py-3 text-xs sm:text-sm w-full">
+                <button id="btn-restart-pause" class="a8-btn-secondary py-2.5 text-xs sm:text-sm w-full">
                     <span class="a8-unskew">RESTART</span>
                 </button>
-                <button id="btn-back-garage" class="a8-btn-secondary py-3 text-xs sm:text-sm w-full border-white/15 text-[#8b9bb4]">
+                <button id="btn-settings-pause" type="button" class="a8-btn-secondary py-2.5 text-xs sm:text-sm w-full border-[#00e5ff]/45 text-[#00e5ff]">
+                    <span class="a8-unskew flex items-center justify-center gap-2">${ICONS.settings}<span>SETTINGS</span></span>
+                </button>
+                <button id="btn-back-garage" class="a8-btn-secondary py-2.5 text-xs sm:text-sm w-full border-white/15 text-[#8b9bb4]">
                     <span class="a8-unskew">GARAGE</span>
                 </button>
             </div>
@@ -577,7 +1050,7 @@ export function getUITemplate() {
          ===================================================================== -->
     <div id="finish-overlay" class="fixed inset-0 z-30 hidden items-center justify-center bg-[#0b0e14]/85 backdrop-blur-sm p-3 sm:p-4">
         <div class="a8-panel-solid border-t-2 border-t-[#ff4d00] max-w-2xl w-full max-h-[92vh] overflow-y-auto lb-scroll p-4 sm:p-5 flex flex-col gap-3">
-            <!-- Header: Stage Status + Car Badge + Sync Pill -->
+            <!-- Header: Stage Status + Car Badge -->
             <div class="flex flex-wrap items-start justify-between gap-2">
                 <div class="flex flex-col gap-0.5 min-w-0">
                     <span id="finish-subtitle" class="font-mono-tech text-[10px] font-bold tracking-widest text-[#00e5ff] uppercase">BORNEOTREK STAGE COMPLETE</span>
@@ -623,13 +1096,27 @@ export function getUITemplate() {
                 </div>
                 <div class="bg-[#0b0e14]/75 border border-white/10 border-l-2 border-l-emerald-400 px-2.5 py-2">
                     <div class="flex items-center gap-1 text-emerald-400 text-[9px] font-mono-tech font-bold">
-                        ${ICONS.math} <span>MATH</span>
+                        ${ICONS.math} <span>GATES</span>
                     </div>
                     <div id="stat-math" class="font-mono-tech text-sm sm:text-base font-extrabold text-white mt-0.5">0/0 (0%)</div>
                 </div>
             </div>
 
-            <!-- CURRENT RACE STANDINGS (PLAYER VS CURRENT-RACE AI RIVALS ONLY) -->
+            <!-- COLLAPSIBLE MISSED GATES REVIEW ACCORDION -->
+            <div id="finish-missed-gates-section" class="hidden bg-[#0b0e14]/80 border border-rose-500/40 flex-col">
+                <button id="btn-toggle-missed-gates" type="button" aria-expanded="false" class="w-full px-3 py-2 flex items-center justify-between gap-2 text-left hover:bg-white/5 transition-colors">
+                    <span class="flex items-center gap-2 font-display text-[10px] sm:text-xs font-extrabold tracking-wider text-rose-300 uppercase">
+                        ${ICONS.math}
+                        <span id="missed-gates-label">REVIEW MISSED GATES (0)</span>
+                    </span>
+                    <span id="missed-gates-chevron" class="text-rose-300 transition-transform">${ICONS.chevDown}</span>
+                </button>
+                <div id="finish-missed-gates-body" class="hidden border-t border-white/10 p-2.5 flex flex-col gap-1.5 max-h-[170px] overflow-y-auto lb-scroll">
+                    <!-- Populated dynamically by src/ui/index.js -->
+                </div>
+            </div>
+
+            <!-- CURRENT RACE STANDINGS (ACTUAL ACTIVE RACERS) -->
             <div id="finish-leaderboard-section" class="bg-[#0b0e14]/75 border border-white/10 p-2.5 sm:p-3 flex flex-col gap-2">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <div class="flex items-center gap-1.5">
@@ -637,8 +1124,8 @@ export function getUITemplate() {
                         <h3 class="font-display italic text-xs sm:text-sm font-black tracking-wider text-white uppercase">CURRENT RACE STANDINGS</h3>
                         <span id="finish-lb-lap-badge" class="font-mono-tech text-[9px] font-extrabold text-[#00e5ff] bg-[#00e5ff]/10 border border-[#00e5ff]/35 px-1.5 py-0.5">3L</span>
                     </div>
-                    <span class="font-mono-tech text-[9px] text-[#8b9bb4]">
-                        SINGLE-RACE STANDINGS · <span class="text-slate-300 font-bold">PLAYER VS AI RIVALS</span>
+                    <span id="finish-standings-note" class="font-mono-tech text-[9px] text-[#8b9bb4]">
+                        SINGLE-RACE STANDINGS · <span class="text-slate-300 font-bold">ACTIVE GRID</span>
                     </span>
                 </div>
 
@@ -669,9 +1156,12 @@ export function getUITemplate() {
             </div>
 
             <!-- Post-Stage Actions -->
-            <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 pt-0.5">
+            <div id="finish-actions-row" class="grid grid-cols-1 sm:grid-cols-12 gap-2 pt-0.5">
                 <button id="btn-submit-score" class="a8-btn-submit sm:col-span-6 py-2.5 px-2 text-[10px] sm:text-[11px] leading-tight">
                     <span class="a8-unskew flex items-center justify-center gap-1.5">${ICONS.trophy}<span>SUBMIT SCORE TO GLOBAL LEADERBOARD</span></span>
+                </button>
+                <button id="btn-mp-rematch" type="button" class="hidden a8-btn-race sm:col-span-6 py-2.5 px-2 text-xs sm:text-sm">
+                    <span class="a8-unskew flex items-center justify-center gap-1.5">${ICONS.refresh}<span>INSTANT REMATCH (1 LEFT)</span></span>
                 </button>
                 <button id="btn-restart-finish" class="a8-btn-race sm:col-span-3 py-2.5 text-xs sm:text-sm">
                     <span class="a8-unskew flex items-center justify-center gap-1.5">RETRY &#9654;</span>

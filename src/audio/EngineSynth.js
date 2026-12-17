@@ -210,8 +210,8 @@ export const ENGINE_ACOUSTIC_PROFILES = {
         turbo_whistle_gain: 0.25,
         blowoff_chirp: false,
         ev_whine_gain: 0.75,
-        ev_inverter_base_hz: 420,
-        ev_harmonic_ratio: 2.8,
+        ev_inverter_base_hz: 155,
+        ev_harmonic_ratio: 1.5,
         generator_engage_throttle: 0.55,
         exhaust_lowpass_range_hz: [300, 1600],
         shift_cut_ms: 0,
@@ -296,8 +296,8 @@ export const ENGINE_ACOUSTIC_PROFILES = {
         turbo_whistle_gain: 0.42,
         blowoff_chirp: true,
         ev_whine_gain: 0.85,
-        ev_inverter_base_hz: 480,
-        ev_harmonic_ratio: 2.7,
+        ev_inverter_base_hz: 165,
+        ev_harmonic_ratio: 1.5,
         generator_engage_throttle: 0.38,
         exhaust_lowpass_range_hz: [340, 2100],
         shift_cut_ms: 0,
@@ -382,8 +382,8 @@ export const ENGINE_ACOUSTIC_PROFILES = {
         turbo_whistle_gain: 0.45,
         blowoff_chirp: true,
         ev_whine_gain: 0.35,
-        ev_inverter_base_hz: 360,
-        ev_harmonic_ratio: 2.6,
+        ev_inverter_base_hz: 145,
+        ev_harmonic_ratio: 1.5,
         generator_engage_throttle: 0.28,
         exhaust_lowpass_range_hz: [310, 2150],
         shift_cut_ms: 110,
@@ -469,8 +469,8 @@ export const ENGINE_ACOUSTIC_PROFILES = {
         turbo_whistle_gain: 0.46,
         blowoff_chirp: true,
         ev_whine_gain: 0.80,
-        ev_inverter_base_hz: 520,
-        ev_harmonic_ratio: 2.6,
+        ev_inverter_base_hz: 168,
+        ev_harmonic_ratio: 1.5,
         generator_engage_throttle: 0.35,
         exhaust_lowpass_range_hz: [350, 2350],
         shift_cut_ms: 55,
@@ -501,9 +501,9 @@ export const ENGINE_ACOUSTIC_PROFILES = {
         turbo_whistle_gain: 0.0,
         blowoff_chirp: false,
         ev_whine_gain: 1.0,
-        ev_inverter_base_hz: 380,
-        ev_harmonic_ratio: 2.5,
-        exhaust_lowpass_range_hz: [600, 4800],
+        ev_inverter_base_hz: 160,
+        ev_harmonic_ratio: 1.5,
+        exhaust_lowpass_range_hz: [550, 980],
         shift_cut_ms: 0,
         overrun_crackle: 0.0,
         transType: 'ev_single',
@@ -687,8 +687,8 @@ export const ENGINE_ACOUSTIC_PROFILES = {
         turbo_whistle_gain: 0.0,
         blowoff_chirp: false,
         ev_whine_gain: 0.48,
-        ev_inverter_base_hz: 440,
-        ev_harmonic_ratio: 2.6,
+        ev_inverter_base_hz: 160,
+        ev_harmonic_ratio: 1.5,
         generator_engage_throttle: 0.30,
         exhaust_lowpass_range_hz: [410, 3100],
         shift_cut_ms: 50,
@@ -701,6 +701,36 @@ export const ENGINE_ACOUSTIC_PROFILES = {
         vvtiRaspGain: 0.58,
         revUpRate: 10.5,
         revDownRate: 7.2
+    }),
+
+    // [22] PROTON X30 1.5 i-HEV
+    proton_x30_ihev: createProfile('proton_x30_ihev', '1.5L Atkinson I4 i-HEV (11-in-1 DHT)', {
+        architecture: '1.5L_Atkinson_I4_iHEV_DHT',
+        cylinders: 4,
+        idle_rpm: 0,
+        redline_rpm: 5600,
+        firing_order: '1-3-4-2',
+        pulse_hardness: 0.46,
+        diesel_clatter_gain: 0.0,
+        sub_bass_rumble: 0.38,
+        turbo_spool_hz: 0,
+        turbo_whistle_gain: 0.0,
+        blowoff_chirp: false,
+        ev_whine_gain: 0.36,
+        ev_inverter_base_hz: 150,
+        ev_harmonic_ratio: 1.5,
+        generator_engage_throttle: 0.32,
+        exhaust_lowpass_range_hz: [340, 2250],
+        shift_cut_ms: 0,
+        overrun_crackle: 0.0,
+        transType: 'ecvt_phev',
+        gearCount: 1,
+        iceMinRpm: 1100,
+        subBassHz: 142,
+        intakeResHz: 1220,
+        vvtiRaspGain: 0.36,
+        revUpRate: 8.8,
+        revDownRate: 6.2
     })
 };
 
@@ -1463,7 +1493,7 @@ export class EngineSynth {
         // 6. Pure EV / PHEV / HEV Traction-Inverter & Transfer-Case Harmonic Whine Bus
         this.evFilter = ctx.createBiquadFilter();
         this.evFilter.type = 'lowpass';
-        this.evFilter.frequency.value = 3400;
+        this.evFilter.frequency.value = 780;
         this.evFilter.Q.value = 1.85;
 
         this.evGain = ctx.createGain();
@@ -1471,11 +1501,11 @@ export class EngineSynth {
 
         this.evOscPrimary = ctx.createOscillator();
         this.evOscPrimary.type = 'sine';
-        this.evOscPrimary.frequency.value = 380;
+        this.evOscPrimary.frequency.value = 120;
 
         this.evOscHarmonic = ctx.createOscillator();
         this.evOscHarmonic.type = 'triangle';
-        this.evOscHarmonic.frequency.value = 950;
+        this.evOscHarmonic.frequency.value = 180;
 
         const evHarmSubGain = ctx.createGain();
         evHarmSubGain.gain.value = 0.36;
@@ -2284,32 +2314,51 @@ export class EngineSynth {
             const regenActive = (brake > 0.18 && speedRatio > 0.06) ? brake * 0.58 : 0;
 
             if (p.isEV) {
-                // High-RPM 23,000 RPM Pure EV inverter whine (BYD Sealion 7 Performance)
-                const evFreq = baseHz * 0.42 + rpmRatio * (baseHz * 4.6) + throttle * 130 + (nitroState === 2 ? 360 : (nitroState === 1 ? 220 : 0));
+                // Warm Pure EV inverter whine (BYD Sealion 7 Performance) clamped to 95-440 Hz / 1.5x harmonic
+                const rawEvFreq = baseHz * 0.60 + rpmRatio * (baseHz * 1.45) + throttle * 45 + (nitroState === 2 ? 75 : (nitroState === 1 ? 45 : 0));
+                const evFreq = Math.max(95, Math.min(440, rawEvFreq));
+                const evHarmFreq = Math.max(142, Math.min(660, evFreq * 1.5));
                 const torqueLoad = Math.max(throttle, regenActive, speedRatio * 0.32);
                 const evVol = p.evWhineGain * (0.045 + 0.175 * torqueLoad) * Math.min(1, 0.20 + rpmRatio * 2.4 + throttle * 0.45) * (nitroState === 2 ? 1.24 : (nitroState === 1 ? 1.12 : 1.0));
-                const evCutoff = p.lpIdleHz + (p.lpMaxHz - p.lpIdleHz) * Math.min(1, 0.25 + 0.55 * rpmRatio + 0.25 * throttle);
+                const rawCutoff = 550 + 430 * Math.min(1, 0.25 + 0.55 * rpmRatio + 0.25 * throttle);
+                const evCutoff = Math.max(550, Math.min(980, rawCutoff));
 
                 this.evOscPrimary.frequency.setTargetAtTime(evFreq, now, 0.025);
-                this.evOscHarmonic.frequency.setTargetAtTime(Math.min(11500, evFreq * harmRatio), now, 0.025);
+                this.evOscHarmonic.frequency.setTargetAtTime(evHarmFreq, now, 0.025);
                 this.evFilter.frequency.setTargetAtTime(evCutoff, now, 0.035);
                 this.evGain.gain.setTargetAtTime(evVol, now, 0.035);
 
-                // Clean pure-sine stator sub-bass torque hum (zero combustion noise)
-                this.evSubOsc.frequency.setTargetAtTime(64 + rpmRatio * 145, now, 0.03);
+                // Clean pure-sine stator sub-bass torque hum (64-185 Hz, zero combustion noise)
+                const evSubFreq = Math.max(64, Math.min(185, 64 + Math.min(1, rpmRatio) * 121));
+                this.evSubOsc.frequency.setTargetAtTime(evSubFreq, now, 0.03);
                 this.evSubGain.gain.setTargetAtTime(p.subBassGain * (0.12 + 0.42 * torqueLoad), now, 0.04);
-            } else {
-                // Hybrid EV inverter whine (Shark 6, Omoda C9, Tank 300, Civic RS) or Jimny transfer-case whine
-                const airPitch = isAirborne ? (this.airborneFlare * 340) : 0;
-                const evFreq = baseHz * 0.44 + speedRatio * (baseHz * 3.2) + throttle * 85 + airPitch;
+            } else if (p.isHybrid) {
+                // Hybrid EV inverter whine (Shark 6, Omoda C9, Tank 300, Civic RS, Proton X30) clamped to warm range
+                const airPitch = isAirborne ? (this.airborneFlare * 70) : 0;
+                const rawEvFreq = baseHz * 0.70 + speedRatio * (baseHz * 1.10) + throttle * 42 + airPitch;
+                const evFreq = Math.max(105, Math.min(360, rawEvFreq));
+                const evHarmFreq = Math.max(158, Math.min(540, evFreq * Math.min(1.5, harmRatio)));
+                const evCutoff = Math.min(840, 440 + speedRatio * 290 + throttle * 110);
                 const torqueLoad = Math.max(throttle, regenActive, speedRatio * 0.35);
                 // Slightly more prominent when running in low-load EV mode before ICE engages
-                const evModePresence = p.isHybrid ? (1.0 - 0.22 * this.iceBlend) : 1.0;
+                const evModePresence = 1.0 - 0.22 * this.iceBlend;
                 const evVol = p.evWhineGain * evModePresence * (0.035 + 0.135 * torqueLoad) * Math.min(1, 0.24 + speedRatio * 2.2);
 
                 this.evOscPrimary.frequency.setTargetAtTime(evFreq, now, 0.03);
-                this.evOscHarmonic.frequency.setTargetAtTime(Math.min(10000, evFreq * harmRatio), now, 0.03);
-                this.evFilter.frequency.setTargetAtTime(850 + speedRatio * 3400 + throttle * 750, now, 0.04);
+                this.evOscHarmonic.frequency.setTargetAtTime(evHarmFreq, now, 0.03);
+                this.evFilter.frequency.setTargetAtTime(evCutoff, now, 0.04);
+                this.evGain.gain.setTargetAtTime(evVol, now, 0.04);
+                this.evSubGain.gain.setTargetAtTime(0, now, 0.04);
+            } else {
+                // Mechanical transfer-case whine (e.g. Suzuki Jimny)
+                const airPitch = isAirborne ? (this.airborneFlare * 240) : 0;
+                const evFreq = baseHz * 0.44 + speedRatio * (baseHz * 2.4) + throttle * 65 + airPitch;
+                const torqueLoad = Math.max(throttle, regenActive, speedRatio * 0.35);
+                const evVol = p.evWhineGain * (0.035 + 0.135 * torqueLoad) * Math.min(1, 0.24 + speedRatio * 2.2);
+
+                this.evOscPrimary.frequency.setTargetAtTime(evFreq, now, 0.03);
+                this.evOscHarmonic.frequency.setTargetAtTime(Math.min(1600, evFreq * harmRatio), now, 0.03);
+                this.evFilter.frequency.setTargetAtTime(750 + speedRatio * 1400 + throttle * 450, now, 0.04);
                 this.evGain.gain.setTargetAtTime(evVol, now, 0.04);
                 this.evSubGain.gain.setTargetAtTime(0, now, 0.04);
             }

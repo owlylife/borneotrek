@@ -55,7 +55,7 @@ export const VEHICLE_CATALOG = [
         traits: ['strong_low_end_grunt', 'rear_lsd_traction', 'stiff_leaf_rear', 'offroad_grip'],
         fuelL100: 8.5, tankL: 80, turboLag: 0.40, isTurbo: true, turboType: 'diesel', isHybrid: false, isEV: false,
         suspTravel: 0.28, suspStiff: 50, suspDamp: 8.6,
-        dirtMult: 0.96, gravelMult: 0.97, riverMult: 0.85, potholeResist: 0.92, maxHealth: 120,
+        dirtMult: 0.96, gravelMult: 0.97, riverMult: 0.85, potholeResist: 0.94, maxHealth: 205,
         uiRoad: 58, uiOffroad: 100, uiFuel: 52
     },
     // [02] ISUZU D-MAX 3.0 X-TERRAIN
@@ -74,7 +74,7 @@ export const VEHICLE_CATALOG = [
         traits: ['lightest_diesel_truck', 'broad_torque_band', 'offroad_grip'],
         fuelL100: 8.0, tankL: 76, turboLag: 0.44, isTurbo: true, turboType: 'diesel', isHybrid: false, isEV: false,
         suspTravel: 0.27, suspStiff: 44, suspDamp: 8.9,
-        dirtMult: 0.96, gravelMult: 0.97, riverMult: 0.85, potholeResist: 0.91, maxHealth: 120,
+        dirtMult: 0.96, gravelMult: 0.97, riverMult: 0.85, potholeResist: 0.93, maxHealth: 202,
         uiRoad: 60, uiOffroad: 100, uiFuel: 56
     },
     // [03] MITSUBISHI TRITON ATHLETE
@@ -93,7 +93,7 @@ export const VEHICLE_CATALOG = [
         traits: ['tarmac_awd_cornering_advantage', 'active_yaw_control', 'offroad_grip'],
         fuelL100: 8.3, tankL: 75, turboLag: 0.26, isTurbo: true, turboType: 'diesel', isHybrid: false, isEV: false,
         suspTravel: 0.27, suspStiff: 52, suspDamp: 9.2,
-        dirtMult: 0.93, gravelMult: 0.93, riverMult: 0.77, potholeResist: 0.90, maxHealth: 118,
+        dirtMult: 0.93, gravelMult: 0.93, riverMult: 0.77, potholeResist: 0.92, maxHealth: 198,
         uiRoad: 65, uiOffroad: 95, uiFuel: 54
     },
     // [04] BYD SHARK 6
@@ -112,7 +112,7 @@ export const VEHICLE_CATALOG = [
         traits: ['instant_ev_launch', 'heavy_braking_inertia', 'coil_rear_compliance', 'low_top_speed_cap'],
         fuelL100: 7.5, tankL: 60, turboLag: 0.02, isTurbo: true, turboType: 'petrol', isHybrid: true, isEV: false,
         suspTravel: 0.29, suspStiff: 42, suspDamp: 9.8,
-        dirtMult: 0.92, gravelMult: 0.94, riverMult: 0.76, potholeResist: 0.91, maxHealth: 120,
+        dirtMult: 0.92, gravelMult: 0.94, riverMult: 0.76, potholeResist: 0.93, maxHealth: 204,
         uiRoad: 64, uiOffroad: 92, uiFuel: 64
     },
     // [05] FORD RANGER 2.0 BI-TURBO WILDTRAK
@@ -131,7 +131,7 @@ export const VEHICLE_CATALOG = [
         traits: ['long_wheelbase_stability', 'high_torque_climb', 'leaf_spring_rear_bounce', 'offroad_grip'],
         fuelL100: 8.0, tankL: 80, turboLag: 0.24, isTurbo: true, turboType: 'diesel', isHybrid: false, isEV: false,
         suspTravel: 0.29, suspStiff: 45, suspDamp: 9.4,
-        dirtMult: 0.91, gravelMult: 0.93, riverMult: 0.79, potholeResist: 0.94, maxHealth: 120,
+        dirtMult: 0.91, gravelMult: 0.93, riverMult: 0.79, potholeResist: 0.95, maxHealth: 208,
         uiRoad: 61, uiOffroad: 95, uiFuel: 58
     },
     // [06] FORD RANGER RAPTOR 3.0L V6 TWIN-TURBO
@@ -150,7 +150,7 @@ export const VEHICLE_CATALOG = [
         traits: ['fox_live_valve_jump_soak', 'wide_track_desert_stability', 'baja_anti_lag_response', 'high_torque_climb', 'offroad_grip'],
         fuelL100: 11.5, tankL: 80, turboLag: 0.14, isTurbo: true, turboType: 'petrol', isHybrid: false, isEV: false,
         suspTravel: 0.34, suspStiff: 40, suspDamp: 10.2,
-        dirtMult: 0.95, gravelMult: 0.96, riverMult: 0.83, potholeResist: 0.97, maxHealth: 130,
+        dirtMult: 0.95, gravelMult: 0.96, riverMult: 0.83, potholeResist: 0.98, maxHealth: 220,
         uiRoad: 56, uiOffroad: 98, uiFuel: 44
     },
     // [07] BYD SHARK 6 PERFORMANCE 2.0T DMO
@@ -169,7 +169,7 @@ export const VEHICLE_CATALOG = [
         traits: ['explosive_dual_motor_launch', 'torque_vectoring_mud_mode', 'heavy_braking_inertia', 'high_torque_climb', 'offroad_grip'],
         fuelL100: 8.2, tankL: 60, turboLag: 0.02, isTurbo: true, turboType: 'petrol', isHybrid: true, isEV: false,
         suspTravel: 0.30, suspStiff: 44, suspDamp: 10.0,
-        dirtMult: 0.94, gravelMult: 0.95, riverMult: 0.79, potholeResist: 0.93, maxHealth: 125,
+        dirtMult: 0.94, gravelMult: 0.95, riverMult: 0.79, potholeResist: 0.94, maxHealth: 212,
         uiRoad: 66, uiOffroad: 96, uiFuel: 60
     },
     // [08] TOYOTA HILUX GR SPORT 2.8
@@ -188,7 +188,7 @@ export const VEHICLE_CATALOG = [
         traits: ['monotube_gr_dampers', 'wide_track_gravel_attack', 'strong_low_end_grunt', 'high_torque_climb', 'offroad_grip'],
         fuelL100: 8.8, tankL: 80, turboLag: 0.28, isTurbo: true, turboType: 'diesel', isHybrid: false, isEV: false,
         suspTravel: 0.31, suspStiff: 48, suspDamp: 9.6,
-        dirtMult: 0.97, gravelMult: 0.98, riverMult: 0.85, potholeResist: 0.95, maxHealth: 124,
+        dirtMult: 0.97, gravelMult: 0.98, riverMult: 0.85, potholeResist: 0.96, maxHealth: 210,
         uiRoad: 64, uiOffroad: 100, uiFuel: 50
     },
     // [09] SUZUKI JIMNY 5-DOOR 1.5 ALLGRIP PRO
@@ -207,7 +207,7 @@ export const VEHICLE_CATALOG = [
         traits: ['unbeatable_tight_trail_agility', 'featherweight_mud_crawler', 'narrow_body_line_choice', 'offroad_grip'],
         fuelL100: 6.8, tankL: 40, turboLag: 0.05, isTurbo: false, turboType: 'none', isHybrid: false, isEV: false,
         suspTravel: 0.28, suspStiff: 44, suspDamp: 8.2,
-        dirtMult: 0.95, gravelMult: 0.94, riverMult: 0.83, potholeResist: 0.92, maxHealth: 112,
+        dirtMult: 0.95, gravelMult: 0.94, riverMult: 0.83, potholeResist: 0.93, maxHealth: 178,
         uiRoad: 54, uiOffroad: 97, uiFuel: 70
     },
     // [10] GWM TANK 300 2.0T HEV
@@ -226,7 +226,7 @@ export const VEHICLE_CATALOG = [
         traits: ['twin_diff_lock_traction', 'hybrid_rock_crawl_torque', 'boxy_aero_drag', 'high_torque_climb', 'offroad_grip'],
         fuelL100: 8.4, tankL: 75, turboLag: 0.08, isTurbo: true, turboType: 'petrol', isHybrid: true, isEV: false,
         suspTravel: 0.30, suspStiff: 46, suspDamp: 9.2,
-        dirtMult: 0.95, gravelMult: 0.95, riverMult: 0.82, potholeResist: 0.94, maxHealth: 126,
+        dirtMult: 0.95, gravelMult: 0.95, riverMult: 0.82, potholeResist: 0.95, maxHealth: 185,
         uiRoad: 58, uiOffroad: 98, uiFuel: 56
     },
     // [11] PROTON X50
@@ -245,7 +245,7 @@ export const VEHICLE_CATALOG = [
         traits: ['fast_dct_shifts', 'strong_power_to_weight', 'moderate_body_roll', 'front_wheel_slip_on_launch'],
         fuelL100: 6.4, tankL: 45, turboLag: 0.34, isTurbo: true, turboType: 'petrol', isHybrid: false, isEV: false,
         suspTravel: 0.17, suspStiff: 68, suspDamp: 7.4,
-        dirtMult: 0.76, gravelMult: 0.80, riverMult: 0.62, potholeResist: 0.66, maxHealth: 100,
+        dirtMult: 0.76, gravelMult: 0.80, riverMult: 0.62, potholeResist: 0.84, maxHealth: 164,
         uiRoad: 88, uiOffroad: 68, uiFuel: 72
     },
     // [12] PROTON X70
@@ -264,7 +264,7 @@ export const VEHICLE_CATALOG = [
         traits: ['high_speed_stability', 'multilink_rear_grip', 'noticeable_corner_roll'],
         fuelL100: 7.4, tankL: 60, turboLag: 0.38, isTurbo: true, turboType: 'petrol', isHybrid: false, isEV: false,
         suspTravel: 0.21, suspStiff: 54, suspDamp: 8.6,
-        dirtMult: 0.80, gravelMult: 0.84, riverMult: 0.68, potholeResist: 0.76, maxHealth: 105,
+        dirtMult: 0.80, gravelMult: 0.84, riverMult: 0.68, potholeResist: 0.86, maxHealth: 170,
         uiRoad: 84, uiOffroad: 74, uiFuel: 64
     },
     // [13] OMODA C9 PHEV 1.5 TGDi
@@ -283,7 +283,7 @@ export const VEHICLE_CATALOG = [
         traits: ['cdc_adaptive_damping', 'tri_motor_awd_launch', 'high_speed_aero_poise'],
         fuelL100: 5.4, tankL: 70, turboLag: 0.04, isTurbo: true, turboType: 'petrol', isHybrid: true, isEV: false,
         suspTravel: 0.21, suspStiff: 58, suspDamp: 9.0,
-        dirtMult: 0.86, gravelMult: 0.89, riverMult: 0.72, potholeResist: 0.82, maxHealth: 112,
+        dirtMult: 0.86, gravelMult: 0.89, riverMult: 0.72, potholeResist: 0.89, maxHealth: 176,
         uiRoad: 91, uiOffroad: 82, uiFuel: 82
     },
     // [14] BYD SEALION 7 PERFORMANCE
@@ -302,7 +302,7 @@ export const VEHICLE_CATALOG = [
         traits: ['cell_to_body_chassis_rigidity', 'instant_690nm_catapult', 'itac_torque_control'],
         fuelL100: 4.2, tankL: 82, turboLag: 0.0, isTurbo: false, turboType: 'none', isHybrid: false, isEV: true,
         suspTravel: 0.19, suspStiff: 64, suspDamp: 9.2,
-        dirtMult: 0.85, gravelMult: 0.88, riverMult: 0.70, potholeResist: 0.78, maxHealth: 110,
+        dirtMult: 0.85, gravelMult: 0.88, riverMult: 0.70, potholeResist: 0.87, maxHealth: 174,
         uiRoad: 94, uiOffroad: 80, uiFuel: 95
     },
     // [15] PERODUA ATIVA 1.0 TURBO AV
@@ -321,7 +321,7 @@ export const VEHICLE_CATALOG = [
         traits: ['early_turbo_midrange_punch', 'wider_tyre_patch', 'higher_ride_height_roll'],
         fuelL100: 5.3, tankL: 36, turboLag: 0.25, isTurbo: true, turboType: 'petrol', isHybrid: false, isEV: false,
         suspTravel: 0.19, suspStiff: 60, suspDamp: 7.8,
-        dirtMult: 0.78, gravelMult: 0.82, riverMult: 0.64, potholeResist: 0.72, maxHealth: 98,
+        dirtMult: 0.78, gravelMult: 0.82, riverMult: 0.64, potholeResist: 0.84, maxHealth: 160,
         uiRoad: 79, uiOffroad: 74, uiFuel: 86
     },
     // [16] PERODUA MYVI 1.5 AV
@@ -340,7 +340,7 @@ export const VEHICLE_CATALOG = [
         traits: ['agile_turn_in', 'lightweight_braking', 'high_rpm_na_powerband'],
         fuelL100: 5.6, tankL: 36, turboLag: 0.06, isTurbo: false, turboType: 'none', isHybrid: false, isEV: false,
         suspTravel: 0.12, suspStiff: 76, suspDamp: 6.8,
-        dirtMult: 0.65, gravelMult: 0.70, riverMult: 0.46, potholeResist: 0.36, maxHealth: 90,
+        dirtMult: 0.65, gravelMult: 0.70, riverMult: 0.46, potholeResist: 0.78, maxHealth: 145,
         uiRoad: 88, uiOffroad: 42, uiFuel: 84
     },
     // [17] PERODUA AXIA 1.0 AV
@@ -359,7 +359,7 @@ export const VEHICLE_CATALOG = [
         traits: ['ultra_light_momentum', 'tight_turning_circle', 'narrow_tyre_grip_limit', 'slow_straight_acceleration'],
         fuelL100: 3.95, tankL: 36, turboLag: 0.05, isTurbo: false, turboType: 'none', isHybrid: false, isEV: false,
         suspTravel: 0.11, suspStiff: 72, suspDamp: 6.4,
-        dirtMult: 0.62, gravelMult: 0.66, riverMult: 0.42, potholeResist: 0.30, maxHealth: 85,
+        dirtMult: 0.62, gravelMult: 0.66, riverMult: 0.42, potholeResist: 0.76, maxHealth: 140,
         uiRoad: 80, uiOffroad: 36, uiFuel: 99
     },
     // [18] PERODUA TRAZ 1.5
@@ -378,7 +378,7 @@ export const VEHICLE_CATALOG = [
         traits: ['dnga_platform_composure', 'nimble_hillclimb_balance', 'high_fuel_efficiency'],
         fuelL100: 5.0, tankL: 42, turboLag: 0.06, isTurbo: false, turboType: 'none', isHybrid: false, isEV: false,
         suspTravel: 0.18, suspStiff: 60, suspDamp: 7.9,
-        dirtMult: 0.77, gravelMult: 0.81, riverMult: 0.63, potholeResist: 0.72, maxHealth: 98,
+        dirtMult: 0.77, gravelMult: 0.81, riverMult: 0.63, potholeResist: 0.84, maxHealth: 162,
         uiRoad: 81, uiOffroad: 72, uiFuel: 88
     },
     // [19] PROTON SAGA 1.5 PREMIUM
@@ -397,7 +397,7 @@ export const VEHICLE_CATALOG = [
         traits: ['sharp_chassis_balance', 'low_aero_drag', 'predictable_fwd_understeer'],
         fuelL100: 4.9, tankL: 40, turboLag: 0.07, isTurbo: false, turboType: 'none', isHybrid: false, isEV: false,
         suspTravel: 0.14, suspStiff: 62, suspDamp: 7.8,
-        dirtMult: 0.66, gravelMult: 0.70, riverMult: 0.47, potholeResist: 0.40, maxHealth: 95,
+        dirtMult: 0.66, gravelMult: 0.70, riverMult: 0.47, potholeResist: 0.79, maxHealth: 148,
         uiRoad: 86, uiOffroad: 42, uiFuel: 90
     },
     // [20] PROTON S70 RS 1.5T
@@ -416,7 +416,7 @@ export const VEHICLE_CATALOG = [
         traits: ['fastback_aero_stability', 'crisp_7dct_downshifts', 'planted_high_speed_cornering'],
         fuelL100: 6.2, tankL: 50, turboLag: 0.24, isTurbo: true, turboType: 'petrol', isHybrid: false, isEV: false,
         suspTravel: 0.14, suspStiff: 72, suspDamp: 8.2,
-        dirtMult: 0.68, gravelMult: 0.73, riverMult: 0.48, potholeResist: 0.46, maxHealth: 98,
+        dirtMult: 0.68, gravelMult: 0.73, riverMult: 0.48, potholeResist: 0.81, maxHealth: 152,
         uiRoad: 94, uiOffroad: 46, uiFuel: 76
     },
     // [21] HONDA CIVIC RS e:HEV
@@ -435,7 +435,26 @@ export const VEHICLE_CATALOG = [
         traits: ['razor_sharp_turn_in', 'instant_315nm_corner_exit', 'wide_235_tarmac_grip'],
         fuelL100: 4.0, tankL: 40, turboLag: 0.02, isTurbo: false, turboType: 'none', isHybrid: true, isEV: false,
         suspTravel: 0.13, suspStiff: 74, suspDamp: 8.5,
-        dirtMult: 0.69, gravelMult: 0.74, riverMult: 0.48, potholeResist: 0.46, maxHealth: 98,
+        dirtMult: 0.69, gravelMult: 0.74, riverMult: 0.48, potholeResist: 0.82, maxHealth: 155,
         uiRoad: 98, uiOffroad: 48, uiFuel: 96
+    },
+    // [22] PROTON X30 1.5 i-HEV
+    {
+        rosterIndex: 22, id: 'proton_x30_ihev',
+        name: 'PROTON X30 1.5 i-HEV', shortName: 'PROTON X30',
+        badge: 'i-HEV SUV', category: 'subcompact_suv', cat: 'suv', archetype: 'suv',
+        colorName: 'Cyber Teal 2-Tone', colorHex: '#1d9aa6',
+        plate: 'V X30 H', drivetrain: 'FWD', drivetrainShort: 'FWD', transmission: '11-in-1_DHT_Hybrid', gearCount: 1,
+        bodyColor: 0x1d9aa6, accentColor: 0x131720, trimColor: 0xe2e8f0, wheelColor: 0x242b36,
+        roofColor: 0x131720, caliperColor: 0x22d3ee,
+        powerHp: 161, torqueNm: 220, weightKg: 1280,
+        zeroTo100: 8.65, topSpeedKmh: 185,
+        dimensionsMm: { length: 4330, width: 1800, height: 1609, wheelbase: 2600 },
+        tyreWidthMm: 215, cog: 'medium',
+        traits: ['instant_ev_launch', 'high_fuel_efficiency', 'agile_turn_in'],
+        fuelL100: 3.8, tankL: 42, turboLag: 0.03, isTurbo: false, turboType: 'none', isHybrid: true, isEV: false,
+        suspTravel: 0.19, suspStiff: 62, suspDamp: 8.0,
+        dirtMult: 0.78, gravelMult: 0.82, riverMult: 0.65, potholeResist: 0.85, maxHealth: 166,
+        uiRoad: 85, uiOffroad: 74, uiFuel: 96
     }
 ];

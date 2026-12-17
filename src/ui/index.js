@@ -1,8 +1,18 @@
 import { TRACK_SAMPLES, VEHICLE_CATALOG } from '../data/catalog.js';
-import { ICONS, getUITemplate } from './templates.js';
+import { SABAH_STAGES, WEATHER_PRESETS, getStageById, getWeatherById } from '../data/stages.js';
+import { GATE_PACKS } from '../data/gatePacks.js';
+import { generateSmartBotLineup } from '../data/matchmaker.js';
+import { ICONS, getUITemplate, getCarCardThumbSvg, uiHexToRgba } from './templates.js';
 import { leaderboardStore, createCurrentRaceMockupRivals, sanitizeDriverTag } from './leaderboard.js';
 
 const SETTINGS_STORAGE_KEY = 'borneotrek_settings_v1';
+const OPPONENT_RIVAL_TAGS = Object.freeze([
+    'KINABALU_ACE',
+    'BORNEO_DUST',
+    'TAWAU_TURBO',
+    'CROCKER_4X4',
+    'KUNDASANG_RS'
+]);
 const DEFAULT_SETTINGS = Object.freeze({
     soundEnabled: true,
     engineVolume: 1.0,
@@ -11,6 +21,7 @@ const DEFAULT_SETTINGS = Object.freeze({
     shadows: true,
     showFps: false
 });
+const UI_DRAFT_LOCK_TIMES_MS = Object.freeze([450, 675, 900, 1125, 1350]);
 
 export function formatTime(sec) {
     const safe = Number.isFinite(sec) && sec > 0 ? sec : 0;
@@ -45,6 +56,46 @@ function escapeUIHtml(str) {
         .replace(/\x27/g, '&#39;');
 }
 
+function uiFormatRoomCode(code) {
+    const digits = String(code || '').replace(/\D/g, '').slice(0, 6);
+    if (digits.length <= 3) return digits || '000 000';
+    return `${digits.slice(0, 3)} ${digits.slice(3)}`;
+}
+
+function uiGetStageShortLabel(stageId) {
+    if (typeof getStageById === 'function') {
+        const st = getStageById(stageId);
+        if (st && (st.shortName || st.name)) return st.shortName || st.name;
+    }
+    const found = Array.isArray(SABAH_STAGES) ? SABAH_STAGES.find(s => s.id === stageId) : null;
+    if (found) return found.shortName || found.name;
+    if (stageId === 'kundasang_hillclimb') return 'KUNDASANG';
+    if (stageId === 'tongod_mud_trail') return 'TONGOD MUD';
+    return 'BORNEO LOOP';
+}
+
+function uiGetWeatherShortLabel(weatherId) {
+    if (typeof getWeatherById === 'function') {
+        const w = getWeatherById(weatherId);
+        if (w && (w.shortName || w.name)) return w.shortName || w.name;
+    }
+    const found = Array.isArray(WEATHER_PRESETS) ? WEATHER_PRESETS.find(w => w.id === weatherId) : null;
+    if (found) return found.shortName || found.name;
+    if (weatherId === 'morning_mist') return 'MIST';
+    if (weatherId === 'tropical_rain') return 'RAIN';
+    return 'DUSK';
+}
+
+function uiGetGatePackShortLabel(packId) {
+    const found = Array.isArray(GATE_PACKS) ? GATE_PACKS.find(g => g.id === packId) : null;
+    if (found) return found.shortLabel || found.label;
+    if (packId === 'math_senior') return 'MATH SR';
+    if (packId === 'english_grammar') return 'ENGLISH';
+    if (packId === 'science_y6') return 'SCIENCE';
+    if (packId === 'off') return 'OFF';
+    return 'MATH JR';
+}
+
 class BorneoUI {
     constructor() {
         this.els = {};
@@ -56,10 +107,12 @@ class BorneoUI {
         this._lastPlayerRank = 1;
         this._pendingFinishRun = null;
         this._currentRaceRivals = [];
+        this._finishActiveStandings = null;
         this._submittedCurrentRun = false;
         this._submittedEntryId = null;
 
         this._leaderboardLapFilter = 'all';
+        this._leaderboardStageFilter = 'all';
         this._leaderboardOpen = true;
         this._touchControlsVisible = false;
         this._steerPointers = new Map();
@@ -77,6 +130,32 @@ class BorneoUI {
         this._clearTouchHoldCallbacks = [];
         this._settings = { ...DEFAULT_SETTINGS };
         this._settingsOpen = false;
+        this._selectedCarIndex = 0;
+
+        this._selectedStageId = 'borneo_classic';
+        this._selectedWeatherId = 'dusk';
+        this._selectedGatePackId = 'math_junior';
+        this._currentStageId = 'borneo_classic';
+
+        this._opponentLineupOpen = false;
+        this._opponentSlots = ['auto', 'auto', 'auto', 'auto', 'auto'];
+        this._opponentAutoPreviewIndices = [];
+        this._draftTimers = [];
+        this._draftEntries = [];
+        this._draftLocked = [false, false, false, false, false];
+        this._draftSpinStep = 0;
+
+        this._spectatorMode = false;
+        this._spectatorCamMode = 'auto';
+        this._spectatorTargetSlot = 0;
+        this._mpLobbyOpen = false;
+        this._mpSpectatorHost = false;
+        this._mpRoomCode = '';
+        this._mpCopyTimer = null;
+        this._finishIsSpectator = false;
+        this._finishIsMultiplayer = false;
+        this._finishCanRematch = false;
+        this._missedGatesExpanded = false;
     }
 
     _detectTouchDevice() {
@@ -105,7 +184,7 @@ class BorneoUI {
     }
 
     _syncDriverInputs(val, exceptId = null) {
-        ['home-driver-input', 'driver-tag-input', 'finish-driver-input'].forEach(id => {
+        ['driver-tag-input', 'opp-driver-input', 'mp-driver-input', 'finish-driver-input'].forEach(id => {
             if (id !== exceptId && this.els[id]) {
                 this.els[id].value = val;
             }
@@ -138,25 +217,38 @@ class BorneoUI {
             'btn-recover-hud', 'cam-mode-badge',
             'toggle-auto', 'hud-auto-btn', 'auto-label', 'hud-auto-label',
             'laps-label', 'finish-subtitle', 'finish-rank-title',
-            'finish-sync-status', 'finish-car-pill', 'finish-leaderboard-section',
-            'finish-lb-lap-badge', 'finish-leaderboard-list', 'finish-submit-bar',
-            'finish-driver-input', 'btn-submit-score',
+            'finish-car-pill', 'finish-leaderboard-section',
+            'finish-lb-lap-badge', 'finish-standings-note', 'finish-leaderboard-list', 'finish-submit-bar',
+            'finish-driver-input', 'btn-submit-score', 'btn-mp-rematch', 'btn-restart-finish', 'btn-garage-finish',
+            'finish-missed-gates-section', 'btn-toggle-missed-gates', 'missed-gates-label', 'missed-gates-chevron', 'finish-missed-gates-body',
             'stat-math', 'stat-fuel', 'stat-time', 'stat-speed',
             'stat-best-lap', 'stat-avg-speed', 'stat-lb-rank',
             'cat-count-all', 'cat-count-ute', 'cat-count-suv', 'cat-count-car',
             'toggle-leaderboard', 'leaderboard-panel', 'btn-close-leaderboard',
             'btn-refresh-leaderboard', 'btn-clear-leaderboard', 'driver-tag-input',
-            'home-driver-input',
-            'lb-lap-filters', 'leaderboard-list', 'lb-count-badge', 'lb-sync-status',
+            'lb-lap-filters', 'lb-stage-filters', 'leaderboard-list', 'lb-count-badge', 'lb-sync-status',
+            'garage-stage-pills', 'garage-weather-pills', 'btn-open-multiplayer',
             'btn-touch-toggle', 'touch-steer-zones', 'touch-zone-left', 'touch-zone-right',
             'hud-speed-cluster', 'desktop-key-hints', 'touch-brake',
             'touch-boost', 'touch-boost-bar', 'touch-boost-sub',
             'rotate-overlay', 'btn-lock-landscape',
-            'btn-settings-garage', 'btn-settings-hud', 'hud-fps-badge',
+            'btn-settings-garage', 'btn-settings-hud', 'btn-settings-pause', 'hud-fps-badge',
             'settings-overlay', 'settings-modal-card', 'btn-close-settings',
             'setting-master-mute', 'setting-engine-vol', 'setting-engine-vol-val',
             'setting-env-vol', 'setting-env-vol-val',
-            'setting-shadows', 'setting-show-fps'
+            'setting-shadows', 'setting-show-fps',
+            'opponent-overlay', 'opponent-modal-card', 'opp-driver-input', 'opp-gate-packs',
+            'opp-player-pill', 'opponent-rows',
+            'btn-opponents-back', 'btn-opponents-random', 'btn-opponents-start',
+            'multiplayer-overlay', 'multiplayer-modal-card', 'btn-mp-close',
+            'mp-driver-input', 'mp-your-car-pill', 'mp-error-banner',
+            'mp-setup-view', 'mp-room-view', 'mp-spectator-toggle', 'mp-spectator-state',
+            'mp-create-stage', 'mp-create-weather', 'mp-create-gatepack', 'mp-create-laps',
+            'btn-mp-create', 'mp-join-code-input', 'btn-mp-join',
+            'mp-room-code-display', 'btn-mp-copy-code', 'mp-copy-label', 'mp-room-meta',
+            'mp-roster-grid', 'btn-mp-leave', 'btn-mp-ready', 'btn-mp-start', 'mp-wait-host-note',
+            'spectator-hud', 'spec-stage-label', 'spec-lap-time', 'spec-standings-tower',
+            'spec-room-badge', 'spec-room-code', 'spec-cam-bar'
         ];
         ids.forEach(id => {
             this.els[id] = document.getElementById(id);
@@ -168,7 +260,6 @@ class BorneoUI {
             this.minimapCtx = this.els['minimap-canvas'].getContext('2d');
         }
 
-        // Populate live category counts from VEHICLE_CATALOG
         const counts = { all: VEHICLE_CATALOG.length, ute: 0, suv: 0, car: 0 };
         VEHICLE_CATALOG.forEach(v => {
             if (counts[v.cat] !== undefined) counts[v.cat]++;
@@ -181,12 +272,17 @@ class BorneoUI {
         this._leaderboardOpen = typeof window !== 'undefined' ? window.innerWidth >= 768 : true;
         this._touchControlsVisible = this._detectTouchDevice();
         this._syncDriverInputs(leaderboardStore.getDriverTag());
+        this._recomputeAutoOpponentPreviews();
 
         this._bindEvents();
         this._bindGlobalListeners();
         this._syncSettingsUI();
         this._applyLeaderboardOpenState();
         this._applyTouchControlsVisibility();
+        this.setStageSelection(this._selectedStageId);
+        this.setWeatherSelection(this._selectedWeatherId);
+        this.setGatePackSelection(this._selectedGatePackId);
+        this.setSpectatorMode(false);
         this.setFullscreenState(this.isFullscreenActive());
         this._emitSettingsChange();
         if (this._unsubLeaderboard) {
@@ -361,9 +457,7 @@ class BorneoUI {
                             nativePromise = res;
                         }
                         break;
-                    } catch (_) {
-                        // Try next fallback target or prefixed method
-                    }
+                    } catch (_) {}
                 }
             }
         }
@@ -499,10 +593,16 @@ class BorneoUI {
             if (document.hidden) this.clearTouchInputs();
         });
         window.addEventListener('keydown', e => {
-            if (e.code === 'Escape' && !e.repeat && this._settingsOpen) {
-                e.preventDefault();
-                e.stopPropagation();
-                this.closeSettings();
+            if (e.code === 'Escape' && !e.repeat) {
+                if (this._settingsOpen) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    this.closeSettings();
+                } else if (this._mpLobbyOpen) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    this.closeMultiplayerLobby();
+                }
             }
         });
     }
@@ -562,7 +662,176 @@ class BorneoUI {
         onClick('toggle-auto', () => cb.onToggleAutoGas && cb.onToggleAutoGas());
         onClick('hud-auto-btn', () => cb.onToggleAutoGas && cb.onToggleAutoGas());
         onClick('toggle-sound-garage', () => cb.onToggleSound && cb.onToggleSound());
-        onClick('btn-start-race', () => cb.onStartRace && cb.onStartRace());
+        onClick('btn-start-race', () => this.openOpponentLineup());
+        onClick('btn-open-multiplayer', () => this.openMultiplayerLobby());
+
+        // Stage & Weather pills in Garage
+        const stagePills = this.els['garage-stage-pills'];
+        if (stagePills) {
+            stagePills.querySelectorAll('[data-stage-id]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const sid = btn.dataset.stageId;
+                    if (!sid) return;
+                    this.setStageSelection(sid);
+                    if (cb.onSelectStage) cb.onSelectStage(sid);
+                });
+            });
+        }
+        const weatherPills = this.els['garage-weather-pills'];
+        if (weatherPills) {
+            weatherPills.querySelectorAll('[data-weather-id]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const wid = btn.dataset.weatherId;
+                    if (!wid) return;
+                    this.setWeatherSelection(wid);
+                    if (cb.onSelectWeather) cb.onSelectWeather(wid);
+                });
+            });
+        }
+
+        // Gate Pack pills in Bot Draft overlay
+        const gatePackPills = this.els['opp-gate-packs'];
+        if (gatePackPills) {
+            gatePackPills.querySelectorAll('[data-gate-pack]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const gid = btn.dataset.gatePack;
+                    if (!gid) return;
+                    this.setGatePackSelection(gid);
+                    if (cb.onSelectGatePack) cb.onSelectGatePack(gid);
+                });
+            });
+        }
+
+        // Bot Draft modal controls
+        onClick('btn-opponents-back', () => this.closeOpponentLineup());
+        onClick('btn-opponents-random', () => this._startBotDraft());
+        onClick('btn-opponents-start', () => {
+            if (this.els['opp-driver-input']) {
+                const committed = leaderboardStore.setDriverTag(this.els['opp-driver-input'].value, true);
+                this.els['opp-driver-input'].value = committed;
+                this._syncDriverInputs(committed, 'opp-driver-input');
+            }
+            const botEntries = this.getResolvedBotEntries();
+            this.closeOpponentLineup();
+            if (cb.onStartRace) cb.onStartRace(botEntries);
+        });
+        const oppOverlay = this.els['opponent-overlay'];
+        if (oppOverlay) {
+            oppOverlay.addEventListener('click', e => {
+                if (e.target === oppOverlay) {
+                    this.closeOpponentLineup();
+                }
+            });
+            oppOverlay.addEventListener('pointerdown', e => e.stopPropagation());
+        }
+
+        // Multiplayer Lobby modal controls
+        onClick('btn-mp-close', () => this.closeMultiplayerLobby());
+        const mpOverlay = this.els['multiplayer-overlay'];
+        if (mpOverlay) {
+            mpOverlay.addEventListener('click', e => {
+                if (e.target === mpOverlay) {
+                    this.closeMultiplayerLobby();
+                }
+            });
+            mpOverlay.addEventListener('pointerdown', e => e.stopPropagation());
+        }
+        onClick('mp-spectator-toggle', () => {
+            this._mpSpectatorHost = !this._mpSpectatorHost;
+            this._syncMpSpectatorToggle();
+        });
+        const mpJoinInput = this.els['mp-join-code-input'];
+        if (mpJoinInput) {
+            mpJoinInput.addEventListener('keydown', e => {
+                e.stopPropagation();
+                if (e.code === 'Enter') {
+                    e.preventDefault();
+                    const joinBtn = document.getElementById('btn-mp-join');
+                    if (joinBtn) joinBtn.click();
+                }
+            });
+            mpJoinInput.addEventListener('keyup', e => e.stopPropagation());
+            mpJoinInput.addEventListener('input', e => {
+                const digits = String(e.target.value || '').replace(/\D/g, '').slice(0, 6);
+                if (e.target.value !== digits) e.target.value = digits;
+            });
+        }
+        onClick('btn-mp-create', () => {
+            this.setMultiplayerError('');
+            const driverName = sanitizeDriverTag(
+                this.els['mp-driver-input'] ? this.els['mp-driver-input'].value : leaderboardStore.getDriverTag(),
+                'HOST_ACE'
+            );
+            leaderboardStore.setDriverTag(driverName, true);
+            this._syncDriverInputs(driverName);
+            const stageId = this.els['mp-create-stage'] ? this.els['mp-create-stage'].value : this._selectedStageId;
+            const weatherId = this.els['mp-create-weather'] ? this.els['mp-create-weather'].value : this._selectedWeatherId;
+            const gatePackId = this.els['mp-create-gatepack'] ? this.els['mp-create-gatepack'].value : this._selectedGatePackId;
+            const laps = this.els['mp-create-laps'] ? (parseInt(this.els['mp-create-laps'].value, 10) || this._lastTotalLaps) : this._lastTotalLaps;
+            if (cb.onCreateMpRoom) {
+                cb.onCreateMpRoom({
+                    driverName,
+                    spectatorHost: Boolean(this._mpSpectatorHost),
+                    stageId,
+                    weatherId,
+                    gatePackId,
+                    laps
+                });
+            }
+        });
+        onClick('btn-mp-join', () => {
+            this.setMultiplayerError('');
+            const code = String(this.els['mp-join-code-input'] ? this.els['mp-join-code-input'].value : '').replace(/\D/g, '').slice(0, 6);
+            if (!/^[0-9]{6}$/.test(code)) {
+                this.setMultiplayerError('ENTER A VALID 6-DIGIT NUMERIC ROOM CODE.');
+                if (this.els['mp-join-code-input']) this.els['mp-join-code-input'].focus();
+                return;
+            }
+            const driverName = sanitizeDriverTag(
+                this.els['mp-driver-input'] ? this.els['mp-driver-input'].value : leaderboardStore.getDriverTag(),
+                'RACER'
+            );
+            leaderboardStore.setDriverTag(driverName, true);
+            this._syncDriverInputs(driverName);
+            if (cb.onJoinMpRoom) {
+                cb.onJoinMpRoom({ code, driverName });
+            }
+        });
+        onClick('btn-mp-copy-code', () => this._copyMpRoomCode());
+        onClick('btn-mp-leave', () => cb.onLeaveMpRoom && cb.onLeaveMpRoom());
+        onClick('btn-mp-ready', () => cb.onToggleMpReady && cb.onToggleMpReady());
+        onClick('btn-mp-start', () => cb.onStartMpRace && cb.onStartMpRace());
+
+        // Spectator Camera Bar & Clickable Standings Tower (delegated so 60fps updates never drop clicks)
+        const specCamBar = this.els['spec-cam-bar'];
+        if (specCamBar) {
+            specCamBar.querySelectorAll('[data-spec-cam]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const mode = btn.dataset.specCam;
+                    if (!mode) return;
+                    specCamBar.querySelectorAll('[data-spec-cam]').forEach(b => b.classList.toggle('is-active', b === btn));
+                    if (cb.onSpectatorCamMode) cb.onSpectatorCamMode(mode);
+                });
+            });
+        }
+        const specTower = this.els['spec-standings-tower'];
+        if (specTower) {
+            specTower.addEventListener('click', e => {
+                const rowBtn = e.target && e.target.closest ? e.target.closest('button[data-spec-slot]') : null;
+                if (!rowBtn) return;
+                const slotIdx = Number(rowBtn.dataset.specSlot);
+                if (Number.isFinite(slotIdx) && cb.onSpectatorSelectSlot) {
+                    cb.onSpectatorSelectSlot(slotIdx);
+                }
+            });
+        }
+
+        // Missed Gates Accordion Toggle
+        onClick('btn-toggle-missed-gates', () => {
+            this._missedGatesExpanded = !this._missedGatesExpanded;
+            this._syncMissedGatesAccordion();
+        });
+
         onClick('btn-cam', () => cb.onCycleCam && cb.onCycleCam());
         onClick('btn-recover-hud', () => cb.onRecoverTrack && cb.onRecoverTrack());
         onClick('btn-sound', () => cb.onToggleSound && cb.onToggleSound());
@@ -587,6 +856,7 @@ class BorneoUI {
         onClick('btn-back-garage', () => cb.onReturnGarage && cb.onReturnGarage());
         onClick('btn-restart-finish', () => cb.onStartRace && cb.onStartRace());
         onClick('btn-garage-finish', () => cb.onReturnGarage && cb.onReturnGarage());
+        onClick('btn-mp-rematch', () => cb.onRematchMpRace && cb.onRematchMpRace());
         onClick('btn-submit-score', () => this._handleSubmitFinishScore());
 
         const finishTagInput = this.els['finish-driver-input'];
@@ -617,7 +887,6 @@ class BorneoUI {
             finishTagInput.addEventListener('blur', commitFinishTag);
         }
 
-        // Leaderboard toggle, close, clear, lap filter & Driver Tag input
         onClick('toggle-leaderboard', () => {
             this._leaderboardOpen = !this._leaderboardOpen;
             this._applyLeaderboardOpenState();
@@ -656,7 +925,8 @@ class BorneoUI {
             inputEl.addEventListener('blur', commitTag);
         };
         bindDriverInput('driver-tag-input');
-        bindDriverInput('home-driver-input');
+        bindDriverInput('opp-driver-input');
+        bindDriverInput('mp-driver-input');
 
         const lbFilters = this.els['lb-lap-filters'];
         if (lbFilters) {
@@ -671,7 +941,19 @@ class BorneoUI {
             });
         }
 
-        // Mouse-wheel horizontal scroll on the 21-car strip
+        const lbStageFilters = this.els['lb-stage-filters'];
+        if (lbStageFilters) {
+            lbStageFilters.querySelectorAll('.lb-stage-tab').forEach(tab => {
+                tab.addEventListener('click', () => {
+                    this._leaderboardStageFilter = tab.dataset.lbStage || 'all';
+                    lbStageFilters.querySelectorAll('.lb-stage-tab').forEach(t => {
+                        t.classList.toggle('active', t === tab);
+                    });
+                    this.renderLeaderboard();
+                });
+            });
+        }
+
         const strip = this.els['garage-cards'];
         if (strip) {
             strip.addEventListener('wheel', e => {
@@ -703,9 +985,10 @@ class BorneoUI {
             cb.onRequestLandscapeLock && cb.onRequestLandscapeLock();
         });
 
-        // Settings Modal Controls (Garage & HUD Gear Buttons, Close, Backdrop, Audio & Graphics)
+        // Settings Modal Controls (Garage, HUD & Pause)
         onClick('btn-settings-garage', () => this.openSettings());
         onClick('btn-settings-hud', () => this.openSettings());
+        onClick('btn-settings-pause', () => this.openSettings());
         onClick('btn-close-settings', () => this.closeSettings());
 
         const settingsOverlay = this.els['settings-overlay'];
@@ -781,7 +1064,6 @@ class BorneoUI {
 
         this._clearTouchHoldCallbacks = [];
 
-        // Asphalt 8 Half-Screen Multi-Touch Tap Steering
         const zonesEl = this.els['touch-steer-zones'];
         const zoneLeftEl = this.els['touch-zone-left'];
         const zoneRightEl = this.els['touch-zone-right'];
@@ -818,15 +1100,14 @@ class BorneoUI {
             };
 
             zonesEl.addEventListener('pointerdown', e => {
-                if (!this._touchControlsVisible) return;
+                if (!this._touchControlsVisible || this._spectatorMode) return;
                 if (e.pointerType === 'mouse' && e.button !== 0) return;
-                if (e.target && e.target.closest && e.target.closest('button, input, a, .hud-quick-actions, .touch-action-btn')) {
+                if (e.target && e.target.closest && e.target.closest('button, input, a, .hud-quick-actions, .touch-action-btn, #spectator-hud')) {
                     return;
                 }
                 e.preventDefault();
                 const pid = e.pointerId !== undefined ? e.pointerId : 'mouse';
                 const side = computeZoneSide(e.clientX);
-                // Re-insert so most-recently pressed pointer takes priority on counter-steer overlap
                 this._steerPointers.delete(pid);
                 this._steerPointers.set(pid, side);
                 if (e.pointerId !== undefined && zonesEl.setPointerCapture) {
@@ -869,7 +1150,6 @@ class BorneoUI {
             });
         }
 
-        // Bottom-Left BRAKE Button (isolated pointer tracking so it never cancels steering)
         const brakeEl = this.els['touch-brake'];
         if (brakeEl) {
             const activeBrakePointers = new Set();
@@ -912,7 +1192,6 @@ class BorneoUI {
             });
         }
 
-        // Bottom-Right BOOST / NITRO Button (isolated pointer tracking so it never cancels steering)
         const boostEl = this.els['touch-boost'];
         if (boostEl) {
             const activeBoostPointers = new Set();
@@ -951,6 +1230,48 @@ class BorneoUI {
         }
     }
 
+    setStageSelection(stageId) {
+        const resolved = (typeof stageId === 'string' && stageId.trim()) ? stageId.trim() : 'borneo_classic';
+        this._selectedStageId = resolved;
+        const container = this.els['garage-stage-pills'];
+        if (container) {
+            container.querySelectorAll('[data-stage-id]').forEach(btn => {
+                btn.classList.toggle('is-active', btn.dataset.stageId === resolved);
+            });
+        }
+        if (this.els['mp-create-stage']) {
+            this.els['mp-create-stage'].value = resolved;
+        }
+    }
+
+    setWeatherSelection(weatherId) {
+        const resolved = (typeof weatherId === 'string' && weatherId.trim()) ? weatherId.trim() : 'dusk';
+        this._selectedWeatherId = resolved;
+        const container = this.els['garage-weather-pills'];
+        if (container) {
+            container.querySelectorAll('[data-weather-id]').forEach(btn => {
+                btn.classList.toggle('is-active', btn.dataset.weatherId === resolved);
+            });
+        }
+        if (this.els['mp-create-weather']) {
+            this.els['mp-create-weather'].value = resolved;
+        }
+    }
+
+    setGatePackSelection(packId) {
+        const resolved = (typeof packId === 'string' && packId.trim()) ? packId.trim() : 'math_junior';
+        this._selectedGatePackId = resolved;
+        const container = this.els['opp-gate-packs'];
+        if (container) {
+            container.querySelectorAll('[data-gate-pack]').forEach(btn => {
+                btn.classList.toggle('is-active', btn.dataset.gatePack === resolved);
+            });
+        }
+        if (this.els['mp-create-gatepack']) {
+            this.els['mp-create-gatepack'].value = resolved;
+        }
+    }
+
     _applySyncPill(el) {
         if (!el) return;
         const st = leaderboardStore.syncStatus;
@@ -977,15 +1298,15 @@ class BorneoUI {
         const countEl = this.els['lb-count-badge'];
         if (!listEl) return;
 
-        const entries = leaderboardStore.getSortedEntries(this._leaderboardLapFilter);
+        const entries = leaderboardStore.getSortedEntries(this._leaderboardLapFilter, this._leaderboardStageFilter);
         if (countEl) {
             countEl.textContent = String(entries.length);
         }
 
         if (entries.length === 0) {
-            const filterNote = this._leaderboardLapFilter === 'all'
+            const filterNote = this._leaderboardLapFilter === 'all' && this._leaderboardStageFilter === 'all'
                 ? 'NO REAL TIMES YET'
-                : `NO ${this._leaderboardLapFilter}L TIMES YET`;
+                : 'NO TIMES FOR THIS FILTER';
             listEl.innerHTML = `
                 <div class="border border-white/10 bg-[#0b0e14]/70 p-4 text-center flex flex-col items-center gap-2 my-auto">
                     <span class="text-[#ffb300] opacity-80">${ICONS.trophy}</span>
@@ -1005,6 +1326,7 @@ class BorneoUI {
             const isLatest = leaderboardStore.lastAddedId && entry.id === leaderboardStore.lastAddedId;
             const carNum = String(entry.carRosterIndex || 1).padStart(2, '0');
             const dateStr = leaderboardStore.formatTimestamp(entry.timestamp);
+            const stageBadge = uiGetStageShortLabel(entry.stageId || 'borneo_classic');
             const avgHtml = entry.avgSpeedKmh > 0
                 ? `<span>AVG <strong class="text-slate-200">${entry.avgSpeedKmh}</strong></span>`
                 : '';
@@ -1028,6 +1350,7 @@ class BorneoUI {
                         <span class="font-mono-tech text-[11px] font-extrabold text-white truncate">${escapeUIHtml(entry.driverTag)}</span>
                     </div>
                     <div class="flex items-center gap-1.5 shrink-0">
+                        <span class="font-mono-tech text-[8px] font-bold text-[#ff4d00] border border-[#ff4d00]/35 bg-[#ff4d00]/10 px-1 py-0.5 uppercase">${escapeUIHtml(stageBadge)}</span>
                         <span class="font-mono-tech text-xs font-extrabold text-[#00e5ff]">${formatTime(entry.totalTimeSec)}</span>
                     </div>
                 </div>
@@ -1057,6 +1380,11 @@ class BorneoUI {
     }
 
     renderGarage(visibleIndices, selectedCarIndex) {
+        this._selectedCarIndex = Math.max(0, Math.min(VEHICLE_CATALOG.length - 1, Number(selectedCarIndex) || 0));
+        this._recomputeAutoOpponentPreviews();
+        if (this._opponentLineupOpen) {
+            this.renderOpponentLineup();
+        }
         const container = this.els['garage-cards'];
         if (!container) return;
         container.innerHTML = '';
@@ -1067,21 +1395,23 @@ class BorneoUI {
             if (!v) return;
             const isSelected = idx === selectedCarIndex;
             const numStr = String(v.rosterIndex || (idx + 1)).padStart(2, '0');
-            const catIcon = ICONS[v.cat] || ICONS.car;
 
             const card = document.createElement('div');
             const driveShort = v.drivetrainShort || (v.drivetrain ? v.drivetrain.split('_')[0] : '4WD');
-            card.className = `car-card ${isSelected ? 'selected' : ''} px-3 py-2 h-[62px] sm:h-[68px] flex flex-col justify-between`;
+            card.className = `car-card ${isSelected ? 'selected' : ''} px-2.5 py-1.5 h-[76px] sm:h-[82px] flex flex-col justify-between`;
+            card.style.setProperty('--car-grad-a', uiHexToRgba(v.colorHex, 0.28));
+            card.style.setProperty('--car-grad-b', uiHexToRgba(v.colorHex, 0.14));
+            card.style.setProperty('--car-grad-strong', uiHexToRgba(v.colorHex, 0.45));
             card.innerHTML = `
                 <span class="car-accent-top" style="background:${v.colorHex};"></span>
-                <div class="a8-unskew flex items-center justify-between gap-1.5 pt-0.5">
-                    <span class="car-idx-badge font-mono-tech text-[10px] font-extrabold text-[#8b9bb4]">[${numStr}]</span>
-                    <div class="flex items-center gap-1.5">
-                        <span class="font-mono-tech text-[9px] font-bold text-[#8b9bb4]/90">${driveShort}</span>
-                        <span class="car-cat-icon text-[#8b9bb4] scale-95">${catIcon}</span>
-                    </div>
+                <div class="a8-unskew flex items-center justify-between gap-1">
+                    <span class="car-idx-badge font-mono-tech text-[9px] font-extrabold text-slate-200">[${numStr}]</span>
+                    <span class="font-mono-tech text-[8px] font-bold text-slate-300/90">${driveShort}</span>
                 </div>
-                <div class="a8-unskew font-display italic text-[11px] sm:text-xs font-black tracking-wide truncate uppercase text-white">
+                <div class="a8-unskew flex items-center justify-center">
+                    ${getCarCardThumbSvg(v)}
+                </div>
+                <div class="a8-unskew font-display italic text-[10px] sm:text-[11px] font-black tracking-wide truncate uppercase text-white leading-none">
                     ${v.shortName || v.name}
                 </div>
             `;
@@ -1157,6 +1487,12 @@ class BorneoUI {
     }
 
     setScreen(mode) {
+        if (['COUNTDOWN', 'RACING', 'PAUSED', 'RESULTS', 'MENU'].includes(mode)) {
+            this.closeOpponentLineup();
+        }
+        if (['COUNTDOWN', 'RACING', 'PAUSED', 'RESULTS'].includes(mode)) {
+            this.closeMultiplayerLobby();
+        }
         const show = (el, visible) => {
             if (!el) return;
             el.classList.toggle('hidden', !visible);
@@ -1173,6 +1509,7 @@ class BorneoUI {
         if (mode === 'MENU' || mode === 'COUNTDOWN') {
             this._pendingFinishRun = null;
             this._currentRaceRivals = [];
+            this._finishActiveStandings = null;
             this._submittedCurrentRun = false;
             this._submittedEntryId = null;
             this._resetTransientHudState();
@@ -1188,6 +1525,7 @@ class BorneoUI {
         }
 
         if (mode === 'MENU') {
+            this.setSpectatorMode(false);
             this._applyLeaderboardOpenState();
             this.renderLeaderboard();
             leaderboardStore.syncFromCloud();
@@ -1243,6 +1581,7 @@ class BorneoUI {
     }
 
     showMathPopup(questionStr) {
+        if (this._spectatorMode) return;
         const popup = this.els['math-popup'];
         if (!popup) return;
         if (this.els['math-question-text']) this.els['math-question-text'].textContent = questionStr;
@@ -1442,6 +1781,811 @@ class BorneoUI {
         return { ...this._settings };
     }
 
+    /* =====================================================================
+       PRE-RACE ANIMATED BOT DRAFT (#opponent-overlay)
+       ===================================================================== */
+    clearDraftTimers() {
+        for (let i = 0; i < this._draftTimers.length; i++) {
+            const t = this._draftTimers[i];
+            if (!t) continue;
+            if (t.type === 'interval') clearInterval(t.id);
+            else clearTimeout(t.id);
+        }
+        this._draftTimers = [];
+    }
+
+    _recomputeAutoOpponentPreviews() {
+        const len = VEHICLE_CATALOG.length;
+        if (len === 0) {
+            this._opponentAutoPreviewIndices = [0, 0, 0, 0, 0];
+            return;
+        }
+        const playerIdx = Math.max(0, Math.min(len - 1, Number(this._selectedCarIndex) || 0));
+        const used = new Set([playerIdx]);
+        for (let i = 0; i < 5; i++) {
+            const slot = this._opponentSlots[i];
+            if (typeof slot === 'number' && Number.isInteger(slot) && slot >= 0 && slot < len) {
+                used.add(slot);
+            }
+        }
+        const previews = new Array(5);
+        for (let i = 0; i < 5; i++) {
+            const slot = this._opponentSlots[i];
+            if (typeof slot === 'number' && Number.isInteger(slot) && slot >= 0 && slot < len) {
+                previews[i] = slot;
+                continue;
+            }
+            const drafted = this._draftEntries[i];
+            if (drafted && drafted.spec) {
+                const draftedIdx = VEHICLE_CATALOG.findIndex(v => v.id === drafted.spec.id);
+                if (draftedIdx >= 0) {
+                    previews[i] = draftedIdx;
+                    used.add(draftedIdx);
+                    continue;
+                }
+            }
+            let candidate = (playerIdx + Math.max(1, Math.round(((i + 1) * len) / 6))) % len;
+            for (let step = 0; step < len; step++) {
+                const probe = (candidate + step) % len;
+                if (!used.has(probe)) {
+                    candidate = probe;
+                    break;
+                }
+            }
+            used.add(candidate);
+            previews[i] = candidate;
+        }
+        this._opponentAutoPreviewIndices = previews;
+    }
+
+    _buildFallbackDraftEntries(playerSpec) {
+        const len = VEHICLE_CATALOG.length;
+        const playerIdx = Math.max(0, VEHICLE_CATALOG.findIndex(v => v.id === (playerSpec && playerSpec.id)));
+        const entries = [];
+        for (let i = 0; i < 5; i++) {
+            const idx = (playerIdx + i + 1) % Math.max(1, len);
+            const spec = VEHICLE_CATALOG[idx] || VEHICLE_CATALOG[0];
+            entries.push({
+                botIndex: i,
+                rivalName: OPPONENT_RIVAL_TAGS[i] || `RIVAL_${i + 1}`,
+                spec,
+                matchType: i === 4 ? 'outlier' : 'matched',
+                candidatePool: [
+                    VEHICLE_CATALOG[(idx + 2) % len],
+                    VEHICLE_CATALOG[(idx + 4) % len],
+                    VEHICLE_CATALOG[(idx + 6) % len],
+                    VEHICLE_CATALOG[(idx + 8) % len],
+                    spec
+                ]
+            });
+        }
+        return entries;
+    }
+
+    _startBotDraft() {
+        this.clearDraftTimers();
+        if (this.callbacks.onPrepareAudio) {
+            try { this.callbacks.onPrepareAudio(); } catch (_) {}
+        }
+
+        const len = VEHICLE_CATALOG.length;
+        const playerIdx = Math.max(0, Math.min(len - 1, Number(this._selectedCarIndex) || 0));
+        const playerSpec = VEHICLE_CATALOG[playerIdx] || VEHICLE_CATALOG[0];
+        this._opponentSlots = ['auto', 'auto', 'auto', 'auto', 'auto'];
+
+        let lineup = null;
+        try {
+            if (typeof generateSmartBotLineup === 'function') {
+                lineup = generateSmartBotLineup(playerSpec, VEHICLE_CATALOG);
+            }
+        } catch (_) {
+            lineup = null;
+        }
+        if (!Array.isArray(lineup) || lineup.length !== 5) {
+            lineup = this._buildFallbackDraftEntries(playerSpec);
+        }
+
+        this._draftEntries = lineup;
+        this._draftLocked = [false, false, false, false, false];
+        this._draftSpinStep = 0;
+        this._recomputeAutoOpponentPreviews();
+        this.renderOpponentLineup();
+
+        const spinInterval = setInterval(() => {
+            if (!this._opponentLineupOpen) {
+                this.clearDraftTimers();
+                return;
+            }
+            this._draftSpinStep++;
+            if (this.callbacks.onDraftTick) {
+                try { this.callbacks.onDraftTick(this._draftSpinStep); } catch (_) {}
+            }
+            this._updateDraftCardsVisualState();
+        }, 95);
+        this._draftTimers.push({ type: 'interval', id: spinInterval });
+
+        UI_DRAFT_LOCK_TIMES_MS.forEach((delayMs, slotIdx) => {
+            const tid = setTimeout(() => {
+                if (!this._opponentLineupOpen) return;
+                if (!this._draftLocked[slotIdx]) {
+                    this._draftLocked[slotIdx] = true;
+                    const entry = this._draftEntries[slotIdx];
+                    const isWildcard = Boolean(entry && entry.matchType === 'outlier');
+                    if (this.callbacks.onDraftLock) {
+                        try { this.callbacks.onDraftLock(isWildcard); } catch (_) {}
+                    }
+                }
+                if (slotIdx === UI_DRAFT_LOCK_TIMES_MS.length - 1) {
+                    this.clearDraftTimers();
+                }
+                this._updateDraftCardsVisualState();
+            }, delayMs);
+            this._draftTimers.push({ type: 'timeout', id: tid });
+        });
+    }
+
+    _updateDraftCardsVisualState() {
+        const rowsEl = this.els['opponent-rows'];
+        if (!rowsEl) return;
+        const len = VEHICLE_CATALOG.length;
+        const playerIdx = Math.max(0, Math.min(len - 1, Number(this._selectedCarIndex) || 0));
+
+        for (let i = 0; i < 5; i++) {
+            const card = rowsEl.querySelector(`[data-opp-card="${i}"]`);
+            if (!card) {
+                this.renderOpponentLineup();
+                return;
+            }
+            const slotVal = this._opponentSlots[i];
+            const isCustom = typeof slotVal === 'number' && Number.isInteger(slotVal) && slotVal >= 0 && slotVal < len;
+            const isLocked = isCustom || Boolean(this._draftLocked[i]);
+            const draft = this._draftEntries[i];
+            const autoIdx = this._opponentAutoPreviewIndices[i] ?? ((playerIdx + i + 1) % len);
+            const activeIdx = isCustom ? slotVal : autoIdx;
+            const finalV = VEHICLE_CATALOG[activeIdx] || VEHICLE_CATALOG[0];
+
+            let displayV = finalV;
+            if (!isLocked && draft && Array.isArray(draft.candidatePool) && draft.candidatePool.length > 0) {
+                const poolIdx = (this._draftSpinStep + i) % draft.candidatePool.length;
+                displayV = draft.candidatePool[poolIdx] || finalV;
+            }
+
+            const numStr = String(displayV.rosterIndex || 1).padStart(2, '0');
+            const driveShort = displayV.drivetrainShort || (displayV.drivetrain ? displayV.drivetrain.split('_')[0] : '4WD');
+
+            let badgeText = 'MATCHED';
+            let badgeCls = 'font-mono-tech text-[8px] font-extrabold px-1.5 py-0.5 border shrink-0 text-[#00e5ff] border-[#00e5ff]/45 bg-[#00e5ff]/10';
+            card.classList.remove('is-choosing', 'is-custom', 'is-wildcard');
+            if (!isLocked) {
+                badgeText = 'CHOOSING...';
+                badgeCls = 'font-mono-tech text-[8px] font-extrabold px-1.5 py-0.5 border shrink-0 text-[#00e5ff] border-[#00e5ff]/70 bg-[#00e5ff]/20';
+                card.classList.add('is-choosing');
+            } else if (isCustom) {
+                badgeText = 'CUSTOM';
+                badgeCls = 'font-mono-tech text-[8px] font-extrabold px-1.5 py-0.5 border shrink-0 text-[#ff4d00] border-[#ff4d00]/55 bg-[#ff4d00]/15';
+                card.classList.add('is-custom');
+            } else if (draft && draft.matchType === 'outlier') {
+                badgeText = 'WILDCARD';
+                badgeCls = 'font-mono-tech text-[8px] font-extrabold px-1.5 py-0.5 border shrink-0 text-[#ffb300] border-[#ffb300]/55 bg-[#ffb300]/15';
+                card.classList.add('is-wildcard');
+            }
+
+            card.style.setProperty('--car-grad-a', uiHexToRgba(displayV.colorHex, 0.25));
+            const badgeEl = card.querySelector('[data-opp-badge]');
+            if (badgeEl) {
+                badgeEl.className = badgeCls;
+                badgeEl.textContent = badgeText;
+            }
+            const thumbEl = card.querySelector('[data-opp-thumb]');
+            if (thumbEl) thumbEl.innerHTML = getCarCardThumbSvg(displayV);
+            const titleEl = card.querySelector('[data-opp-title]');
+            if (titleEl) {
+                titleEl.innerHTML = `<span class="font-mono-tech text-[#ff4d00]">[${numStr}]</span> ${escapeUIHtml(displayV.shortName || displayV.name)}`;
+            }
+            const metaEl = card.querySelector('[data-opp-meta]');
+            if (metaEl) metaEl.textContent = `${driveShort} · ${displayV.powerHp || 150} HP`;
+        }
+    }
+
+    getResolvedBotEntries() {
+        const len = VEHICLE_CATALOG.length;
+        if (len === 0) return [];
+        if (!Array.isArray(this._opponentAutoPreviewIndices) || this._opponentAutoPreviewIndices.length !== 5) {
+            this._recomputeAutoOpponentPreviews();
+        }
+        const entries = [];
+        for (let i = 0; i < 5; i++) {
+            const slot = this._opponentSlots[i];
+            const draft = this._draftEntries[i];
+            const isCustom = typeof slot === 'number' && Number.isInteger(slot) && slot >= 0 && slot < len;
+            let idx = isCustom ? slot : this._opponentAutoPreviewIndices[i];
+            if (!Number.isInteger(idx) || idx < 0 || idx >= len) {
+                idx = (this._selectedCarIndex + i + 1) % len;
+            }
+            const spec = VEHICLE_CATALOG[idx] || VEHICLE_CATALOG[0];
+            const rivalName = (draft && draft.rivalName) ? draft.rivalName : (OPPONENT_RIVAL_TAGS[i] || `RIVAL_${i + 1}`);
+            const matchType = isCustom ? 'custom' : (draft && draft.matchType ? draft.matchType : 'matched');
+            entries.push({
+                botIndex: i,
+                rivalName,
+                spec,
+                id: spec.id,
+                matchType
+            });
+        }
+        return entries;
+    }
+
+    getResolvedBotSpecs() {
+        return this.getResolvedBotEntries().map(e => e.spec);
+    }
+
+    isOpponentLineupOpen() {
+        return Boolean(this._opponentLineupOpen);
+    }
+
+    openOpponentLineup() {
+        this.closeMultiplayerLobby();
+        const overlay = this.els['opponent-overlay'];
+        if (!overlay) return;
+        this._opponentLineupOpen = true;
+        if (this.els['opp-driver-input']) {
+            this.els['opp-driver-input'].value = leaderboardStore.getDriverTag();
+        }
+        this.setGatePackSelection(this._selectedGatePackId);
+        overlay.classList.remove('hidden');
+        overlay.classList.add('flex');
+        this.clearTouchInputs();
+        this._startBotDraft();
+    }
+
+    closeOpponentLineup() {
+        this.clearDraftTimers();
+        const overlay = this.els['opponent-overlay'];
+        this._opponentLineupOpen = false;
+        if (overlay) {
+            overlay.classList.add('hidden');
+            overlay.classList.remove('flex');
+        }
+    }
+
+    renderOpponentLineup() {
+        const rowsEl = this.els['opponent-rows'];
+        const playerPill = this.els['opp-player-pill'];
+        const len = VEHICLE_CATALOG.length;
+        if (len === 0) return;
+
+        const playerIdx = Math.max(0, Math.min(len - 1, Number(this._selectedCarIndex) || 0));
+        const pSpec = VEHICLE_CATALOG[playerIdx];
+        if (playerPill && pSpec) {
+            const pNum = String(pSpec.rosterIndex || (playerIdx + 1)).padStart(2, '0');
+            const pDrive = pSpec.drivetrainShort || (pSpec.drivetrain ? pSpec.drivetrain.split('_')[0] : '4WD');
+            const label = `[${pNum}] ${pSpec.shortName || pSpec.name} · ${pDrive}`;
+            const inner = playerPill.firstElementChild;
+            if (inner) inner.textContent = label;
+            else playerPill.textContent = label;
+        }
+
+        if (!rowsEl) return;
+        this._recomputeAutoOpponentPreviews();
+
+        const frag = document.createDocumentFragment();
+        for (let i = 0; i < 5; i++) {
+            const slotVal = this._opponentSlots[i];
+            const isCustom = typeof slotVal === 'number' && Number.isInteger(slotVal) && slotVal >= 0 && slotVal < len;
+            const isLocked = isCustom || Boolean(this._draftLocked[i]);
+            const draft = this._draftEntries[i];
+            const autoIdx = this._opponentAutoPreviewIndices[i] ?? ((playerIdx + i + 1) % len);
+            const activeIdx = isCustom ? slotVal : autoIdx;
+            const finalV = VEHICLE_CATALOG[activeIdx] || VEHICLE_CATALOG[0];
+            const autoV = VEHICLE_CATALOG[autoIdx] || VEHICLE_CATALOG[0];
+
+            let displayV = finalV;
+            if (!isLocked && draft && Array.isArray(draft.candidatePool) && draft.candidatePool.length > 0) {
+                const poolIdx = (this._draftSpinStep + i) % draft.candidatePool.length;
+                displayV = draft.candidatePool[poolIdx] || finalV;
+            }
+
+            const numStr = String(displayV.rosterIndex || 1).padStart(2, '0');
+            const autoNumStr = String(autoV.rosterIndex || (autoIdx + 1)).padStart(2, '0');
+            const driveShort = displayV.drivetrainShort || (displayV.drivetrain ? displayV.drivetrain.split('_')[0] : '4WD');
+            const rivalTag = (draft && draft.rivalName) ? draft.rivalName : (OPPONENT_RIVAL_TAGS[i] || `RIVAL_${i + 1}`);
+
+            let badgeText = 'MATCHED';
+            let badgeCls = 'text-[#00e5ff] border-[#00e5ff]/45 bg-[#00e5ff]/10';
+            let cardStateCls = '';
+            if (!isLocked) {
+                badgeText = 'CHOOSING...';
+                badgeCls = 'text-[#00e5ff] border-[#00e5ff]/70 bg-[#00e5ff]/20';
+                cardStateCls = 'is-choosing';
+            } else if (isCustom) {
+                badgeText = 'CUSTOM';
+                badgeCls = 'text-[#ff4d00] border-[#ff4d00]/55 bg-[#ff4d00]/15';
+                cardStateCls = 'is-custom';
+            } else if (draft && draft.matchType === 'outlier') {
+                badgeText = 'WILDCARD';
+                badgeCls = 'text-[#ffb300] border-[#ffb300]/55 bg-[#ffb300]/15';
+                cardStateCls = 'is-wildcard';
+            }
+
+            const optionsHtml = [
+                `<option value="auto"${!isCustom ? ' selected' : ''}>DRAFT — [${autoNumStr}] ${escapeUIHtml(autoV.shortName || autoV.name)}</option>`,
+                ...VEHICLE_CATALOG.map((car, cIdx) => {
+                    const cNum = String(car.rosterIndex || (cIdx + 1)).padStart(2, '0');
+                    const selAttr = isCustom && slotVal === cIdx ? ' selected' : '';
+                    return `<option value="${cIdx}"${selAttr}>[${cNum}] ${escapeUIHtml(car.shortName || car.name)}</option>`;
+                })
+            ].join('');
+
+            const card = document.createElement('div');
+            card.dataset.oppCard = String(i);
+            card.className = `opp-draft-card ${cardStateCls} p-2 flex flex-col justify-between gap-1.5 min-w-0`;
+            card.style.setProperty('--car-grad-a', uiHexToRgba(displayV.colorHex, 0.25));
+            card.innerHTML = `
+                <div class="flex items-center justify-between gap-1">
+                    <div class="flex flex-col leading-tight min-w-0">
+                        <span class="font-display italic text-[10px] font-black text-white tracking-wider">BOT ${i + 1}</span>
+                        <span class="font-mono-tech text-[8px] font-bold text-[#00e5ff] truncate">${escapeUIHtml(rivalTag)}</span>
+                    </div>
+                    <span data-opp-badge class="font-mono-tech text-[8px] font-extrabold px-1.5 py-0.5 border shrink-0 ${badgeCls}">${badgeText}</span>
+                </div>
+
+                <div class="flex flex-col items-center gap-1 py-0.5">
+                    <div data-opp-thumb class="w-full flex justify-center">${getCarCardThumbSvg(displayV)}</div>
+                    <div class="w-full text-center leading-tight">
+                        <div data-opp-title class="font-display italic text-[10px] sm:text-[11px] font-black text-white truncate uppercase">
+                            <span class="font-mono-tech text-[#ff4d00]">[${numStr}]</span> ${escapeUIHtml(displayV.shortName || displayV.name)}
+                        </div>
+                        <div data-opp-meta class="font-mono-tech text-[8px] text-[#8b9bb4]">
+                            ${escapeUIHtml(driveShort)} · ${displayV.powerHp || 150} HP
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-1 w-full">
+                    <button type="button" data-opp-prev="${i}" title="Previous Vehicle" aria-label="Previous Opponent Vehicle" class="a8-btn opp-cycle-btn shrink-0">
+                        <span class="a8-unskew">${ICONS.chevLeft}</span>
+                    </button>
+                    <select data-opp-select="${i}" aria-label="Select vehicle for BOT ${i + 1}" class="a8-opp-select flex-1 min-w-0">
+                        ${optionsHtml}
+                    </select>
+                    <button type="button" data-opp-next="${i}" title="Next Vehicle" aria-label="Next Opponent Vehicle" class="a8-btn opp-cycle-btn shrink-0">
+                        <span class="a8-unskew">${ICONS.chevRight}</span>
+                    </button>
+                </div>
+            `;
+
+            const prevBtn = card.querySelector(`[data-opp-prev="${i}"]`);
+            const nextBtn = card.querySelector(`[data-opp-next="${i}"]`);
+            const selectEl = card.querySelector(`[data-opp-select="${i}"]`);
+
+            if (prevBtn) {
+                prevBtn.addEventListener('click', () => {
+                    this._draftLocked[i] = true;
+                    this._opponentSlots[i] = (activeIdx - 1 + len) % len;
+                    this._recomputeAutoOpponentPreviews();
+                    this.renderOpponentLineup();
+                });
+            }
+            if (nextBtn) {
+                nextBtn.addEventListener('click', () => {
+                    this._draftLocked[i] = true;
+                    this._opponentSlots[i] = (activeIdx + 1) % len;
+                    this._recomputeAutoOpponentPreviews();
+                    this.renderOpponentLineup();
+                });
+            }
+            if (selectEl) {
+                selectEl.addEventListener('keydown', e => {
+                    if (e.code === 'Escape') {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        this.closeOpponentLineup();
+                        return;
+                    }
+                    e.stopPropagation();
+                });
+                selectEl.addEventListener('keyup', e => e.stopPropagation());
+                selectEl.addEventListener('change', e => {
+                    this._draftLocked[i] = true;
+                    const val = e.target.value;
+                    if (val === 'auto') {
+                        this._opponentSlots[i] = 'auto';
+                    } else {
+                        const parsed = parseInt(val, 10);
+                        if (Number.isInteger(parsed) && parsed >= 0 && parsed < len) {
+                            this._opponentSlots[i] = parsed;
+                        }
+                    }
+                    this._recomputeAutoOpponentPreviews();
+                    this.renderOpponentLineup();
+                });
+            }
+
+            frag.appendChild(card);
+        }
+
+        rowsEl.innerHTML = '';
+        rowsEl.appendChild(frag);
+    }
+
+    /* =====================================================================
+       MULTIPLAYER 6-PLAYER & TEACHER SPECTATOR LOBBY (#multiplayer-overlay)
+       ===================================================================== */
+    _syncMpSpectatorToggle() {
+        const btn = this.els['mp-spectator-toggle'];
+        const stateEl = this.els['mp-spectator-state'];
+        if (btn) {
+            btn.classList.toggle('is-active', this._mpSpectatorHost);
+            btn.setAttribute('aria-pressed', this._mpSpectatorHost ? 'true' : 'false');
+        }
+        if (stateEl) {
+            stateEl.textContent = this._mpSpectatorHost ? 'ON (TV)' : 'OFF';
+            stateEl.classList.toggle('text-[#00e5ff]', this._mpSpectatorHost);
+            stateEl.classList.toggle('text-[#8b9bb4]', !this._mpSpectatorHost);
+        }
+    }
+
+    _copyMpRoomCode() {
+        const rawCode = String(this._mpRoomCode || '').replace(/\D/g, '');
+        if (!rawCode) return;
+        const doneFeedback = () => {
+            if (this.els['mp-copy-label']) {
+                this.els['mp-copy-label'].textContent = 'COPIED ✓';
+                if (this._mpCopyTimer) clearTimeout(this._mpCopyTimer);
+                this._mpCopyTimer = setTimeout(() => {
+                    if (this.els['mp-copy-label']) this.els['mp-copy-label'].textContent = 'COPY';
+                    this._mpCopyTimer = null;
+                }, 1500);
+            }
+        };
+        if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            navigator.clipboard.writeText(rawCode).then(doneFeedback).catch(() => {
+                this._fallbackCopyText(rawCode);
+                doneFeedback();
+            });
+        } else {
+            this._fallbackCopyText(rawCode);
+            doneFeedback();
+        }
+    }
+
+    _fallbackCopyText(txt) {
+        try {
+            const ta = document.createElement('textarea');
+            ta.value = txt;
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+        } catch (_) {}
+    }
+
+    isMultiplayerLobbyOpen() {
+        return Boolean(this._mpLobbyOpen);
+    }
+
+    openMultiplayerLobby() {
+        this.closeOpponentLineup();
+        const overlay = this.els['multiplayer-overlay'];
+        if (!overlay) return;
+        this._mpLobbyOpen = true;
+        if (this.els['mp-driver-input']) {
+            this.els['mp-driver-input'].value = leaderboardStore.getDriverTag();
+        }
+        const v = VEHICLE_CATALOG[this._selectedCarIndex] || VEHICLE_CATALOG[0];
+        if (this.els['mp-your-car-pill'] && v) {
+            const num = String(v.rosterIndex || 1).padStart(2, '0');
+            this.els['mp-your-car-pill'].textContent = `RIDE: [${num}] ${v.shortName || v.name}`;
+        }
+        if (this.els['mp-create-stage']) this.els['mp-create-stage'].value = this._selectedStageId;
+        if (this.els['mp-create-weather']) this.els['mp-create-weather'].value = this._selectedWeatherId;
+        if (this.els['mp-create-gatepack']) this.els['mp-create-gatepack'].value = this._selectedGatePackId;
+        if (this.els['mp-create-laps']) this.els['mp-create-laps'].value = String(this._lastTotalLaps || 3);
+        this._syncMpSpectatorToggle();
+        this.setMultiplayerError('');
+        overlay.classList.remove('hidden');
+        overlay.classList.add('flex');
+        this.clearTouchInputs();
+    }
+
+    closeMultiplayerLobby() {
+        const overlay = this.els['multiplayer-overlay'];
+        this._mpLobbyOpen = false;
+        if (overlay) {
+            overlay.classList.add('hidden');
+            overlay.classList.remove('flex');
+        }
+    }
+
+    hideMultiplayerLobby() {
+        this.closeMultiplayerLobby();
+    }
+
+    setMultiplayerError(msg = '') {
+        const el = this.els['mp-error-banner'];
+        if (!el) return;
+        const text = String(msg || '').trim();
+        el.textContent = text;
+        el.classList.toggle('hidden', !text);
+    }
+
+    updateMultiplayerLobby(lobbyState = null) {
+        const setupView = this.els['mp-setup-view'];
+        const roomView = this.els['mp-room-view'];
+        if (!setupView || !roomView) return;
+
+        const room = lobbyState && lobbyState.roomState ? lobbyState.roomState : lobbyState;
+        const rawCode = (lobbyState && (lobbyState.roomCode || lobbyState.code)) || (room && room.code) || '';
+        const active = Boolean(room && (!lobbyState || lobbyState.active !== false) && (rawCode || room.hostId));
+        if (!active) {
+            this._mpRoomCode = '';
+            setupView.classList.remove('hidden');
+            setupView.classList.add('grid');
+            roomView.classList.add('hidden');
+            roomView.classList.remove('flex');
+            return;
+        }
+
+        setupView.classList.add('hidden');
+        setupView.classList.remove('grid');
+        roomView.classList.remove('hidden');
+        roomView.classList.add('flex');
+
+        const code = String(rawCode).replace(/\D/g, '').slice(0, 6);
+        this._mpRoomCode = code;
+        if (this.els['mp-room-code-display']) {
+            this.els['mp-room-code-display'].textContent = uiFormatRoomCode(code);
+        }
+
+        const metaEl = this.els['mp-room-meta'];
+        if (metaEl) {
+            const pills = [
+                `<span class="bg-white/5 border border-white/15 px-1.5 py-0.5">${escapeUIHtml(uiGetStageShortLabel(room.stageId))}</span>`,
+                `<span class="bg-white/5 border border-white/15 px-1.5 py-0.5">${escapeUIHtml(uiGetWeatherShortLabel(room.weatherId))}</span>`,
+                `<span class="bg-white/5 border border-white/15 px-1.5 py-0.5 text-[#00e5ff]">${escapeUIHtml(uiGetGatePackShortLabel(room.gatePackId))}</span>`,
+                `<span class="bg-white/5 border border-white/15 px-1.5 py-0.5 text-[#ffb300]">${Number(room.laps) || 3}L</span>`
+            ];
+            if (room.spectatorHost) {
+                pills.push('<span class="bg-[#ff4d00]/20 border border-[#ff4d00]/60 text-[#ff4d00] px-1.5 py-0.5">PROJECTOR TV HOST</span>');
+            }
+            metaEl.innerHTML = pills.join('');
+        }
+
+        const playersObj = room.players && typeof room.players === 'object' ? room.players : {};
+        const localId = (lobbyState && (lobbyState.localPlayerId || lobbyState.playerId)) || '';
+        const isHost = typeof (lobbyState && lobbyState.isHost) === 'boolean'
+            ? lobbyState.isHost
+            : Boolean(localId && room.hostId === localId);
+        const isSpectatorHost = Boolean(room.spectatorHost && isHost);
+
+        const entries = Object.entries(playersObj).sort((a, b) => {
+            if (a[0] === room.hostId) return -1;
+            if (b[0] === room.hostId) return 1;
+            return (a[1]?.ts || 0) - (b[1]?.ts || 0);
+        });
+
+        const rosterEl = this.els['mp-roster-grid'];
+        if (rosterEl) {
+            const frag = document.createDocumentFragment();
+            for (let i = 0; i < 6; i++) {
+                const slot = document.createElement('div');
+                const pair = entries[i];
+                if (pair) {
+                    const [pid, p] = pair;
+                    const v = VEHICLE_CATALOG.find(c => c.id === p.carId) || VEHICLE_CATALOG[0];
+                    const carNum = String(v.rosterIndex || 1).padStart(2, '0');
+                    const isSlotHost = pid === room.hostId;
+                    const isYou = localId && pid === localId;
+                    const isReady = Boolean(p.ready);
+                    slot.className = `mp-roster-slot is-human ${isReady ? 'is-ready' : ''} p-2 flex flex-col gap-1`;
+                    slot.innerHTML = `
+                        <div class="flex items-center justify-between gap-1">
+                            <span class="font-mono-tech text-[9px] font-extrabold text-[#00e5ff]">P${i + 1} · LIVE</span>
+                            <div class="flex items-center gap-1">
+                                ${isSlotHost ? '<span class="font-mono-tech text-[8px] font-black px-1 py-0.5 bg-[#ff4d00]/20 border border-[#ff4d00]/55 text-[#ff4d00]">HOST</span>' : ''}
+                                ${isYou ? '<span class="font-mono-tech text-[8px] font-black px-1 py-0.5 bg-[#ffb300] text-[#0b0e14]">YOU</span>' : ''}
+                                <span class="font-mono-tech text-[8px] font-black px-1 py-0.5 ${isReady ? 'bg-emerald-500/20 border border-emerald-400/50 text-emerald-300' : 'bg-white/5 border border-white/15 text-[#8b9bb4]'}">${isReady ? 'READY' : 'WAIT'}</span>
+                            </div>
+                        </div>
+                        <div class="font-mono-tech text-xs font-extrabold text-white truncate">${escapeUIHtml(p.driverName || 'RACER')}</div>
+                        <div class="flex items-center gap-1.5 text-[9px] font-mono-tech text-slate-300 truncate">
+                            <span class="w-2.5 h-1.5 a8-skew inline-block shrink-0 border border-white/25" style="background:${escapeUIHtml(v.colorHex || '#00e5ff')};"></span>
+                            <span class="text-[#ff4d00] font-bold">[${carNum}]</span>
+                            <span class="truncate">${escapeUIHtml(v.shortName || v.name)}</span>
+                        </div>
+                    `;
+                } else {
+                    slot.className = 'mp-roster-slot p-2 flex flex-col justify-between gap-1 opacity-75';
+                    slot.innerHTML = `
+                        <div class="flex items-center justify-between gap-1">
+                            <span class="font-mono-tech text-[9px] font-bold text-[#8b9bb4]">SLOT ${i + 1}</span>
+                            <span class="font-mono-tech text-[8px] font-extrabold px-1 py-0.5 bg-white/5 border border-white/15 text-slate-300">AI BOT</span>
+                        </div>
+                        <div class="font-mono-tech text-[10px] font-bold text-[#8b9bb4]">OPEN SLOT</div>
+                        <div class="font-mono-tech text-[8px] text-slate-400">AUTO-FILLED AT START</div>
+                    `;
+                }
+                frag.appendChild(slot);
+            }
+            rosterEl.innerHTML = '';
+            rosterEl.appendChild(frag);
+        }
+
+        const readyBtn = this.els['btn-mp-ready'];
+        if (readyBtn) {
+            readyBtn.classList.toggle('hidden', isSpectatorHost);
+            const me = localId ? playersObj[localId] : null;
+            const myReady = Boolean(me && me.ready);
+            readyBtn.classList.toggle('is-active', myReady);
+            const inner = readyBtn.firstElementChild;
+            if (inner) inner.textContent = myReady ? 'READY ✓' : 'READY';
+        }
+        const startBtn = this.els['btn-mp-start'];
+        const waitNote = this.els['mp-wait-host-note'];
+        if (startBtn) startBtn.classList.toggle('hidden', !isHost);
+        if (waitNote) waitNote.classList.toggle('hidden', isHost);
+    }
+
+    /* =====================================================================
+       PROJECTOR SPECTATOR BROADCAST HUD
+       ===================================================================== */
+    setSpectatorMode(enabled, roomCode = '') {
+        this._spectatorMode = Boolean(enabled);
+        if (roomCode) {
+            this._mpRoomCode = String(roomCode).replace(/\D/g, '').slice(0, 6);
+            if (this.els['spec-room-code']) {
+                this.els['spec-room-code'].textContent = uiFormatRoomCode(this._mpRoomCode);
+            }
+        }
+        const hud = this.els['hud-layer'];
+        if (hud) {
+            hud.classList.toggle('spectator-mode', this._spectatorMode);
+        }
+        const restartPauseBtn = document.getElementById('btn-restart-pause');
+        if (restartPauseBtn) {
+            restartPauseBtn.classList.toggle('hidden', this._spectatorMode);
+        }
+        if (this._spectatorMode) {
+            this.hideMathPopup();
+            this.clearTouchInputs();
+        }
+    }
+
+    setSpectatorCamMode(mode = 'auto', targetSlot = 0) {
+        this._spectatorCamMode = mode || 'auto';
+        if (Number.isFinite(Number(targetSlot))) {
+            this._spectatorTargetSlot = Number(targetSlot);
+        }
+        const camBar = this.els['spec-cam-bar'];
+        if (camBar) {
+            camBar.querySelectorAll('[data-spec-cam]').forEach(btn => {
+                btn.classList.toggle('is-active', btn.dataset.specCam === this._spectatorCamMode);
+            });
+        }
+    }
+
+    updateSpectatorHUD({
+        racers = [],
+        sortedRacers = null,
+        focusRacer = null,
+        track = null,
+        roomCode = '',
+        camMode = null,
+        focusIndex = null,
+        targetSlot = null,
+        raceTime = 0,
+        totalLaps = 3,
+        stageName = ''
+    } = {}) {
+        if (track && Number.isFinite(track.length) && track.length > 0) {
+            this._lastTrackLength = track.length;
+        }
+        if (track && racers) {
+            this.drawMinimap(track, racers);
+        }
+        if (roomCode) {
+            this._mpRoomCode = String(roomCode).replace(/\D/g, '').slice(0, 6);
+        }
+        if (this.els['spec-room-code']) {
+            this.els['spec-room-code'].textContent = uiFormatRoomCode(this._mpRoomCode);
+        }
+        if (this.els['spec-stage-label']) {
+            this.els['spec-stage-label'].textContent = stageName || uiGetStageShortLabel(this._selectedStageId);
+        }
+
+        const resolvedCamMode = camMode || this._spectatorCamMode || 'auto';
+        this.setSpectatorCamMode(resolvedCamMode, targetSlot !== null ? targetSlot : this._spectatorTargetSlot);
+
+        const rawList = Array.isArray(racers) ? racers : [];
+        const ordered = Array.isArray(sortedRacers) && sortedRacers.length > 0
+            ? sortedRacers.map(r => ({ r, origIdx: Math.max(0, rawList.indexOf(r)) }))
+            : rawList.map((r, origIdx) => ({ r, origIdx })).sort((a, b) => {
+                if (a.r.finished && b.r.finished) return (a.r.finishTime || 0) - (b.r.finishTime || 0);
+                if (a.r.finished !== b.r.finished) return a.r.finished ? -1 : 1;
+                return (b.r.totalDistance || 0) - (a.r.totalDistance || 0);
+            });
+
+        const leader = ordered[0]?.r;
+        const leaderLap = leader ? Math.max(1, Math.min(totalLaps || 3, leader.currentLap || 1)) : 1;
+        if (this.els['spec-lap-time']) {
+            this.els['spec-lap-time'].textContent = `LAP ${leaderLap}/${totalLaps || 3} · ${formatTime(raceTime)}`;
+        }
+
+        const towerEl = this.els['spec-standings-tower'];
+        if (!towerEl) return;
+
+        const resolvedFocusIdx = focusIndex !== null
+            ? focusIndex
+            : (targetSlot !== null ? targetSlot : this._spectatorTargetSlot);
+
+        while (towerEl.children.length > ordered.length) {
+            towerEl.removeChild(towerEl.lastElementChild);
+        }
+        while (towerEl.children.length < ordered.length) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'spec-tower-row';
+            btn.innerHTML = `
+                <div class="flex items-center gap-1.5 min-w-0">
+                    <span data-spec-rank class="font-display italic text-[10px] font-black text-white w-5 shrink-0">P1</span>
+                    <span data-spec-swatch class="w-2 h-2 inline-block shrink-0 border border-white/30"></span>
+                    <span data-spec-name class="font-mono-tech text-[10px] font-extrabold text-white truncate max-w-[92px]"></span>
+                    <span data-spec-car class="font-mono-tech text-[8px] font-bold text-[#8b9bb4] truncate"></span>
+                </div>
+                <span data-spec-gap class="font-mono-tech text-[9px] font-extrabold text-slate-200 shrink-0"></span>
+            `;
+            towerEl.appendChild(btn);
+        }
+
+        ordered.forEach(({ r, origIdx }, rankIdx) => {
+            const spec = r.spec || VEHICLE_CATALOG[0];
+            const carNum = String(spec.rosterIndex || 1).padStart(2, '0');
+            const name = r.rivalName || r.driverName || (r.isRemoteHuman ? 'DRIVER' : `BOT ${origIdx + 1}`);
+            const isFocused = focusRacer ? (r === focusRacer) : (origIdx === resolvedFocusIdx);
+
+            let gapText = 'LEADER';
+            if (rankIdx > 0 && leader) {
+                if (r.wrecked) {
+                    gapText = 'DNF';
+                } else if (r.finished && leader.finished) {
+                    gapText = `+${Math.max(0.01, (r.finishTime || 0) - (leader.finishTime || 0)).toFixed(1)}s`;
+                } else {
+                    const distGap = Math.max(0, (leader.totalDistance || 0) - (r.totalDistance || 0));
+                    const refSpeed = Math.max(16, leader.speed || 28);
+                    gapText = `+${(distGap / refSpeed).toFixed(1)}s`;
+                }
+            }
+
+            const btn = towerEl.children[rankIdx];
+            if (!btn) return;
+            btn.dataset.specSlot = String(origIdx);
+            btn.classList.toggle('is-focused', isFocused);
+            btn.style.borderLeftColor = spec.colorHex || '#00e5ff';
+
+            const rankEl = btn.querySelector('[data-spec-rank]');
+            if (rankEl) {
+                rankEl.textContent = `P${rankIdx + 1}`;
+                rankEl.classList.toggle('text-[#ffb300]', rankIdx === 0);
+                rankEl.classList.toggle('text-white', rankIdx !== 0);
+            }
+            const swatchEl = btn.querySelector('[data-spec-swatch]');
+            if (swatchEl) swatchEl.style.background = spec.colorHex || '#00e5ff';
+            const nameEl = btn.querySelector('[data-spec-name]');
+            if (nameEl) nameEl.textContent = name;
+            const carEl = btn.querySelector('[data-spec-car]');
+            if (carEl) carEl.textContent = `[${carNum}] ${spec.shortName || spec.name}`;
+            const gapEl = btn.querySelector('[data-spec-gap]');
+            if (gapEl) {
+                gapEl.textContent = gapText;
+                gapEl.classList.toggle('text-[#00e5ff]', rankIdx === 0);
+                gapEl.classList.toggle('text-slate-200', rankIdx !== 0);
+            }
+        });
+    }
+
     isSettingsOpen() {
         return Boolean(this._settingsOpen);
     }
@@ -1530,8 +2674,108 @@ class BorneoUI {
         if (this.els['laps-label']) this.els['laps-label'].textContent = `${this._lastTotalLaps}L`;
     }
 
-    populateEndStats({ subtitle, title, playerRacer, raceTime }) {
+    _syncMissedGatesAccordion() {
+        const body = this.els['finish-missed-gates-body'];
+        const btn = this.els['btn-toggle-missed-gates'];
+        const chev = this.els['missed-gates-chevron'];
+        if (body) {
+            body.classList.toggle('hidden', !this._missedGatesExpanded);
+            body.classList.toggle('flex', this._missedGatesExpanded);
+        }
+        if (btn) {
+            btn.setAttribute('aria-expanded', this._missedGatesExpanded ? 'true' : 'false');
+        }
+        if (chev) {
+            chev.style.transform = this._missedGatesExpanded ? 'rotate(180deg)' : 'rotate(0deg)';
+        }
+    }
+
+    _buildStandingsFromRacers(racers, laps, raceTime, isSpectator) {
+        const list = Array.isArray(racers) ? racers : [];
+        const sorted = list.slice().sort((a, b) => {
+            if (Boolean(a.wrecked) !== Boolean(b.wrecked)) return a.wrecked ? 1 : -1;
+            if (a.finished && b.finished) return (a.finishTime || 0) - (b.finishTime || 0);
+            if (a.finished !== b.finished) return a.finished ? -1 : 1;
+            return (b.totalDistance || 0) - (a.totalDistance || 0);
+        });
+
+        let prevTimeSec = Math.max(0.5, Number(raceTime) || 0);
+        return sorted.map((r, idx) => {
+            const spec = r.spec || VEHICLE_CATALOG[0];
+            const isYou = Boolean(r.isPlayer && !isSpectator);
+            const isRemote = Boolean(r.isRemoteHuman);
+            const trackLen = (r.track && Number.isFinite(r.track.length) && r.track.length > 0)
+                ? r.track.length
+                : (this._lastTrackLength || 5500);
+            const totalGoalDist = trackLen * Math.max(1, laps);
+
+            let totalTimeSec = null;
+            let isProjected = false;
+            if (r.finished && Number.isFinite(r.finishTime) && r.finishTime > 0) {
+                totalTimeSec = r.finishTime;
+                prevTimeSec = Math.max(prevTimeSec, totalTimeSec);
+            } else if (!r.wrecked) {
+                const done = Math.max(1, Number(r.totalDistance) || 0);
+                const rem = Math.max(0, totalGoalDist - done);
+                const estSpeed = Math.max(18, (spec.topSpeedKmh / 3.6) * 0.72, done / Math.max(1, raceTime || 1));
+                const rawProj = Math.max(raceTime || 0, prevTimeSec + 0.35, (raceTime || 0) + rem / estSpeed);
+                totalTimeSec = rawProj;
+                prevTimeSec = rawProj;
+                isProjected = true;
+            }
+
+            const totalTimeMs = totalTimeSec !== null ? Math.round(totalTimeSec * 1000) : Number.MAX_SAFE_INTEGER;
+            const bestLapSec = (Number.isFinite(r.bestLapTime) && r.bestLapTime > 0)
+                ? r.bestLapTime
+                : (totalTimeSec !== null ? totalTimeSec / Math.max(1, laps) : null);
+            const bestLapMs = bestLapSec !== null ? Math.round(bestLapSec * 1000) : Number.MAX_SAFE_INTEGER;
+
+            const fallbackName = isYou
+                ? leaderboardStore.getDriverTag()
+                : (OPPONENT_RIVAL_TAGS[idx] || `RIVAL_${idx + 1}`);
+            const driverTag = sanitizeDriverTag(r.driverName || r.rivalName || fallbackName, fallbackName);
+
+            return {
+                id: isYou ? 'current_race_player' : `racer_${idx}_${spec.id}`,
+                driverTag,
+                carId: spec.id,
+                carRosterIndex: spec.rosterIndex || 1,
+                carName: spec.name,
+                carShortName: spec.shortName || spec.name,
+                drivetrain: spec.drivetrainShort || (spec.drivetrain ? spec.drivetrain.split('_')[0] : '4WD'),
+                colorHex: spec.colorHex || '#8b9bb4',
+                laps,
+                totalTimeMs,
+                bestLapMs,
+                totalTimeSec,
+                bestLapSec,
+                topSpeedKmh: Math.round(r.maxSpeedReached || (spec.topSpeedKmh * 0.9)),
+                isYou,
+                isLive: isRemote || (isYou && this._finishIsMultiplayer),
+                isAIPace: !isYou && !isRemote,
+                isWrecked: Boolean(r.wrecked),
+                isProjected
+            };
+        });
+    }
+
+    populateEndStats({
+        subtitle,
+        title,
+        playerRacer,
+        racers = null,
+        raceTime = 0,
+        stageId = null,
+        isSpectator = false,
+        isMultiplayer = false,
+        canRematch = false
+    }) {
         const safeRacer = playerRacer || {};
+        this._currentStageId = stageId || this._selectedStageId || 'borneo_classic';
+        this._finishIsSpectator = Boolean(isSpectator);
+        this._finishIsMultiplayer = Boolean(isMultiplayer);
+        this._finishCanRematch = Boolean(canRematch);
+
         const mathCorrect = Number(safeRacer.mathCorrect) || 0;
         const mathWrong = Number(safeRacer.mathWrong) || 0;
         const totalQ = mathCorrect + mathWrong;
@@ -1557,10 +2801,10 @@ class BorneoUI {
                     ? (safeRacer.totalDistance / Math.max(0.1, finalTime)) * 3.6
                     : 0));
 
-        if (this.els['finish-subtitle']) this.els['finish-subtitle'].textContent = subtitle;
-        if (this.els['finish-rank-title']) this.els['finish-rank-title'].textContent = title;
-        if (this.els['stat-math']) this.els['stat-math'].textContent = `${mathCorrect}/${totalQ} (${acc}%)`;
-        if (this.els['stat-fuel']) this.els['stat-fuel'].textContent = `${Math.round(safeRacer.fuel || 0)}% (${safeRacer.fuelBottlesCollected || 0})`;
+        if (this.els['finish-subtitle']) this.els['finish-subtitle'].textContent = subtitle || 'BORNEOTREK STAGE COMPLETE';
+        if (this.els['finish-rank-title']) this.els['finish-rank-title'].textContent = title || 'RACE COMPLETE';
+        if (this.els['stat-math']) this.els['stat-math'].textContent = isSpectator ? 'TV MODE' : `${mathCorrect}/${totalQ} (${acc}%)`;
+        if (this.els['stat-fuel']) this.els['stat-fuel'].textContent = isSpectator ? '--' : `${Math.round(safeRacer.fuel || 0)}% (${safeRacer.fuelBottlesCollected || 0})`;
         if (this.els['stat-time']) this.els['stat-time'].textContent = formatTime(finalTime);
         if (this.els['stat-speed']) this.els['stat-speed'].textContent = `${Math.round(safeRacer.maxSpeedReached || 0)} KM/H`;
         if (this.els['stat-best-lap']) this.els['stat-best-lap'].textContent = bestLapSec !== null ? formatTime(bestLapSec) : '--:--.--';
@@ -1571,19 +2815,71 @@ class BorneoUI {
         const drivetrain = spec.drivetrainShort || (spec.drivetrain ? spec.drivetrain.split('_')[0] : '4WD');
         if (this.els['finish-car-pill']) {
             const inner = this.els['finish-car-pill'].firstElementChild;
-            const label = `[${carNum}] ${spec.shortName || spec.name} · ${drivetrain}`;
+            const label = isSpectator
+                ? `PROJECTOR BROADCAST · ${uiGetStageShortLabel(this._currentStageId)}`
+                : `[${carNum}] ${spec.shortName || spec.name} · ${drivetrain}`;
             if (inner) inner.textContent = label;
             else this.els['finish-car-pill'].textContent = label;
         }
 
+        // Actual active racers standings
+        if (Array.isArray(racers) && racers.length > 0) {
+            this._finishActiveStandings = this._buildStandingsFromRacers(racers, laps, raceTime, isSpectator);
+            this._currentRaceRivals = [];
+        } else {
+            this._finishActiveStandings = null;
+            this._currentRaceRivals = createCurrentRaceMockupRivals(laps, spec.id);
+        }
+
+        // Missed Gates Review Accordion
+        const missedSec = this.els['finish-missed-gates-section'];
+        const missedLabel = this.els['missed-gates-label'];
+        const missedBody = this.els['finish-missed-gates-body'];
+        const missedGates = (!isSpectator && Array.isArray(safeRacer.gateHistory))
+            ? safeRacer.gateHistory.filter(g => g && !g.correct)
+            : [];
+        this._missedGatesExpanded = false;
+        this._syncMissedGatesAccordion();
+        if (missedSec && missedBody && missedLabel) {
+            if (missedGates.length > 0) {
+                missedSec.classList.remove('hidden');
+                missedSec.classList.add('flex');
+                missedLabel.textContent = `REVIEW MISSED GATES (${missedGates.length})`;
+                missedBody.innerHTML = missedGates.map((g, idx) => `
+                    <div class="bg-[#0b0e14] border border-white/10 border-l-2 border-l-rose-500 px-2.5 py-1.5 flex flex-col gap-0.5">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <span class="font-display text-[10px] font-bold text-white">#${idx + 1} · ${escapeUIHtml(g.prompt)}</span>
+                            <div class="flex items-center gap-2 font-mono-tech text-[9px] font-extrabold">
+                                <span class="text-rose-400">YOURS: ${escapeUIHtml(g.chosen ?? '--')}</span>
+                                <span class="text-emerald-400">ANS: ${escapeUIHtml(g.answer)}</span>
+                            </div>
+                        </div>
+                        ${g.explanation ? `<div class="font-mono-tech text-[9px] text-[#8b9bb4]">${escapeUIHtml(g.explanation)}</div>` : ''}
+                    </div>
+                `).join('');
+            } else {
+                missedSec.classList.add('hidden');
+                missedSec.classList.remove('flex');
+                missedBody.innerHTML = '';
+            }
+        }
+
+        // Submit Bar & Rematch Button visibility
         const submitBar = this.els['finish-submit-bar'];
         const submitBtn = this.els['btn-submit-score'];
+        const rematchBtn = this.els['btn-mp-rematch'];
+        const restartBtn = this.els['btn-restart-finish'];
         const finishInput = this.els['finish-driver-input'];
         const rankEl = this.els['stat-lb-rank'];
 
-        this._currentRaceRivals = createCurrentRaceMockupRivals(laps, spec.id);
+        if (rematchBtn) {
+            rematchBtn.classList.toggle('hidden', !(isMultiplayer && canRematch));
+        }
+        if (restartBtn) {
+            restartBtn.classList.toggle('hidden', Boolean(isMultiplayer));
+        }
 
-        if (playerRacer && playerRacer.finished) {
+        if (!isSpectator && playerRacer && playerRacer.finished && !playerRacer.wrecked) {
             const bestSec = bestLapSec !== null ? bestLapSec : (finalTime / Math.max(1, laps));
             const totalTimeMs = Math.round(finalTime * 1000);
             const bestLapMs = Math.max(1, Math.min(totalTimeMs, Math.round(bestSec * 1000)));
@@ -1595,6 +2891,7 @@ class BorneoUI {
                 carBadge: spec.badge || 'RALLY',
                 drivetrain,
                 colorHex: spec.colorHex || '#ff4d00',
+                stageId: this._currentStageId,
                 laps,
                 totalTimeMs,
                 bestLapMs,
@@ -1618,6 +2915,7 @@ class BorneoUI {
                 finishInput.value = leaderboardStore.getDriverTag();
             }
             if (submitBtn) {
+                submitBtn.classList.remove('hidden');
                 submitBtn.disabled = false;
                 const inner = submitBtn.firstElementChild;
                 if (inner) inner.innerHTML = `${ICONS.trophy}<span>SUBMIT SCORE TO GLOBAL LEADERBOARD</span>`;
@@ -1636,6 +2934,7 @@ class BorneoUI {
                 submitBar.classList.remove('flex');
             }
             if (submitBtn) {
+                submitBtn.classList.toggle('hidden', isSpectator || (isMultiplayer && canRematch));
                 submitBtn.disabled = true;
                 const inner = submitBtn.firstElementChild;
                 if (inner) inner.innerHTML = `${ICONS.trophy}<span>DNF · UNRANKED</span>`;
@@ -1643,7 +2942,7 @@ class BorneoUI {
             if (rankEl) {
                 rankEl.classList.remove('text-[#00e5ff]', 'text-[#ffb300]', 'text-emerald-400');
                 rankEl.classList.add('text-rose-400');
-                rankEl.textContent = 'DNF · NOT RANKED';
+                rankEl.textContent = isSpectator ? 'SPECTATOR SUMMARY' : 'DNF · NOT RANKED';
             }
         }
 
@@ -1686,6 +2985,7 @@ class BorneoUI {
 
         const recorded = leaderboardStore.recordRun({
             ...this._pendingFinishRun,
+            stageId: this._currentStageId,
             driverName: committedTag,
             driverTag: committedTag
         });
@@ -1712,7 +3012,6 @@ class BorneoUI {
             if (inner) inner.innerHTML = `${ICONS.trophy}<span>SAVED ✓</span>`;
         }
 
-        const laps = this._pendingFinishRun.laps;
         if (rankEl) {
             rankEl.classList.remove('text-rose-400', 'text-[#ffb300]');
             rankEl.classList.add('text-[#00e5ff]');
@@ -1728,10 +3027,10 @@ class BorneoUI {
         if (recorded.cloudPromise && typeof recorded.cloudPromise.then === 'function') {
             recorded.cloudPromise.then(res => {
                 if (!this._submittedCurrentRun || this._submittedEntryId !== runId) return;
-                const updatedList = leaderboardStore.getSortedEntries('all');
+                const updatedList = leaderboardStore.getSortedEntries('all', this._currentStageId);
                 const idx = updatedList.findIndex(e => e.id === runId || (recorded.entry.firestoreId && e.firestoreId === recorded.entry.firestoreId));
                 const globalLabel = idx >= 0
-                    ? `GLOBAL RANK #${idx + 1}`
+                    ? `STAGE RANK #${idx + 1}`
                     : `GLOBAL RANK #${recorded.overallRank || 1}`;
                 if (submitBtn) {
                     const inner = submitBtn.firstElementChild;
@@ -1751,40 +3050,55 @@ class BorneoUI {
     renderFinishLeaderboard() {
         const listEl = this.els['finish-leaderboard-list'];
         const lapBadgeEl = this.els['finish-lb-lap-badge'];
+        const noteEl = this.els['finish-standings-note'];
         if (!listEl) return;
 
         const laps = this._pendingFinishRun ? this._pendingFinishRun.laps : (this._lastTotalLaps || 3);
-        if (lapBadgeEl) lapBadgeEl.textContent = `${laps}L RACE`;
-
-        // Current-race-only participants: 7 mockup AI rivals + the player (zero Firestore / past runs!)
-        if (!this._currentRaceRivals || this._currentRaceRivals.length === 0) {
-            const specId = this._pendingFinishRun ? this._pendingFinishRun.carId : null;
-            this._currentRaceRivals = createCurrentRaceMockupRivals(laps, specId);
+        const stageLabel = uiGetStageShortLabel(this._currentStageId);
+        if (lapBadgeEl) lapBadgeEl.textContent = `${laps}L · ${stageLabel}`;
+        if (noteEl) {
+            noteEl.innerHTML = this._finishIsMultiplayer
+                ? 'MULTIPLAYER GRID · <span class="text-[#00e5ff] font-bold">LIVE + AI BACKFILL</span>'
+                : 'SINGLE-RACE STANDINGS · <span class="text-slate-300 font-bold">PLAYER VS DRAFTED BOTS</span>';
         }
 
-        const rows = this._currentRaceRivals.map(r => ({ ...r, isYou: false, isAIPace: true }));
-
-        if (this._pendingFinishRun) {
-            const typedTag = this.els['finish-driver-input']
+        let rows;
+        if (Array.isArray(this._finishActiveStandings) && this._finishActiveStandings.length > 0) {
+            const typedTag = (!this._finishIsSpectator && this.els['finish-driver-input'])
                 ? sanitizeDriverTag(this.els['finish-driver-input'].value, leaderboardStore.getDriverTag())
                 : leaderboardStore.getDriverTag();
-            rows.push({
-                ...this._pendingFinishRun,
-                id: 'current_race_player',
-                driverTag: typedTag,
-                isYou: true,
-                isAIPace: false
+            rows = this._finishActiveStandings.map(row => (
+                row.isYou ? { ...row, driverTag: typedTag } : { ...row }
+            ));
+        } else {
+            if (!this._currentRaceRivals || this._currentRaceRivals.length === 0) {
+                const specId = this._pendingFinishRun ? this._pendingFinishRun.carId : null;
+                this._currentRaceRivals = createCurrentRaceMockupRivals(laps, specId);
+            }
+            rows = this._currentRaceRivals.map(r => ({ ...r, isYou: false, isAIPace: true }));
+            if (this._pendingFinishRun) {
+                const typedTag = this.els['finish-driver-input']
+                    ? sanitizeDriverTag(this.els['finish-driver-input'].value, leaderboardStore.getDriverTag())
+                    : leaderboardStore.getDriverTag();
+                rows.push({
+                    ...this._pendingFinishRun,
+                    id: 'current_race_player',
+                    driverTag: typedTag,
+                    isYou: true,
+                    isAIPace: false
+                });
+            }
+            rows.sort((a, b) => {
+                if (a.totalTimeMs !== b.totalTimeMs) return a.totalTimeMs - b.totalTimeMs;
+                return (a.bestLapMs || 0) - (b.bestLapMs || 0);
             });
         }
 
-        rows.sort((a, b) => {
-            if (a.totalTimeMs !== b.totalTimeMs) return a.totalTimeMs - b.totalTimeMs;
-            return (a.bestLapMs || 0) - (b.bestLapMs || 0);
-        });
-
         const playerIdx = rows.findIndex(r => r.isYou);
-        if (playerIdx >= 0 && this.els['finish-rank-title']) {
-            this.els['finish-rank-title'].textContent = `${ordinalRank(playerIdx + 1)}!`;
+        if (playerIdx >= 0 && this.els['finish-rank-title'] && !this._finishIsSpectator && (!this._pendingFinishRun || this._pendingFinishRun.laps)) {
+            if (this._pendingFinishRun) {
+                this.els['finish-rank-title'].textContent = `${ordinalRank(playerIdx + 1)}!`;
+            }
         }
 
         const frag = document.createDocumentFragment();
@@ -1792,14 +3106,21 @@ class BorneoUI {
             const rank = idx + 1;
             const rankClass = rank === 1 ? 'lb-rank-1' : (rank === 2 ? 'lb-rank-2' : (rank === 3 ? 'lb-rank-3' : 'lb-rank-n'));
             const carNum = String(row.carRosterIndex || 1).padStart(2, '0');
-            const rowClass = row.isYou ? 'finish-lb-row-you' : 'finish-lb-row-ai';
+            const rowClass = row.isYou ? 'finish-lb-row-you' : (row.isLive ? 'finish-lb-row' : 'finish-lb-row-ai');
 
             let badgeHtml = '';
             if (row.isYou) {
                 badgeHtml = '<span class="badge-you shrink-0">YOU</span>';
+            } else if (row.isLive) {
+                badgeHtml = '<span class="font-mono-tech text-[8px] font-black px-1 py-0.5 bg-[#00e5ff]/20 border border-[#00e5ff]/55 text-[#00e5ff] shrink-0">LIVE</span>';
             } else if (row.isAIPace) {
                 badgeHtml = '<span class="badge-ai-pace shrink-0">AI</span>';
             }
+
+            const totalLabel = row.isWrecked
+                ? 'DNF'
+                : (row.totalTimeSec !== null ? `${row.isProjected ? '~' : ''}${formatTime(row.totalTimeSec)}` : '--:--.--');
+            const bestLabel = row.bestLapSec !== null ? formatTime(row.bestLapSec) : '--:--.--';
 
             const el = document.createElement('div');
             el.className = `finish-lb-grid ${rowClass} px-2 py-1.5 text-[10px]`;
@@ -1819,8 +3140,8 @@ class BorneoUI {
                     <span class="font-display text-[9px] font-bold text-slate-200 truncate uppercase">${escapeUIHtml(row.carShortName || row.carName)}</span>
                     <span class="font-mono-tech text-[8px] text-[#8b9bb4] shrink-0">· ${escapeUIHtml(row.drivetrain)}</span>
                 </div>
-                <div class="text-right font-mono-tech font-extrabold ${row.isYou ? 'text-[#ffb300]' : 'text-[#00e5ff]'}">${formatTime(row.totalTimeSec)}</div>
-                <div class="text-right font-mono-tech font-bold text-slate-200">${formatTime(row.bestLapSec)}</div>
+                <div class="text-right font-mono-tech font-extrabold ${row.isYou ? 'text-[#ffb300]' : 'text-[#00e5ff]'}">${totalLabel}</div>
+                <div class="text-right font-mono-tech font-bold text-slate-200">${bestLabel}</div>
                 <div class="text-right font-mono-tech text-[9px] text-slate-300 hidden sm:block">${row.topSpeedKmh} <span class="text-[#8b9bb4] text-[8px]">KM/H</span></div>
             `;
             frag.appendChild(el);
@@ -1831,13 +3152,19 @@ class BorneoUI {
     }
 
     updateHUD({ playerRacer, racers, track, totalLaps, raceTime, playerRank }) {
+        if (track && Number.isFinite(track.length) && track.length > 0) {
+            this._lastTrackLength = track.length;
+        }
+        if (this._spectatorMode) {
+            if (track && racers) {
+                this.drawMinimap(track, racers);
+            }
+            return;
+        }
         if (!playerRacer) return;
         const e = this.els;
 
         this._lastTotalLaps = Math.max(1, Number(totalLaps) || this._lastTotalLaps || 3);
-        if (track && Number.isFinite(track.length) && track.length > 0) {
-            this._lastTrackLength = track.length;
-        }
         this._lastPlayerRank = Math.max(1, Number(playerRank) || 1);
 
         if (e['hud-pos']) e['hud-pos'].textContent = ordinalShort(this._lastPlayerRank);
@@ -1996,9 +3323,9 @@ class BorneoUI {
             const pz = mapZ(pos.z);
             minimapCtx.beginPath();
             minimapCtx.arc(px, pz, r.isPlayer ? 4.2 : 2.6, 0, Math.PI * 2);
-            minimapCtx.fillStyle = r.isPlayer ? '#ff4d00' : '#00e5ff';
+            minimapCtx.fillStyle = r.isPlayer ? '#ff4d00' : (r.isRemoteHuman ? '#ffb300' : '#00e5ff');
             minimapCtx.fill();
-            if (r.isPlayer) {
+            if (r.isPlayer || r.isRemoteHuman) {
                 minimapCtx.strokeStyle = '#ffffff';
                 minimapCtx.lineWidth = 1.5;
                 minimapCtx.stroke();

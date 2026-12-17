@@ -17,6 +17,7 @@ export const FIRESTORE_LEADERBOARD_COLLECTION = 'borneotrek_leaderboard';
 const BORNEOTREK_FIREBASE_CONFIG = {
     apiKey: 'AIzaSyAB70_pz6SrTwOljk1GSsHo73K8U_g34HI',
     authDomain: 'rjj-new-games.firebaseapp.com',
+    databaseURL: 'https://rjj-new-games-default-rtdb.asia-southeast1.firebasedatabase.app',
     projectId: 'rjj-new-games',
     storageBucket: 'rjj-new-games.firebasestorage.app',
     messagingSenderId: '22984020647',
@@ -137,6 +138,7 @@ function normalizeLeaderboardEntry(raw) {
 
     const v = findCatalogVehicle(raw.carId, Number(raw.carRosterIndex));
     const driverTag = sanitizeDriverTag(raw.driverName || raw.driverTag);
+    const stageId = (typeof raw.stageId === 'string' && raw.stageId.trim()) ? raw.stageId.trim() : 'borneo_classic';
     const firestoreId = typeof raw.firestoreId === 'string' && raw.firestoreId ? raw.firestoreId : null;
     const timestamp = resolveRemoteTimestampMs(raw.createdAt, raw.timestamp);
 
@@ -146,6 +148,7 @@ function normalizeLeaderboardEntry(raw) {
             : (firestoreId ? `fs_${firestoreId}` : `run_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`),
         firestoreId,
         source: raw.source || (firestoreId ? 'cloud' : 'local'),
+        stageId,
         driverTag,
         carId: v.id,
         carRosterIndex: Number.isFinite(Number(raw.carRosterIndex)) ? Number(raw.carRosterIndex) : v.rosterIndex,
@@ -217,7 +220,7 @@ function compareLeaderboardEntries(a, b) {
 
 function getEntryDedupeKey(entry) {
     if (entry.firestoreId) return `fs:${entry.firestoreId}`;
-    return `run:${entry.driverTag}|${entry.carId}|${entry.laps}|${entry.totalTimeMs}`;
+    return `run:${entry.driverTag}|${entry.carId}|${entry.stageId || 'borneo_classic'}|${entry.laps}|${entry.totalTimeMs}`;
 }
 
 export class LeaderboardStore {
@@ -331,11 +334,17 @@ export class LeaderboardStore {
         return this.driverTag;
     }
 
-    getSortedEntries(lapFilter = 'all') {
+    getSortedEntries(lapFilter = 'all', stageFilter = 'all') {
         const filterNum = lapFilter === 'all' ? null : Number(lapFilter);
-        const list = filterNum
+        const stageKey = (typeof stageFilter === 'string' && stageFilter.trim() && stageFilter !== 'all')
+            ? stageFilter.trim()
+            : null;
+        let list = filterNum
             ? this.entries.filter(e => e.laps === filterNum)
             : this.entries.slice();
+        if (stageKey) {
+            list = list.filter(e => (e.stageId || 'borneo_classic') === stageKey);
+        }
         return list.sort(compareLeaderboardEntries).slice(0, LEADERBOARD_TOP_LIMIT);
     }
 
@@ -430,14 +439,14 @@ export class LeaderboardStore {
         for (let i = 0; i < cloudEntries.length; i++) {
             const c = cloudEntries[i];
             merged.set(getEntryDedupeKey(c), c);
-            sigToCloud.add(`run:${c.driverTag}|${c.carId}|${c.laps}|${c.totalTimeMs}`);
+            sigToCloud.add(`run:${c.driverTag}|${c.carId}|${c.stageId || 'borneo_classic'}|${c.laps}|${c.totalTimeMs}`);
         }
 
         for (let i = 0; i < this.entries.length; i++) {
             const local = this.entries[i];
             if (isLegacySeedRecord(local)) continue;
             if (local.source === 'cloud' && !merged.has(getEntryDedupeKey(local))) continue;
-            const sigKey = `run:${local.driverTag}|${local.carId}|${local.laps}|${local.totalTimeMs}`;
+            const sigKey = `run:${local.driverTag}|${local.carId}|${local.stageId || 'borneo_classic'}|${local.laps}|${local.totalTimeMs}`;
             if (sigToCloud.has(sigKey)) continue;
             const key = getEntryDedupeKey(local);
             if (!merged.has(key)) merged.set(key, local);
@@ -476,6 +485,9 @@ export class LeaderboardStore {
 
         try {
             const { db, fsMod } = fb;
+            const stageId = (typeof entry.stageId === 'string' && entry.stageId.trim())
+                ? entry.stageId.trim()
+                : 'borneo_classic';
             const docPayload = {
                 driverName: payload.driverName,
                 carId: payload.carId,
@@ -485,13 +497,29 @@ export class LeaderboardStore {
                 bestLapMs: payload.bestLapMs,
                 topSpeedKmh: payload.topSpeedKmh,
                 laps: payload.laps,
+                stageId,
                 createdAt: fsMod.serverTimestamp()
             };
-            const docRef = await withTimeout(
-                fsMod.addDoc(fsMod.collection(db, FIRESTORE_LEADERBOARD_COLLECTION), docPayload),
-                FIREBASE_INIT_TIMEOUT_MS,
-                'Firestore write'
-            );
+            let docRef;
+            try {
+                docRef = await withTimeout(
+                    fsMod.addDoc(fsMod.collection(db, FIRESTORE_LEADERBOARD_COLLECTION), docPayload),
+                    FIREBASE_INIT_TIMEOUT_MS,
+                    'Firestore write'
+                );
+            } catch (firstErr) {
+                const msg = firstErr && firstErr.message ? String(firstErr.message) : '';
+                if (msg.includes('timed out')) {
+                    throw firstErr;
+                }
+                const legacyPayload = { ...docPayload };
+                delete legacyPayload.stageId;
+                docRef = await withTimeout(
+                    fsMod.addDoc(fsMod.collection(db, FIRESTORE_LEADERBOARD_COLLECTION), legacyPayload),
+                    FIREBASE_INIT_TIMEOUT_MS,
+                    'Firestore write fallback'
+                );
+            }
             entry.firestoreId = docRef.id;
             entry.source = 'cloud';
             this.save();
@@ -536,7 +564,7 @@ export class LeaderboardStore {
         this.lastAddedId = entry.id;
         this.save();
 
-        const sameLapList = this.getSortedEntries(entry.laps);
+        const sameLapList = this.getSortedEntries(entry.laps, entry.stageId);
         const lapIdx = sameLapList.findIndex(e => e.id === entry.id);
         const overallList = this.getSortedEntries('all');
         const overallIdx = overallList.findIndex(e => e.id === entry.id);

@@ -1376,11 +1376,55 @@ export function createMalaysianVehicleMesh(spec, isPlayer = false) {
             addPart(createCurvedBevelPanelGeo(noseW * 0.46, 0.046, 0.022, 0.012, 0.020), gunmetalMat, 0, uteGrilleY, zNoseAt(noseW * 0.23) + 0.016);
             addDecal(getEmblemTex('isuzu'), 0.38, 0.095, 0, uteGrilleTop - 0.05, zNoseAt(0) + 0.036);
             addPart(createCurvedBevelPanelGeo(noseW * 0.50, 0.11, 0.026, 0.018, 0.022), silverSkidMat, 0, groundY + 0.11, zNoseAt(noseW * 0.25) + 0.010, -0.18, 0, 0);
+            const dmaxDrlMat = new THREE.MeshStandardMaterial({
+                color: 0xffffff,
+                emissive: 0xffffff,
+                emissiveIntensity: 2.4,
+                roughness: 0.06
+            });
+            const dmaxProjCoreMat = new THREE.MeshStandardMaterial({
+                color: srgb(0xf8fafc),
+                emissive: srgb(0xf8fafc),
+                emissiveIntensity: 3.6,
+                roughness: 0.05
+            });
             [-1, 1].forEach(side => {
-                addOemFrontLamp(side, 0.25, 0.455, hoodY - 0.16, hoodY - 0.05, hoodY - 0.14, hoodY - 0.045, 0.046, 0.006);
+                // Smoked black inner housing & inward-scowling angled brow
+                addOemFrontLamp(side, 0.245, 0.455, hoodY - 0.165, hoodY - 0.048, hoodY - 0.125, hoodY - 0.032, 0.048, 0.006);
+                addFrontLedTube([
+                    [side * noseW * 0.250, hoodY - 0.049],
+                    [side * noseW * 0.450, hoodY - 0.033]
+                ], 0.011, 0.0045, chromeMat);
+
+                // Central Bi-LED projector barrel + cool-white emissive dome core
+                const projX = side * noseW * 0.35;
+                const projY = hoodY - 0.092;
+                const projZ = zNoseAt(projX);
+                addPart(new THREE.CylinderGeometry(0.030, 0.034, 0.022, 16), lightHousingMat, projX, projY, projZ + 0.008, Math.PI / 2, -side * 0.12, 0, false);
+                const projCore = addPart(new THREE.SphereGeometry(0.022, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.6), dmaxProjCoreMat, projX, projY, projZ + 0.015, Math.PI / 2, -side * 0.12, 0, false);
+                headlights.push(projCore);
+
+                // Signature lower U / check-shaped LED DRL kicking up into thicker outer fang/blade
+                const drlMain = addFrontLedTube([
+                    [side * noseW * 0.245, hoodY - 0.132],
+                    [side * noseW * 0.265, hoodY - 0.160],
+                    [side * noseW * 0.365, hoodY - 0.146],
+                    [side * noseW * 0.435, hoodY - 0.126],
+                    [side * noseW * 0.452, hoodY - 0.046]
+                ], 0.013, 0.0075, dmaxDrlMat);
+                const drlFang = addFrontLedTube([
+                    [side * noseW * 0.430, hoodY - 0.128],
+                    [side * noseW * 0.448, hoodY - 0.088],
+                    [side * noseW * 0.455, hoodY - 0.042]
+                ], 0.014, 0.0105, dmaxDrlMat);
+                headlights.push(drlMain, drlFang);
+
+                // Vertical stacked lower bumper fog/turn pods inset in cheek vent
                 const fx = side * (noseW * 0.40);
-                addPart(createCurvedBevelPanelGeo(0.13, 0.18, 0.020, 0.014, 0), lightHousingMat, fx, groundY + 0.28, zNoseAt(fx) + 0.006, 0, -side * 0.18, 0, false);
-                addFrontLedTube([[fx, groundY + 0.34], [fx, groundY + 0.23]], 0.016, 0.010, fogWarmMat);
+                addPart(createCurvedBevelPanelGeo(0.13, 0.20, 0.020, 0.014, 0), lightHousingMat, fx, groundY + 0.28, zNoseAt(fx) + 0.006, 0, -side * 0.18, 0, false);
+                addPart(new THREE.CylinderGeometry(0.022, 0.022, 0.018, 12), amberMarkerMat, fx, groundY + 0.325, zNoseAt(fx) + 0.015, Math.PI / 2, -side * 0.18, 0, false);
+                addPart(new THREE.CylinderGeometry(0.024, 0.024, 0.018, 12), fogWarmMat, fx, groundY + 0.235, zNoseAt(fx) + 0.015, Math.PI / 2, -side * 0.18, 0, false);
+
                 const rx = side * cabRoofHalfW * 0.84;
                 addPart(createTubeGeo([[rx, roofTopY + 0.015, roofRearZ + 0.06], [rx, roofTopY + 0.025, (roofFrontZ + roofRearZ) * 0.5], [rx, roofTopY + 0.01, roofFrontZ - 0.08]], 0.020, 12, 6), gunmetalMat);
             });
@@ -1630,6 +1674,7 @@ export function createMalaysianVehicleMesh(spec, isPlayer = false) {
     } else if (spec.archetype === 'suv') {
         const isX50 = id === 'proton_x50';
         const isX70 = id === 'proton_x70';
+        const isX30 = id === 'proton_x30_ihev';
         const isOmoda = id === 'omoda_c9_phev';
         const isSealion = id === 'byd_sealion_7_perf';
         const isAtiva = id === 'perodua_ativa_turbo';
@@ -1637,12 +1682,12 @@ export function createMalaysianVehicleMesh(spec, isPlayer = false) {
         const isCoupeSUV = isOmoda || isSealion;
 
         activePlanTaper = isCoupeSUV ? 0.12 : 0.11;
-        wheelRadius = isSealion ? 0.365 : (isOmoda ? 0.375 : (isX70 ? 0.375 : (isX50 ? 0.355 : (isTraz ? 0.35 : 0.34))));
+        wheelRadius = isSealion ? 0.365 : (isOmoda ? 0.375 : (isX70 ? 0.375 : (isX50 ? 0.355 : ((isX30 || isTraz) ? 0.35 : 0.34))));
         wheelWidth = Math.max(0.22, (spec.tyreWidthMm / 1000) * 1.14);
         wheelX = halfW - wheelWidth * 0.43;
         wheelFrontZ = WB * 0.50;
         wheelRearZ = -WB * 0.50;
-        groundY = isSealion ? 0.175 : (isX50 ? 0.19 : 0.205);
+        groundY = isSealion ? 0.175 : (isX50 ? 0.19 : (isX30 ? 0.195 : 0.205));
         archRadius = wheelRadius + (isCoupeSUV ? 0.056 : 0.068);
         exhaustY = groundY + 0.08;
         exhaustZ = -halfL;
@@ -1657,7 +1702,7 @@ export function createMalaysianVehicleMesh(spec, isPlayer = false) {
 
         const wsBaseZ = halfL * (isAtiva ? 0.39 : (isCoupeSUV ? 0.34 : 0.36));
         const roofFrontZ = halfL * (isAtiva ? 0.12 : (isCoupeSUV ? 0.05 : 0.08));
-        const roofRearZ = -halfL * (isSealion ? 0.54 : (isOmoda ? 0.60 : (isX50 ? 0.67 : 0.73)));
+        const roofRearZ = -halfL * (isSealion ? 0.54 : (isOmoda ? 0.60 : (isX50 ? 0.67 : (isX30 ? 0.68 : 0.73))));
 
         mirrorZ = wsBaseZ - 0.16;
         mirrorY = hoodY + 0.060;
@@ -1839,6 +1884,38 @@ export function createMalaysianVehicleMesh(spec, isPlayer = false) {
             addPart(createCurvedBevelPanelGeo(bodyW * 0.78, 0.075, 0.022, 0.014, -0.022), glossBlackMat, 0, beltY + 0.045, tailZ + 0.045, -0.18, 0, 0);
             addOemFullRearBar(0.445, beltY - 0.050, beltY + 0.040, 0.030, 0.006);
             addPart(createCurvedBevelPanelGeo(bodyW * 0.82, 0.14, 0.030, 0.022, -0.026), glossBlackMat, 0, groundY + 0.10, zTailAt(bodyW * 0.41) - 0.014);
+
+        } else if (isX30) {
+            // Proton X30 i-HEV: Infinite-Weave-inspired dark-slatted grille, cyan/silver hybrid accent, slim LED headlamps, wrap-around rear lightbar
+            const hybridCyanMat = new THREE.MeshStandardMaterial({
+                color: srgb(0x22d3ee),
+                emissive: srgb(0x06b6d4),
+                emissiveIntensity: 0.95,
+                metalness: 0.45,
+                roughness: 0.22
+            });
+            addSlattedGrille(noseW * 0.60, 0.20, hoodY - 0.14, glossBlackMat, 3, darkGrilleMat);
+            addFrontLedTube([
+                [-noseW * 0.28, hoodY - 0.055],
+                [0, hoodY - 0.050],
+                [noseW * 0.28, hoodY - 0.055]
+            ], 0.016, 0.009, chromeMat);
+            addFrontLedTube([
+                [-noseW * 0.26, hoodY - 0.225],
+                [0, hoodY - 0.232],
+                [noseW * 0.26, hoodY - 0.225]
+            ], 0.016, 0.007, hybridCyanMat);
+            addDecal(getEmblemTex('proton'), 0.17, 0.17, 0, hoodY - 0.13, zNoseAt(0) + 0.036);
+            addPart(createCurvedBevelPanelGeo(noseW * 0.68, 0.09, 0.024, 0.018, 0.022), glossBlackMat, 0, groundY + 0.09, zNoseAt(noseW * 0.34) + 0.010);
+            [-1, 1].forEach(side => {
+                addOemFrontLamp(side, 0.24, 0.455, hoodY - 0.135, hoodY - 0.042, hoodY - 0.115, hoodY - 0.030, 0.046, 0.006);
+                const ix = side * noseW * 0.40;
+                addPart(createCurvedBevelPanelGeo(0.15, 0.17, 0.020, 0.016, 0), glossBlackMat, ix, groundY + 0.21, zNoseAt(ix) + 0.008, 0, -side * 0.18, side * 0.10, false);
+                const rx = side * wsTopW * 0.46;
+                addPart(createTubeGeo([[rx, roofTopY + 0.012, roofRearZ + 0.12], [rx, roofTopY + 0.022, (roofFrontZ + roofRearZ) * 0.5], [rx, roofTopY + 0.010, roofFrontZ - 0.10]], 0.016, 12, 6), glossBlackMat);
+            });
+            addOemFullRearBar(0.440, beltY - 0.040, beltY + 0.040, 0.030, 0.006);
+            addPart(createCurvedBevelPanelGeo(bodyW * 0.76, 0.11, 0.030, 0.020, -0.022), glossBlackMat, 0, groundY + 0.09, zTailAt(bodyW * 0.38) - 0.014);
 
         } else if (isTraz) {
             // Perodua Traz 1.5

@@ -500,6 +500,31 @@ export class BorneoAudio {
             }
         } catch (_) {}
     }
+
+    playDraftTick(stepIdx = 0) {
+        if (!this.initialized || !this.enabled) return;
+        try {
+            const idx = Number.isFinite(stepIdx) ? Math.max(0, Math.min(12, stepIdx)) : 0;
+            const freq = 420 + idx * 45;
+            this._triggerVoice(freq, 0.045, 'triangle', 0.075, 0, freq * 0.78);
+        } catch (_) {}
+    }
+
+    playDraftLock(isWildcard = false) {
+        if (!this.initialized || !this.enabled) return;
+        try {
+            if (isWildcard) {
+                // Exciting wildcard rival lock shimmer
+                this._triggerVoice(587.33, 0.14, 'triangle', 0.10, 0);
+                this._triggerVoice(880.00, 0.18, 'triangle', 0.10, 0.045);
+                this._triggerVoice(1174.66, 0.22, 'sine', 0.07, 0.09);
+            } else {
+                // Crisp matched rival lock-in chime
+                this._triggerVoice(523.25, 0.12, 'triangle', 0.09, 0);
+                this._triggerVoice(783.99, 0.16, 'triangle', 0.095, 0.05);
+            }
+        } catch (_) {}
+    }
 }
 
 export { BorneoAudio as RallyAudio, EngineSynth, ENGINE_ACOUSTIC_PROFILES };

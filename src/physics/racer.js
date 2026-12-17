@@ -32,6 +32,11 @@ export class Racer {
         this.isHybrid = !!spec.isHybrid;
         this.torquePerTon = spec.torqueNm / Math.max(0.75, spec.weightKg / 1000);
         this.traitSet = new Set(spec.traits || []);
+        this.rivalName = '';
+        this.isRemoteHuman = false;
+        this.nameplateSprite = null;
+        this.maxHealth = Math.max(100, Number(spec.maxHealth) || 100);
+        this.gateHistory = [];
 
         this.visual = createMalaysianVehicleMesh(spec, isPlayer);
         scene.add(this.visual.root);
@@ -80,10 +85,12 @@ export class Racer {
 
         this.nitro = 40;
         this.nitroState = 0; // 0: off, 1: boost, 2: shockwave
+        this.maxHealth = Math.max(100, Number(this.spec.maxHealth) || 100);
         this.health = 100;
         this.fuel = 100;     // 0..100% tank level
         this.fuelBottlesCollected = 0;
         this.lowFuelWarned = false;
+        this.gateHistory = [];
 
         // Real-World Turbo Lag & Spring-Mass Suspension Simulation State
         this.boostLevel = this.isEV ? 1.0 : (this.spec.isTurbo ? 0.22 : 1.0);
@@ -97,12 +104,16 @@ export class Racer {
         this.prevPotholeDip = 0;
         this.obstacleCooldown = 0;
         this.suspensionBounce = 0;
-        this.currentSurface = SURFACE_ZONES[0];
+        const zones = (this.track && Array.isArray(this.track.surfaceZones) && this.track.surfaceZones.length > 0)
+            ? this.track.surfaceZones
+            : SURFACE_ZONES;
+        this.currentSurface = zones[0];
         this.onVerge = false;
         this.wheelSurface = 'asphalt';
         this.lateralSlip = 0;
 
         this.finished = false;
+        this.wrecked = false;
         this.finishTime = 0;
         this.currentLap = 1;
         this.maxSpeedReached = 0;
@@ -199,7 +210,126 @@ export class Racer {
         return true;
     }
 
-    update(dt, input, features, particles, allRacers, totalLaps, raceTime, mathGates, gameState) {
+    setDriverNameplate(name) {
+        const cleanName = String(name || '').trim().slice(0, 20);
+        if (cleanName) this.rivalName = cleanName;
+        if (this.nameplateSprite) {
+            if (this.nameplateSprite.material) {
+                if (this.nameplateSprite.material.map) this.nameplateSprite.material.map.dispose();
+                this.nameplateSprite.material.dispose();
+            }
+            if (this.visual && this.visual.root) {
+                this.visual.root.remove(this.nameplateSprite);
+            }
+            this.nameplateSprite = null;
+        }
+        if (!cleanName || typeof document === 'undefined' || typeof THREE === 'undefined' || !this.visual || !this.visual.root) {
+            return;
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = 256;
+        canvas.height = 64;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = 'rgba(13, 15, 18, 0.86)';
+        ctx.fillRect(6, 10, canvas.width - 12, canvas.height - 20);
+        ctx.strokeStyle = this.isRemoteHuman ? '#00e5ff' : '#ff4d00';
+        ctx.lineWidth = 4;
+        ctx.strokeRect(6, 10, canvas.width - 12, canvas.height - 20);
+
+        ctx.font = '800 26px system-ui, -apple-system, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillText(cleanName.toUpperCase(), canvas.width * 0.5, canvas.height * 0.5 + 1, canvas.width - 28);
+
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.encoding = THREE.sRGBEncoding;
+        tex.needsUpdate = true;
+        const mat = new THREE.SpriteMaterial({
+            map: tex,
+            transparent: true,
+            depthTest: true,
+            depthWrite: false
+        });
+        mat.userData = { isNameplateMap: true };
+        const sprite = new THREE.Sprite(mat);
+        const carH = (this.spec && this.spec.dimensionsMm && this.spec.dimensionsMm.height)
+            ? (this.spec.dimensionsMm.height / 1000)
+            : 1.6;
+        sprite.position.set(0, carH + 1.15, 0);
+        sprite.scale.set(3.2, 0.8, 1);
+        this.visual.root.add(sprite);
+        this.nameplateSprite = sprite;
+    }
+
+    applyRemoteState(pkt, dt = 0.016) {
+        if (!pkt) return;
+        this._sanitizePhysicsState();
+        const safeDt = Number.isFinite(dt) ? Math.max(0, Math.min(0.1, dt)) : 0.016;
+        const trackLen = (this.track && Number.isFinite(this.track.length) && this.track.length > 0)
+            ? this.track.length
+            : 5500;
+
+        const rawS = Number.isFinite(pkt.s) ? pkt.s : this.totalDistance;
+        const rawLat = Number.isFinite(pkt.lat) ? pkt.lat : (Number.isFinite(pkt.lateral) ? pkt.lateral : this.lateral);
+        const rawSpd = Number.isFinite(pkt.spd) ? pkt.spd : (Number.isFinite(pkt.speed) ? pkt.speed : this.speed);
+        const rawYaw = Number.isFinite(pkt.yaw) ? pkt.yaw : (Number.isFinite(pkt.steerInput) ? pkt.steerInput : 0);
+        const rawNitro = Number.isFinite(pkt.nitro) ? pkt.nitro : (Number.isFinite(pkt.nitroState) ? pkt.nitroState : 0);
+        const rawLap = Number.isFinite(pkt.lap) ? Math.max(1, Math.round(pkt.lap)) : this.currentLap;
+        const rawFinished = Boolean(pkt.finished);
+        const rawFinishTime = Number.isFinite(pkt.finishTime) ? pkt.finishTime : this.finishTime;
+
+        let targetDist = Number.isFinite(pkt.totalDistance) ? pkt.totalDistance : rawS;
+        if (!Number.isFinite(pkt.totalDistance) && rawLap > 1 && rawS < (rawLap - 1) * trackLen - 60) {
+            targetDist = (rawLap - 1) * trackLen + rawS;
+        }
+
+        if (Math.abs(targetDist - this.totalDistance) > 45) {
+            this.totalDistance = targetDist;
+        } else {
+            this.totalDistance = THREE.MathUtils.lerp(this.totalDistance, targetDist, Math.min(1, safeDt * 14));
+        }
+
+        const latBlend = Math.min(1, safeDt * 14);
+        this.lateral = THREE.MathUtils.lerp(
+            this.lateral,
+            THREE.MathUtils.clamp(rawLat, -(HALF_ROAD + 5.0), HALF_ROAD + 5.0),
+            latBlend
+        );
+        this.speed = THREE.MathUtils.lerp(this.speed, THREE.MathUtils.clamp(rawSpd, -30, 160), latBlend);
+        this.steerInput = THREE.MathUtils.lerp(this.steerInput, THREE.MathUtils.clamp(rawYaw, -1.5, 1.5), Math.min(1, safeDt * 16));
+        this.nitroState = Math.max(0, Math.min(2, Math.round(rawNitro)));
+        this.currentLap = rawLap;
+        this.completedLaps = Math.max(0, rawFinished ? rawLap : rawLap - 1);
+        this.finished = rawFinished;
+        if (rawFinished && rawFinishTime > 0) {
+            this.finishTime = rawFinishTime;
+        }
+
+        const rollScale = (0.035 + this.spec.suspTravel * 0.16) * this.cogRollMult;
+        const targetRoll = THREE.MathUtils.clamp(-this.steerInput * rollScale * THREE.MathUtils.clamp(this.speed / 28, 0.2, 1.25), -0.14, 0.14);
+        this.chassisRoll = THREE.MathUtils.lerp(this.chassisRoll, targetRoll, Math.min(1, safeDt * 8));
+
+        const frame = this.track.getFrameAt(this.s);
+        this.currentSurface = frame.surface;
+        const surfType = frame.surface.type;
+        this.onVerge = Math.abs(this.lateral) > HALF_ROAD;
+        this.wheelSurface = this.onVerge
+            ? 'shoulder'
+            : ((surfType === 'dirt' && (frame.surface.mudFactor || 0) >= 0.5) ? 'mud' : surfType);
+        this.currentSlopeGrade = frame.tangent.y;
+
+        const kmh = Math.max(0, this.speed * 3.6);
+        if (kmh > this.maxSpeedReached) this.maxSpeedReached = kmh;
+
+        this.syncVisual(safeDt);
+    }
+
+    update(dt, input, features, particles, allRacers, totalLaps, raceTime, mathGates, gameState, weatherGripMult = 1.0) {
+        if (this.isRemoteHuman) return;
         this._sanitizePhysicsState();
         if (!Number.isFinite(dt) || dt <= 0) return;
 
@@ -263,10 +393,19 @@ export class Racer {
         let surfaceSpeedMult = 1.0;
         let surfaceGripMult = 0.72 + ((this.spec.uiRoad || 75) / 100) * 0.34;
         const offroadGripScale = 0.88 + ((this.spec.uiOffroad || 70) / 100) * 0.16;
+        const safeWeatherGrip = Number.isFinite(weatherGripMult) ? THREE.MathUtils.clamp(weatherGripMult, 0.5, 1.25) : 1.0;
+        const mudFactor = Math.max(0, Number(frame.surface.mudFactor) || 0);
+        const mudDragScale = (this.track && this.track.stageConfig && Number(this.track.stageConfig.mudDragScale)) || 1.0;
 
         if (surfType === 'dirt') {
             surfaceSpeedMult = this.spec.dirtMult;
             surfaceGripMult = (this.isAWD ? 0.90 : (this.spec.cat === 'suv' ? 0.78 : 0.65)) * offroadGripScale;
+            if (mudFactor > 0.35) {
+                const mudPenaltyBase = (mudFactor - 0.35) * (this.isAWD ? 0.14 : 0.24) * mudDragScale;
+                const mudTraitHelp = (this.hasTrait('featherweight_mud_crawler') || this.hasTrait('torque_vectoring_mud_mode') || this.is4WD) ? 0.65 : 1.0;
+                surfaceSpeedMult *= Math.max(0.65, 1.0 - mudPenaltyBase * mudTraitHelp);
+                surfaceGripMult *= Math.max(0.72, 1.0 - Math.max(0, mudFactor - 0.45) * 0.18 * mudDragScale);
+            }
         } else if (surfType === 'gravel') {
             surfaceSpeedMult = this.spec.gravelMult;
             surfaceGripMult = (this.isAWD ? 0.92 : (this.spec.cat === 'suv' ? 0.82 : 0.69)) * offroadGripScale;
@@ -303,6 +442,7 @@ export class Racer {
         if (this.hasTrait('wide_track_desert_stability') || this.hasTrait('wide_track_gravel_attack') || this.hasTrait('twin_diff_lock_traction')) {
             if (surfType !== 'asphalt') surfaceGripMult *= 1.06;
         }
+        surfaceGripMult *= safeWeatherGrip;
 
         // Braking cancels active nitro/boost
         if (brake > 0 && this.nitroState > 0) {
@@ -673,12 +813,13 @@ export class Racer {
                 if (ds > this.track.length * 0.5) ds = this.track.length - ds;
 
                 if (ds < ph.radius && Math.abs(this.lateral - ph.lateral) < ph.radius) {
-                    this.potholeCooldown = 0.75;
+                    this.potholeCooldown = 1.05;
                     const impact = 1.0 - this.spec.potholeResist;
                     const speedExcess = Math.max(0, this.speed - 10);
                     const speedDmgFactor = Math.pow(speedExcess / 26, 1.65);
                     const resistMult = 1.25 - this.spec.potholeResist * 0.72;
-                    const dmg = Math.max(2, Math.min(28, Math.round((3.5 + 15.0 * speedDmgFactor) * resistMult)));
+                    const damageScale = 100 / Math.max(100, this.maxHealth || Number(this.spec.maxHealth) || 100);
+                    const dmg = Math.max(1, Math.min(8, Math.round((3.5 + 15.0 * speedDmgFactor) * resistMult * damageScale)));
 
                     this.speed *= (0.97 - impact * 0.22);
                     this.boostLevel *= (1.0 - impact * 0.42);
@@ -695,7 +836,7 @@ export class Racer {
                         audio.playImpact(potholeIntensity, 'pothole');
                         this.hooks.triggerCameraShake && this.hooks.triggerCameraShake(0.18 + impact * 0.42 + Math.min(0.25, speedDmgFactor * 0.14));
                         ui.triggerImpactFlash('rgba(245, 158, 11, 0.36)');
-                        ui.showEventBanner(dmg >= 10 ? `HEAVY POTHOLE! -${dmg} HP` : `POTHOLE HIT! -${dmg} HP`, 'text-amber-300', 'border-amber-500');
+                        ui.showEventBanner(dmg >= 6 ? `HEAVY POTHOLE! -${dmg} HP` : `POTHOLE HIT! -${dmg} HP`, 'text-amber-300', 'border-amber-500');
                         if (this.health <= 0) this.hooks.onPlayerWrecked && this.hooks.onPlayerWrecked();
                     }
                     break;
@@ -903,7 +1044,7 @@ export class Racer {
 
         // Trigger tactile impact feedback (sparks/bark particles, shake & crash HP on hard hits!)
         if (hitType && maxImpactSpeed > 3.5 && this.obstacleCooldown <= 0) {
-            this.obstacleCooldown = 0.55;
+            this.obstacleCooldown = 0.85;
             this.suspVel = THREE.MathUtils.clamp(this.suspVel - Math.min(8, maxImpactSpeed * 0.35), -5.5, 5.5);
 
             const pColor = hitType === 'tree' ? 0x6b4423 : (hitType === 'rock' ? 0x94a3b8 : 0xfbbf24);
@@ -913,8 +1054,9 @@ export class Racer {
                 this.hooks.triggerCameraShake && this.hooks.triggerCameraShake(THREE.MathUtils.clamp(maxImpactSpeed * 0.032, 0.20, 0.85));
 
                 if (maxImpactSpeed > 11 && hitType !== 'divider') {
-                    const dmgScale = 1.25 - this.spec.potholeResist * 0.45;
-                    const dmg = Math.min(14, Math.max(4, Math.round(maxImpactSpeed * 0.35 * dmgScale)));
+                    const damageScale = 100 / Math.max(100, this.maxHealth || Number(this.spec.maxHealth) || 100);
+                    const dmgScale = (1.25 - this.spec.potholeResist * 0.45) * damageScale;
+                    const dmg = Math.min(7, Math.max(2, Math.round(maxImpactSpeed * 0.35 * dmgScale)));
                     this.health = Math.max(0, this.health - dmg);
                     ui.triggerImpactFlash('rgba(249, 115, 22, 0.42)');
                     const label = hitType === 'tree' ? `TREE IMPACT! -${dmg} HP`
@@ -940,12 +1082,12 @@ export class Racer {
                 p.mesh.visible = false;
 
                 if (p.isRepair) {
-                    this.health = Math.min(100, this.health + 25);
+                    this.health = Math.min(100, this.health + 30);
                     if (this.isPlayer) {
                         particles.burst(p.basePos, 0x22c55e, 16);
                         audio.playPickup();
                         ui.triggerImpactFlash('rgba(34, 197, 94, 0.32)');
-                        ui.showEventBanner('REPAIR KIT +25 HP!', 'text-emerald-300', 'border-emerald-400');
+                        ui.showEventBanner('REPAIR GEAR +30 HP!', 'text-emerald-300', 'border-emerald-400');
                     }
                 } else {
                     this.nitro = Math.min(100, this.nitro + 30);
@@ -983,8 +1125,28 @@ export class Racer {
 
     computeAI(dt, allRacers, features) {
         this.aiLaneTimer -= dt;
-        const player = allRacers[0];
-        const gap = player.totalDistance - this.totalDistance;
+        let refDist = this.totalDistance;
+        if (Array.isArray(allRacers) && allRacers.length > 0) {
+            let maxHumanDist = -Infinity;
+            let hasHuman = false;
+            for (let i = 0; i < allRacers.length; i++) {
+                const r = allRacers[i];
+                if (r && (r.isPlayer || r.isRemoteHuman)) {
+                    hasHuman = true;
+                    if (r.totalDistance > maxHumanDist) maxHumanDist = r.totalDistance;
+                }
+            }
+            if (hasHuman) {
+                refDist = maxHumanDist;
+            } else {
+                const sortedDists = allRacers.map(r => r ? r.totalDistance : 0).sort((a, b) => a - b);
+                const mid = Math.floor(sortedDists.length / 2);
+                refDist = sortedDists.length % 2 === 1
+                    ? sortedDists[mid]
+                    : (sortedDists[mid - 1] + sortedDists[mid]) * 0.5;
+            }
+        }
+        const gap = refDist - this.totalDistance;
         if (gap > 60) this.skill = Math.min(1.10, this.skill + dt * 0.14);
         else if (gap < -80) this.skill = Math.max(0.84, this.skill - dt * 0.12);
 

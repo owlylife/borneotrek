@@ -353,7 +353,7 @@ export function createCheckerTexture() {
     return finalizeTex(c, true, 16);
 }
 
-export function createMathSignTexture(numberText, bgHex = '#0a0f24', borderHex = '#fbbf24') {
+export function createMathSignTexture(labelText, bgHex = '#0a0f24', borderHex = '#fbbf24') {
     const S = 512;
     const c = document.createElement('canvas');
     c.width = S; c.height = S;
@@ -373,14 +373,74 @@ export function createMathSignTexture(numberText, bgHex = '#0a0f24', borderHex =
     ctx.lineWidth = 6;
     ctx.strokeRect(42, 42, S - 84, S - 84);
 
-    // Crisp ultra-legible glowing answer numeral
+    // Crisp ultra-legible glowing answer text (auto-scaled & 2-line wrapped for text packs)
+    const text = String(labelText ?? '').trim();
+    const maxW = S - 116; // Safe margin inside the inner neon frame (396px)
+    let lines = [text];
+    let fontSize = 240;
+
+    if (text.length <= 3) {
+        fontSize = 240;
+        ctx.font = `900 ${fontSize}px Orbitron, sans-serif`;
+        const w = ctx.measureText(text).width;
+        if (w > maxW) {
+            fontSize = Math.max(120, Math.floor(fontSize * (maxW / w)));
+        }
+    } else if (text.length <= 8) {
+        const sizeByLen = { 4: 160, 5: 146, 6: 132, 7: 120, 8: 110 };
+        fontSize = sizeByLen[text.length] || 110;
+        ctx.font = `900 ${fontSize}px Orbitron, sans-serif`;
+        const w = ctx.measureText(text).width;
+        if (w > maxW) {
+            fontSize = Math.max(76, Math.floor(fontSize * (maxW / w)));
+        }
+    } else {
+        // Longer words/phrases: split cleanly onto 2 balanced lines when spaces exist
+        const words = text.split(/\s+/).filter(Boolean);
+        if (words.length >= 2) {
+            let bestIdx = 1;
+            let bestScore = Infinity;
+            for (let i = 1; i < words.length; i++) {
+                const l1 = words.slice(0, i).join(' ');
+                const l2 = words.slice(i).join(' ');
+                const score = Math.max(l1.length, l2.length);
+                if (score < bestScore) {
+                    bestScore = score;
+                    bestIdx = i;
+                }
+            }
+            lines = [words.slice(0, bestIdx).join(' '), words.slice(bestIdx).join(' ')];
+            fontSize = 100;
+        } else {
+            fontSize = 96;
+        }
+
+        while (fontSize > 34) {
+            ctx.font = `900 ${fontSize}px Orbitron, sans-serif`;
+            let widest = 0;
+            for (let i = 0; i < lines.length; i++) {
+                const lw = ctx.measureText(lines[i]).width;
+                if (lw > widest) widest = lw;
+            }
+            if (widest <= maxW) break;
+            fontSize -= 4;
+        }
+    }
+
     ctx.shadowColor = borderHex;
     ctx.shadowBlur = 24;
     ctx.fillStyle = '#ffffff';
-    ctx.font = '900 264px Orbitron, sans-serif';
+    ctx.font = `900 ${fontSize}px Orbitron, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(String(numberText), S / 2, S / 2 + 12);
+
+    if (lines.length === 1) {
+        ctx.fillText(lines[0], S / 2, S / 2 + 10);
+    } else {
+        const lineStep = fontSize * 1.18;
+        ctx.fillText(lines[0], S / 2, S / 2 - lineStep * 0.5 + 4);
+        ctx.fillText(lines[1], S / 2, S / 2 + lineStep * 0.5 + 4);
+    }
 
     return finalizeTex(c, false, 16);
 }
@@ -582,6 +642,105 @@ export function createFuelBottleMesh() {
     const ring = new THREE.Mesh(
         new THREE.RingGeometry(0.85, 1.12, 18),
         new THREE.MeshBasicMaterial({ color: srgb(0xfacc15), side: THREE.DoubleSide, transparent: true, opacity: 0.8 })
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = -0.95;
+    g.add(ring);
+
+    return g;
+}
+
+export function createRepairGearMesh() {
+    const g = new THREE.Group();
+    const emeraldMat = new THREE.MeshStandardMaterial({
+        color: srgb(0x22c55e),
+        emissive: srgb(0x16a34a),
+        emissiveIntensity: 0.82,
+        roughness: 0.22,
+        metalness: 0.55
+    });
+    const hubMat = new THREE.MeshStandardMaterial({
+        color: srgb(0x86efac),
+        emissive: srgb(0x22c55e),
+        emissiveIntensity: 0.65,
+        roughness: 0.18,
+        metalness: 0.68
+    });
+    const boreMat = new THREE.MeshStandardMaterial({
+        color: srgb(0x064e3b),
+        emissive: srgb(0x10b981),
+        emissiveIntensity: 0.35,
+        roughness: 0.35,
+        metalness: 0.72
+    });
+
+    // 9-tooth bevelled cogwheel rim (hub + spokes + rim + 9 bevelled teeth)
+    const teeth = 9;
+    const step = (Math.PI * 2) / teeth;
+    const rRoot = 0.64;
+    const rTip = 0.88;
+    const rHole = 0.39;
+
+    const gearShape = new THREE.Shape();
+    for (let i = 0; i < teeth; i++) {
+        const a0 = i * step;
+        const a1 = a0 - step * 0.25;
+        const a2 = a0 - step * 0.14;
+        const a3 = a0 + step * 0.14;
+        const a4 = a0 + step * 0.25;
+        if (i === 0) {
+            gearShape.moveTo(Math.cos(a1) * rRoot, Math.sin(a1) * rRoot);
+        } else {
+            gearShape.lineTo(Math.cos(a1) * rRoot, Math.sin(a1) * rRoot);
+        }
+        gearShape.lineTo(Math.cos(a2) * rTip, Math.sin(a2) * rTip);
+        gearShape.lineTo(Math.cos(a3) * rTip, Math.sin(a3) * rTip);
+        gearShape.lineTo(Math.cos(a4) * rRoot, Math.sin(a4) * rRoot);
+    }
+    gearShape.closePath();
+
+    const holePath = new THREE.Path();
+    holePath.absarc(0, 0, rHole, 0, Math.PI * 2, true);
+    gearShape.holes.push(holePath);
+
+    const rimGeo = new THREE.ExtrudeGeometry(gearShape, {
+        depth: 0.18,
+        bevelEnabled: true,
+        bevelThickness: 0.045,
+        bevelSize: 0.035,
+        bevelSegments: 2,
+        curveSegments: 20
+    });
+    rimGeo.center();
+
+    const gearPivot = new THREE.Group();
+    gearPivot.position.y = 0.06;
+
+    const rimMesh = new THREE.Mesh(rimGeo, emeraldMat);
+    rimMesh.castShadow = true;
+    gearPivot.add(rimMesh);
+
+    // Crossed spokes connecting hub to outer rim
+    const spokeGeo = new THREE.BoxGeometry(0.84, 0.11, 0.15);
+    const spokeA = new THREE.Mesh(spokeGeo, emeraldMat);
+    const spokeB = new THREE.Mesh(spokeGeo, emeraldMat);
+    spokeB.rotation.z = Math.PI / 2;
+    gearPivot.add(spokeA, spokeB);
+
+    // Central machined hub & inner axle bore
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.30, 16), hubMat);
+    hub.rotation.x = Math.PI / 2;
+    hub.castShadow = true;
+    const bore = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.34, 14), boreMat);
+    bore.rotation.x = Math.PI / 2;
+    gearPivot.add(hub, bore);
+
+    g.add(gearPivot);
+
+    // Glowing emerald halo ring underneath matching createFuelBottleMesh()
+    const ring = new THREE.Mesh(
+        new THREE.RingGeometry(0.85, 1.12, 18),
+        new THREE.MeshBasicMaterial({ color: srgb(0x22c55e), side: THREE.DoubleSide, transparent: true, opacity: 0.82 })
     );
     ring.rotation.x = -Math.PI / 2;
     ring.position.y = -0.95;

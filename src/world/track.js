@@ -1,4 +1,6 @@
-import { ROAD_WIDTH, HALF_ROAD, TRACK_SAMPLES, SURFACE_ZONES, getSurfaceAtFraction, srgb } from '../data/catalog.js';
+import { ROAD_WIDTH, HALF_ROAD, TRACK_SAMPLES, SURFACE_ZONES, srgb } from '../data/catalog.js';
+import { getStageById, getWeatherById } from '../data/stages.js';
+import { generateGateQuestion } from '../data/gatePacks.js';
 import {
     finalizeTex,
     createPotholeAsphaltTexture,
@@ -13,7 +15,8 @@ import {
     createCheckerTexture,
     createMathSignTexture,
     createBannerTexture,
-    createFuelBottleMesh
+    createFuelBottleMesh,
+    createRepairGearMesh
 } from './textures.js';
 import { audio } from '../audio/index.js';
 import { ui } from '../ui/index.js';
@@ -22,37 +25,19 @@ import { ui } from '../ui/index.js';
    4. BORNEO RALLY SPLINE TRACK SYSTEM (HILLS, BENDS & LEVEL RIVER FORDS)
    ===================================================================== */
 export class TrackSystem {
-    constructor() {
-        // Extended ~5.5 km closed-loop Borneo Sabah rally circuit (26 well-spaced control points)
-        // Coastal sweeps, Sabah Red Dirt S-chicanes, Tamparuli switchbacks, Crocker/Kinabalu climbs & 3 flat river fords
-        const controlPts = [
-            new THREE.Vector3(   0,  4.0, -220), // [0] Start / Finish Straight (smooth C1 seam t = 0/1)
-            new THREE.Vector3(   0,  4.5,   20), // [1] Fast Coastal Straight
-            new THREE.Vector3(  70,  7.5,  245), // [2] KK Coastal Sweep
-            new THREE.Vector3( 250, 12.0,  385), // [3] Sabah Red Dirt Entry
-            new THREE.Vector3( 445, 16.0,  300), // [4] Technical S-Chicane Left
-            new THREE.Vector3( 640,  4.0,  395), // [5] S-Chicane Right -> Kiulu River Approach
-            new THREE.Vector3( 855,  2.0,  360), // [6] Kiulu River Ford (u = 0.21–0.27)
-            new THREE.Vector3( 980,  2.0,  170), // [7] Kiulu River Exit
-            new THREE.Vector3(1050, 22.0,  -40), // [8] Crocker Scree Gravel Climb (+15%)
-            new THREE.Vector3(1180, 48.0, -170), // [9] Crocker Summit Crest (48m)
-            new THREE.Vector3(1390, 45.0,  -85), // [10] Tamparuli Switchback Hairpin #1
-            new THREE.Vector3(1520, 42.0, -295), // [11] Tamparuli Switchback Hairpin #2
-            new THREE.Vector3(1340, 34.0, -470), // [12] Switchback Exit -> Rainforest Clay
-            new THREE.Vector3(1190, 14.0, -640), // [13] Rainforest Clay Flowing Descent
-            new THREE.Vector3(1010,  2.5, -770), // [14] Kundasang Rapids Approach
-            new THREE.Vector3( 790,  2.0, -830), // [15] Kundasang Rapids Ford (u = 0.57–0.63)
-            new THREE.Vector3( 565,  2.5, -885), // [16] Kundasang Exit
-            new THREE.Vector3( 360, 26.0, -960), // [17] Kinabalu Highlands Climb
-            new THREE.Vector3( 130, 50.0, -940), // [18] Kinabalu Highlands Summit Peak (50m)
-            new THREE.Vector3( -90, 22.0, -880), // [19] Ranau Laterite Trail Flowing Descent
-            new THREE.Vector3(-270,  3.2, -790), // [20] Ranau Valley Approach
-            new THREE.Vector3(-380,  2.0, -630), // [21] Deep River Crossing (u = 0.82–0.87)
-            new THREE.Vector3(-365,  2.0, -475), // [22] Deep River Exit
-            new THREE.Vector3(-250,  6.0, -455), // [23] Valley Gravel Sweep
-            new THREE.Vector3( -95,  5.2, -490), // [24] Pothole Highway Curve
-            new THREE.Vector3(   0,  4.1, -410)  // [25] Final Straight into Start/Finish
-        ];
+    constructor(stageConfig = null) {
+        const resolvedStage = stageConfig || getStageById('borneo_classic');
+        this.stageConfig = resolvedStage;
+        this.surfaceZones = (resolvedStage && Array.isArray(resolvedStage.surfaceZones) && resolvedStage.surfaceZones.length > 0)
+            ? resolvedStage.surfaceZones
+            : SURFACE_ZONES;
+
+        const rawPtsCfg = (resolvedStage && Array.isArray(resolvedStage.controlPts) && resolvedStage.controlPts.length >= 4)
+            ? resolvedStage.controlPts
+            : [];
+        const controlPts = rawPtsCfg.map(pt =>
+            (pt instanceof THREE.Vector3) ? pt.clone() : new THREE.Vector3(pt[0], pt[1], pt[2])
+        );
 
         this.curve = new THREE.CatmullRomCurve3(controlPts, true, 'catmullrom', 0.45);
         this.length = this.curve.getLength();
@@ -61,17 +46,17 @@ export class TrackSystem {
         this.minX = Infinity; this.maxX = -Infinity;
         this.minZ = Infinity; this.maxZ = -Infinity;
 
-        // Sample positions and smoothly level the three river crossings so water sits cleanly flat
+        // Sample positions and smoothly level river crossings so water sits cleanly flat
         const rawPts = [];
-        const riverLevelY = 0.8;
+        const riverLevelY = (resolvedStage && Number.isFinite(resolvedStage.riverLevelY)) ? resolvedStage.riverLevelY : 0.8;
         for (let i = 0; i < TRACK_SAMPLES; i++) {
             const u = i / TRACK_SAMPLES;
             const p = this.curve.getPointAt(u);
 
             // Smooth transition into river valleys (pad = 0.032)
             let riverBlend = 0;
-            for (let z = 0; z < SURFACE_ZONES.length; z++) {
-                const zone = SURFACE_ZONES[z];
+            for (let z = 0; z < this.surfaceZones.length; z++) {
+                const zone = this.surfaceZones[z];
                 if (zone.type !== 'river') continue;
                 const pad = 0.032;
                 if (u >= zone.start - pad && u <= zone.end + pad) {
@@ -116,7 +101,7 @@ export class TrackSystem {
                 right,
                 up,
                 curvature: 0,
-                surface: getSurfaceAtFraction(i / TRACK_SAMPLES)
+                surface: this.getSurfaceAtFraction(i / TRACK_SAMPLES)
             });
         }
 
@@ -135,6 +120,17 @@ export class TrackSystem {
                 f.up.crossVectors(f.right, f.tangent).normalize();
             }
         }
+    }
+
+    getSurfaceAtFraction(frac) {
+        const zones = this.surfaceZones || SURFACE_ZONES;
+        const f = ((frac % 1) + 1) % 1;
+        for (let i = 0; i < zones.length; i++) {
+            if (f >= zones[i].start && f < zones[i].end) {
+                return zones[i];
+            }
+        }
+        return zones[0];
     }
 
     getFrameAt(s) {
@@ -174,34 +170,87 @@ export class TrackSystem {
 /* =====================================================================
    6. BORNEO OFF-ROAD WORLD BUILDER (MULTI-SURFACE, RIVERS, POTHOLES, JUNGLE)
    ===================================================================== */
-export function buildBorneoWorld(scene, track) {
+export function buildBorneoWorld(scene, track, stageConfig = null, weatherConfig = null) {
+    const stageCfg = stageConfig || (track && track.stageConfig) || getStageById('borneo_classic');
+    const weatherCfg = weatherConfig || getWeatherById('dusk');
+    const activeZones = (track && Array.isArray(track.surfaceZones) && track.surfaceZones.length > 0)
+        ? track.surfaceZones
+        : ((stageCfg && Array.isArray(stageCfg.surfaceZones) && stageCfg.surfaceZones.length > 0)
+            ? stageCfg.surfaceZones
+            : SURFACE_ZONES);
+    const weatherFogDensity = (weatherCfg && Number.isFinite(weatherCfg.fogDensity)) ? weatherCfg.fogDensity : 0.00225;
+
     const world = new THREE.Group();
     scene.add(world);
 
-    // A. BORNEO GOLDEN-DUSK EVENING SKY DOME + TWINKLING TWILIGHT STARS
+    if (scene && scene.fog) {
+        if (weatherCfg && weatherCfg.fogColor !== undefined && scene.fog.color) {
+            scene.fog.color.copy(srgb(weatherCfg.fogColor));
+        }
+        if (typeof scene.fog.density === 'number') {
+            scene.fog.density = weatherFogDensity;
+        }
+    }
+
+    const applyWeatherToLights = (targetScene, ctx = {}) => {
+        if (!weatherCfg) return;
+        let hemi = ctx.hemiLight || null;
+        let sun = ctx.sunLight || null;
+        let fill = ctx.fillLight || null;
+        if ((!hemi || !sun || !fill) && targetScene && typeof targetScene.traverse === 'function') {
+            targetScene.traverse(obj => {
+                if (!obj) return;
+                if (!hemi && obj.isHemisphereLight) {
+                    hemi = obj;
+                } else if (obj.isDirectionalLight) {
+                    if (obj.castShadow && !sun) sun = obj;
+                    else if (!obj.castShadow && !fill) fill = obj;
+                }
+            });
+        }
+        if (hemi) {
+            if (weatherCfg.hemiSky !== undefined && hemi.color) hemi.color.copy(srgb(weatherCfg.hemiSky));
+            if (weatherCfg.hemiGround !== undefined && hemi.groundColor) hemi.groundColor.copy(srgb(weatherCfg.hemiGround));
+            if (Number.isFinite(weatherCfg.hemiIntensity)) hemi.intensity = weatherCfg.hemiIntensity;
+        }
+        if (sun) {
+            if (weatherCfg.sunColor !== undefined && sun.color) sun.color.copy(srgb(weatherCfg.sunColor));
+            if (Number.isFinite(weatherCfg.sunIntensity)) sun.intensity = weatherCfg.sunIntensity;
+        }
+        if (fill) {
+            if (weatherCfg.fillColor !== undefined && fill.color) fill.color.copy(srgb(weatherCfg.fillColor));
+            if (Number.isFinite(weatherCfg.fillIntensity)) fill.intensity = weatherCfg.fillIntensity;
+        }
+    };
+    applyWeatherToLights(scene, {});
+
+    // A. WEATHER-DRIVEN BORNEO SKY DOME + TWILIGHT STARS
     const skyCanvas = document.createElement('canvas');
     skyCanvas.width = 512; skyCanvas.height = 512;
     const sctx = skyCanvas.getContext('2d');
     const skyGrad = sctx.createLinearGradient(0, 0, 0, 512);
-    skyGrad.addColorStop(0.00, '#070a24'); // Deep twilight zenith indigo
-    skyGrad.addColorStop(0.24, '#1b1442'); // Royal dusk violet
-    skyGrad.addColorStop(0.46, '#581c57'); // Rich evening magenta-plum
-    skyGrad.addColorStop(0.62, '#c2414b'); // Crimson sunset glow
-    skyGrad.addColorStop(0.74, '#f97316'); // Molten amber-orange sunset band
-    skyGrad.addColorStop(0.83, '#fde047'); // Golden sunset horizon rim
-    skyGrad.addColorStop(0.92, '#2d1e42'); // Evening dusk valley mist
+    const skyTop = (weatherCfg && weatherCfg.skyTop) || '#070a24';
+    const skyMid = (weatherCfg && weatherCfg.skyMid) || '#581c57';
+    const skyHorizon = (weatherCfg && weatherCfg.skyHorizon) || '#f97316';
+    const skyBottom = (weatherCfg && weatherCfg.skyBottom) || '#2d1e42';
+    skyGrad.addColorStop(0.00, skyTop);
+    skyGrad.addColorStop(0.36, skyMid);
+    skyGrad.addColorStop(0.76, skyHorizon);
+    skyGrad.addColorStop(0.90, skyBottom);
     skyGrad.addColorStop(1.00, '#0f172a');
     sctx.fillStyle = skyGrad;
     sctx.fillRect(0, 0, 512, 512);
 
-    // Crisp evening stars in upper twilight sky
-    for (let i = 0; i < 240; i++) {
-        const sx = Math.random() * 512;
-        const sy = Math.random() * 210;
-        const alpha = (1 - sy / 210) * (0.4 + Math.random() * 0.6);
-        sctx.fillStyle = `rgba(255, 250, 235, ${alpha.toFixed(2)})`;
-        const sz = Math.random() > 0.85 ? 2.2 : 1.2;
-        sctx.fillRect(sx, sy, sz, sz);
+    // Crisp evening stars in upper twilight sky (clear dusk only)
+    if (!weatherCfg || (!weatherCfg.rainEnabled && weatherCfg.id === 'dusk')) {
+        for (let i = 0; i < 240; i++) {
+            const sx = Math.random() * 512;
+            const sy = Math.random() * 210;
+            const alpha = (1 - sy / 210) * (0.4 + Math.random() * 0.6);
+            sctx.fillStyle = `rgba(255, 250, 235, ${alpha.toFixed(2)})`;
+            const sz = Math.random() > 0.85 ? 2.2 : 1.2;
+            sctx.fillRect(sx, sy, sz, sz);
+        }
     }
 
     const trackCenterX = (track.minX + track.maxX) * 0.5;
@@ -216,20 +265,21 @@ export function buildBorneoWorld(scene, track) {
     skyDome.position.set(trackCenterX, 0, trackCenterZ);
     world.add(skyDome);
 
-    // Low Glowing Borneo Evening Sun + Warm Sunset Halo
+    // Low Glowing Borneo Sun + Halo (hidden under storm clouds in tropical rain)
     const sunGroup = new THREE.Group();
     sunGroup.position.set(trackCenterX + 780, 175, trackCenterZ - 1650);
     sunGroup.lookAt(trackCenterX, 0, trackCenterZ);
     const sunCore = new THREE.Mesh(
         new THREE.CircleGeometry(135, 36),
-        new THREE.MeshBasicMaterial({ color: 0xffedd5, fog: false })
+        new THREE.MeshBasicMaterial({ color: (weatherCfg && weatherCfg.sunColor) || 0xffedd5, fog: false })
     );
     const sunHalo = new THREE.Mesh(
         new THREE.CircleGeometry(280, 36),
-        new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.34, blending: THREE.AdditiveBlending, fog: false, depthWrite: false })
+        new THREE.MeshBasicMaterial({ color: (weatherCfg && weatherCfg.skyHorizon) || 0xf97316, transparent: true, opacity: 0.34, blending: THREE.AdditiveBlending, fog: false, depthWrite: false })
     );
     sunHalo.position.z = -5;
     sunGroup.add(sunHalo, sunCore);
+    sunGroup.visible = !(weatherCfg && weatherCfg.rainEnabled);
     world.add(sunGroup);
 
     // B. VIVID BORNEO RAINFOREST VALLEY GROUND + TWILIGHT MOUNT KINABALU SILHOUETTES
@@ -257,10 +307,11 @@ export function buildBorneoWorld(scene, track) {
     }
 
     // C. PRE-GENERATE 3D POTHOLE COORDINATES SO ASPHALT MESH CARVES LITERAL SUNKEN CAVITIES!
+    const potholeDensity = (stageCfg && Number.isFinite(stageCfg.potholeDensity)) ? stageCfg.potholeDensity : 1.0;
     const potholes = [];
-    SURFACE_ZONES.forEach(zone => {
-        if (zone.type !== 'asphalt') return;
-        const count = Math.max(10, Math.round((zone.end - zone.start) * 200));
+    activeZones.forEach(zone => {
+        if (zone.type !== 'asphalt' || potholeDensity <= 0) return;
+        const count = Math.max(0, Math.round((zone.end - zone.start) * 200 * potholeDensity));
         for (let i = 0; i < count; i++) {
             const frac = zone.start + ((i + 0.5) / count) * (zone.end - zone.start);
             // Keep the start/finish grid cleanly paved
@@ -447,7 +498,7 @@ export function buildBorneoWorld(scene, track) {
     }
 
     // Build each terrain zone ribbon cleanly (asphalt gets literal 3D recessed potholes!)
-    SURFACE_ZONES.forEach(zone => {
+    activeZones.forEach(zone => {
         const i0 = Math.round(zone.start * TRACK_SAMPLES);
         const i1 = Math.min(TRACK_SAMPLES, Math.round(zone.end * TRACK_SAMPLES));
 
@@ -532,7 +583,8 @@ export function buildBorneoWorld(scene, track) {
     archGroup.position.copy(sf.pos);
     archGroup.quaternion.setFromRotationMatrix(sfMat4);
     const trussMat = new THREE.MeshStandardMaterial({ color: srgb(0x1e293b), metalness: 0.7, roughness: 0.32 });
-    const bannerTex = createBannerTexture('BORNEOTREK', 'SABAH EVENING MATH RALLY');
+    const stageBannerSub = (stageCfg && stageCfg.name) ? stageCfg.name.toUpperCase() : 'SABAH EVENING MATH RALLY';
+    const bannerTex = createBannerTexture('BORNEOTREK', stageBannerSub);
     const bannerMat = new THREE.MeshBasicMaterial({ map: bannerTex });
     const pL = new THREE.Mesh(new THREE.BoxGeometry(1.4, 12.5, 1.4), trussMat);
     pL.position.set(-HALF_ROAD - 1.8, 6.25, 0);
@@ -708,17 +760,19 @@ export function buildBorneoWorld(scene, track) {
     world.add(trunkInst, canopy1Inst, canopy2Inst);
 
     // High-Detail Organic Mossy Rainforest Boulders (Instanced + Solid Colliders)
-    const rockCount = 380;
+    const rockDensity = (stageCfg && Number.isFinite(stageCfg.rockDensity)) ? stageCfg.rockDensity : 1.0;
+    const rockCount = Math.max(0, Math.round(380 * rockDensity));
+    const rockStep = rockCount > 580 ? 1 : (rockCount > 380 ? 2 : 3);
     const rockTex = createRockTexture();
     const rockInst = new THREE.InstancedMesh(
         makeOrganicSphereGeo(1.72, 1, 0.18),
         new THREE.MeshStandardMaterial({ map: rockTex, color: srgb(0x94a3b8), roughness: 0.86, metalness: 0.08 }),
-        rockCount
+        Math.max(1, rockCount)
     );
     rockInst.castShadow = true;
     rockInst.receiveShadow = true;
     let rIdx = 0;
-    for (let i = 0; i < TRACK_SAMPLES && rIdx < rockCount; i += 3) {
+    for (let i = 0; i < TRACK_SAMPLES && rIdx < rockCount; i += rockStep) {
         const f = track.frames[i];
         const side = (rIdx % 2 === 0) ? -1 : 1;
         const sx = 0.75 + Math.random() * 1.35;
@@ -1024,11 +1078,10 @@ export function buildBorneoWorld(scene, track) {
         }
     }
 
-    // G. BONUS FLOATING REPAIR WRENCHES, NITRO CANISTERS & COLLECTIBLE FUEL BOTTLES
+    // G. BONUS FLOATING REPAIR GEARS, NITRO CANISTERS & COLLECTIBLE FUEL BOTTLES
     const nitroPickups = [];
     const bottleGeo = new THREE.OctahedronGeometry(0.95, 0);
     const nitroMat = new THREE.MeshStandardMaterial({ color: srgb(0x06b6d4), emissive: srgb(0x06b6d4), emissiveIntensity: 0.75, roughness: 0.18 });
-    const repairMat = new THREE.MeshStandardMaterial({ color: srgb(0x22c55e), emissive: srgb(0x22c55e), emissiveIntensity: 0.75, roughness: 0.18 });
 
     const nitroCount = 30;
     for (let i = 0; i < nitroCount; i++) {
@@ -1037,8 +1090,8 @@ export function buildBorneoWorld(scene, track) {
         const lateral = ((i % 3) - 1) * 6.5;
         const f = track.getFrameAt(s);
 
-        const mesh = new THREE.Mesh(bottleGeo, isRepair ? repairMat : nitroMat);
-        mesh.scale.set(0.8, 1.35, 0.8);
+        const mesh = isRepair ? createRepairGearMesh() : new THREE.Mesh(bottleGeo, nitroMat);
+        if (!isRepair) mesh.scale.set(0.8, 1.35, 0.8);
         mesh.position.copy(f.pos).addScaledVector(f.right, lateral).addScaledVector(f.up, 1.5);
         world.add(mesh);
 
@@ -1076,7 +1129,6 @@ export function buildBorneoWorld(scene, track) {
     }
 
     const defaultSceneBackground = scene ? scene.background : null;
-    const defaultFogDensity = (scene && scene.fog && typeof scene.fog.density === 'number') ? scene.fog.density : 0.00225;
     const defaultSkyVisible = skyDome.visible;
     const defaultSunVisible = sunGroup.visible;
     const fullCanopy2Count = tIdx;
@@ -1094,14 +1146,14 @@ export function buildBorneoWorld(scene, track) {
 
         let dprCap = 1.5;
         let far = 2400;
-        let fogDensity = defaultFogDensity;
+        let fogDensity = weatherFogDensity * 1.08;
         let shadowSize = 1024;
         let shadowType = (typeof THREE !== 'undefined' && THREE.PCFShadowMap !== undefined) ? THREE.PCFShadowMap : 1;
 
         if (quality === 'low') {
             dprCap = 1.0;
             far = 1400;
-            fogDensity = 0.0036;
+            fogDensity = weatherFogDensity * 1.48;
             shadowSize = 512;
             shadowType = (typeof THREE !== 'undefined' && THREE.PCFShadowMap !== undefined) ? THREE.PCFShadowMap : 1;
 
@@ -1118,7 +1170,7 @@ export function buildBorneoWorld(scene, track) {
         } else if (quality === 'medium') {
             dprCap = 1.5;
             far = 2400;
-            fogDensity = 0.00245;
+            fogDensity = weatherFogDensity * 1.08;
             shadowSize = 1024;
             shadowType = (typeof THREE !== 'undefined' && THREE.PCFShadowMap !== undefined) ? THREE.PCFShadowMap : 1;
 
@@ -1140,7 +1192,7 @@ export function buildBorneoWorld(scene, track) {
         } else {
             dprCap = 2.0;
             far = 3400;
-            fogDensity = 0.0021;
+            fogDensity = weatherFogDensity * 0.94;
             shadowSize = 2048;
             shadowType = (typeof THREE !== 'undefined' && THREE.PCFSoftShadowMap !== undefined) ? THREE.PCFSoftShadowMap : 2;
 
@@ -1177,13 +1229,20 @@ export function buildBorneoWorld(scene, track) {
             }
         }
 
+        applyWeatherToLights(targetScene, ctx);
+
         if (targetScene) {
-            if (targetScene.fog && typeof targetScene.fog.density === 'number') {
-                targetScene.fog.density = fogDensity;
-                if (far < 2800 && targetScene.fog.color) {
-                    targetScene.background = targetScene.fog.color;
-                } else {
-                    targetScene.background = defaultSceneBackground;
+            if (targetScene.fog) {
+                if (weatherCfg && weatherCfg.fogColor !== undefined && targetScene.fog.color) {
+                    targetScene.fog.color.copy(srgb(weatherCfg.fogColor));
+                }
+                if (typeof targetScene.fog.density === 'number') {
+                    targetScene.fog.density = fogDensity;
+                    if (far < 2800 && targetScene.fog.color) {
+                        targetScene.background = targetScene.fog.color;
+                    } else {
+                        targetScene.background = defaultSceneBackground;
+                    }
                 }
             }
         }
@@ -1246,24 +1305,65 @@ export function buildBorneoWorld(scene, track) {
         return { quality, dprCap, shadowsEffective, showFps };
     }
 
-    return { potholes, samplePotholeDepth, nitroPickups, fuelPickups, riverWaterTex, obstacles, obstacleGrid, obstacleCellSize, updateSpectators, applyGraphicsSettings };
+    let disposed = false;
+    function dispose() {
+        if (disposed) return;
+        disposed = true;
+        const disposedGeos = new Set();
+        const disposedMats = new Set();
+        const disposedTexs = new Set();
+        const texKeys = ['map', 'emissiveMap', 'alphaMap', 'roughnessMap', 'metalnessMap', 'normalMap', 'bumpMap', 'aoMap'];
+
+        world.traverse(obj => {
+            if (obj.geometry && !disposedGeos.has(obj.geometry)) {
+                disposedGeos.add(obj.geometry);
+                if (typeof obj.geometry.dispose === 'function') obj.geometry.dispose();
+            }
+            if (obj.material) {
+                const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+                for (let i = 0; i < mats.length; i++) {
+                    const m = mats[i];
+                    if (!m || disposedMats.has(m)) continue;
+                    disposedMats.add(m);
+                    for (let k = 0; k < texKeys.length; k++) {
+                        const t = m[texKeys[k]];
+                        if (t && !disposedTexs.has(t)) {
+                            disposedTexs.add(t);
+                            if (typeof t.dispose === 'function') t.dispose();
+                        }
+                    }
+                    if (typeof m.dispose === 'function') m.dispose();
+                }
+            }
+        });
+
+        if (world.parent) {
+            world.parent.remove(world);
+        } else if (scene && typeof scene.remove === 'function') {
+            scene.remove(world);
+        }
+    }
+
+    return { potholes, samplePotholeDepth, nitroPickups, fuelPickups, riverWaterTex, obstacles, obstacleGrid, obstacleCellSize, updateSpectators, applyGraphicsSettings, dispose };
 }
 
 /* =====================================================================
-   7. DYNAMIC 1-DIGIT + 1-DIGIT MATH ANSWER GATE SYSTEM (SEALED EXTERIOR WINGS!)
+   7. DYNAMIC QUESTION ANSWER GATE SYSTEM (SEALED EXTERIOR WINGS!)
    ===================================================================== */
 export class MathGateSystem {
     constructor(scene, track, hooks = {}) {
         this.hooks = hooks;
         this.scene = scene;
         this.track = track;
+        this.gatePackId = 'math_junior';
         this.active = false;
         this.cooldown = 2.0;
 
-        this.a = 5;
-        this.b = 5;
+        this.prompt = '';
         this.answer = 10;
         this.options = [10, 11, 9];
+        this.explanation = '';
+        this.isTextPack = false;
         this.spawnDistance = 0;
         this.gateDistance = 0;
         this.resolved = false;
@@ -1364,6 +1464,18 @@ export class MathGateSystem {
         });
     }
 
+    setTrack(track) {
+        this.track = track;
+        this.reset();
+    }
+
+    setGatePack(packId) {
+        this.gatePackId = packId || 'math_junior';
+        if (this.gatePackId === 'off') {
+            this.reset();
+        }
+    }
+
     reset() {
         this.active = false;
         this.resolved = false;
@@ -1374,29 +1486,25 @@ export class MathGateSystem {
     }
 
     spawnNext(player, totalRaceDist) {
+        if (this.gatePackId === 'off') return;
         if (totalRaceDist - player.totalDistance < 145) return;
 
-        this.a = 1 + Math.floor(Math.random() * 9);
-        this.b = 1 + Math.floor(Math.random() * 9);
-        this.answer = this.a + this.b;
-
-        const wrongSet = new Set();
-        const deltas = [-3, -2, -1, 1, 2, 3];
-        while (wrongSet.size < 2) {
-            const candidate = this.answer + deltas[Math.floor(Math.random() * deltas.length)];
-            if (candidate >= 2 && candidate <= 19 && candidate !== this.answer) {
-                wrongSet.add(candidate);
-            }
+        const q = generateGateQuestion(this.gatePackId);
+        if (!q) {
+            this.reset();
+            return;
         }
-        const opts = [this.answer, ...Array.from(wrongSet)];
 
-        for (let i = opts.length - 1; i > 0; i--) {
-            const j = Math.floor(Math.random() * (i + 1));
-            [opts[i], opts[j]] = [opts[j], opts[i]];
+        this.prompt = q.prompt;
+        this.answer = q.answer;
+        this.options = Array.isArray(q.options) ? q.options.slice(0, 3) : [];
+        this.explanation = q.explanation || '';
+        this.isTextPack = Boolean(q.isTextPack);
+
+        let leadDist = THREE.MathUtils.clamp(Math.max(player.speed, 28) * 3.8, 105, 220);
+        if (this.isTextPack) {
+            leadDist *= 1.25;
         }
-        this.options = opts;
-
-        const leadDist = THREE.MathUtils.clamp(Math.max(player.speed, 28) * 3.8, 105, 220);
         this.spawnDistance = player.totalDistance;
         const candidateDist = player.totalDistance + leadDist;
         if (totalRaceDist - candidateDist < 45) return;
@@ -1443,10 +1551,15 @@ export class MathGateSystem {
         this.active = true;
         this.resolved = false;
 
-        ui.showMathPopup(`${this.a} + ${this.b} = ?`);
+        ui.showMathPopup(q.prompt);
     }
 
     update(dt, player, particles, totalRaceDist) {
+        if (this.gatePackId === 'off') {
+            if (this.active) this.reset();
+            return;
+        }
+
         if (!this.active) {
             this.cooldown -= dt;
             if (this.cooldown <= 0 && player.speed > 15 && !player.finished) {
@@ -1472,11 +1585,23 @@ export class MathGateSystem {
                 else if (player.lateral > ROAD_WIDTH / 6) chosenLane = 2;
 
                 const chosenVal = this.options[chosenLane];
+                const isCorrect = (chosenVal === this.answer) || (String(chosenVal) === String(this.answer));
                 const visualIndexForLane = [2, 1, 0];
                 const hitVisIdx = visualIndexForLane[chosenLane];
                 const carPos = this.track.toWorld(player.s, player.lateral, player.y + 1.4);
 
-                if (chosenVal === this.answer) {
+                if (!Array.isArray(player.gateHistory)) {
+                    player.gateHistory = [];
+                }
+                player.gateHistory.push({
+                    prompt: this.prompt,
+                    chosen: chosenVal,
+                    answer: this.answer,
+                    correct: isCorrect,
+                    explanation: this.explanation || ''
+                });
+
+                if (isCorrect) {
                     // CORRECT ANSWER -> NITRO BOOST!
                     player.mathCorrect++;
                     player.mathStreak++;
@@ -1495,13 +1620,12 @@ export class MathGateSystem {
                     this.hooks.triggerCameraShake && this.hooks.triggerCameraShake(0.35);
 
                     const boostLabel = player.nitroState === 2 ? 'SHOCKWAVE NITRO!' : 'NITRO BOOST!';
-                    ui.showEventBanner(`CORRECT! ${this.a}+${this.b}=${this.answer} • ${boostLabel}`, 'text-emerald-300', 'border-emerald-400');
+                    ui.showEventBanner(`CORRECT! ${this.prompt} -> ${this.answer} · ${boostLabel}`, 'text-emerald-300', 'border-emerald-400');
                 } else {
-                    // WRONG ANSWER -> HEALTH DECREASES!
+                    // WRONG ANSWER -> DRILL 2C TIME-PENALTY ONLY (0 HP DAMAGE!)
                     player.mathWrong++;
                     player.mathStreak = 0;
-                    player.health = Math.max(0, player.health - 22);
-                    player.speed *= 0.62;
+                    player.speed *= 0.56;
                     player.nitroState = 0;
 
                     this.curtainMats[hitVisIdx].color.copy(srgb(0xef4444));
@@ -1513,11 +1637,7 @@ export class MathGateSystem {
                     ui.triggerImpactFlash('rgba(239, 68, 68, 0.52)');
                     this.hooks.triggerCameraShake && this.hooks.triggerCameraShake(0.75);
 
-                    ui.showEventBanner(`WRONG! ${this.a}+${this.b}=${this.answer} • -22 HP`, 'text-rose-300', 'border-rose-500');
-
-                    if (player.health <= 0) {
-                        this.hooks.onPlayerWrecked && this.hooks.onPlayerWrecked();
-                    }
+                    ui.showEventBanner(`WRONG! ${this.prompt} -> ${this.answer} · SPEED PENALTY`, 'text-rose-300', 'border-rose-500');
                 }
             }
         } else {
@@ -1539,6 +1659,7 @@ export class ParticleSystem {
     constructor(scene, maxCount = 320) {
         this.particles = [];
         this.cursor = 0;
+        this.qualityScale = 1.0;
         const geo = new THREE.DodecahedronGeometry(0.28, 0);
 
         for (let i = 0; i < maxCount; i++) {
@@ -1561,7 +1682,16 @@ export class ParticleSystem {
         }
     }
 
+    setQuality(quality) {
+        const q = typeof quality === 'string' ? quality.toLowerCase() : 'medium';
+        if (q === 'low') this.qualityScale = 0.5;
+        else if (q === 'high') this.qualityScale = 1.0;
+        else this.qualityScale = 0.8;
+    }
+
     spawn(pos, vel, colorHex, size, life, grow = 1.6, gravity = 0) {
+        if (this.qualityScale < 1.0 && Math.random() > this.qualityScale) return;
+
         const p = this.particles[this.cursor];
         this.cursor = (this.cursor + 1) % this.particles.length;
 

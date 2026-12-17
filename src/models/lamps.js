@@ -230,18 +230,21 @@ function drawReverseAmberWindow(cCtx, eCtx, x, y, w, h, amberFrac = 0.38) {
    ===================================================================== */
 function paintFrontLamp(id, cCtx, eCtx, w, h) {
     const isSmoked = id === 'toyota_hilux_gr_sport' || id === 'ford_ranger_raptor_v6' ||
-        id === 'byd_shark_6_performance' || id === 'honda_civic_rs' || id === 'proton_s70_rs';
+        id === 'byd_shark_6_performance' || id === 'honda_civic_rs' || id === 'proton_s70_rs' ||
+        id === 'isuzu_dmax_xterrain';
     drawHousingBase(cCtx, eCtx, w, h, false, isSmoked);
 
-    // Chrome inner reflector bevels common to modern OEM headlamps
-    cCtx.save();
-    const refl = cCtx.createLinearGradient(0, h * 0.15, w, h * 0.85);
-    refl.addColorStop(0, 'rgba(180,196,216,0.22)');
-    refl.addColorStop(0.5, 'rgba(95,112,134,0.12)');
-    refl.addColorStop(1, 'rgba(200,216,236,0.20)');
-    cCtx.fillStyle = refl;
-    cCtx.fillRect(14, 14, w - 28, h - 28);
-    cCtx.restore();
+    // Chrome inner reflector bevels common to modern OEM headlamps (skip bright wash on smoked D-Max 3D cavity)
+    if (id !== 'isuzu_dmax_xterrain') {
+        cCtx.save();
+        const refl = cCtx.createLinearGradient(0, h * 0.15, w, h * 0.85);
+        refl.addColorStop(0, 'rgba(180,196,216,0.22)');
+        refl.addColorStop(0.5, 'rgba(95,112,134,0.12)');
+        refl.addColorStop(1, 'rgba(200,216,236,0.20)');
+        cCtx.fillStyle = refl;
+        cCtx.fillRect(14, 14, w - 28, h - 28);
+        cCtx.restore();
+    }
 
     if (id === 'toyota_hilux_rogue' || id === 'toyota_hilux_gr_sport') {
         // Hilux Rogue / GR Sport: Dual chrome-shrouded bi-LED projectors + crisp lower-to-outer L-shaped DRL + inner amber turn corner
@@ -267,17 +270,24 @@ function paintFrontLamp(id, cCtx, eCtx, w, h) {
         }, '#b9dfff', '#eef9ff', h * 0.045, 8);
 
     } else if (id === 'isuzu_dmax_xterrain') {
-        // Isuzu D-Max X-Terrain: Sharp hawk-eye bi-LED projector + unmistakable double-L / U-hook white LED DRL
-        drawProjector(cCtx, eCtx, w * 0.36, h * 0.44, h * 0.25, false);
-        drawProjector(cCtx, eCtx, w * 0.68, h * 0.44, h * 0.20, true);
-        // Signature D-Max sharp U-hook DRL wrapping bottom, outer corner, and upper wing
-        drawGlowPath(cCtx, eCtx, ctx => {
-            ctx.moveTo(w * 0.10, h * 0.72);
-            ctx.lineTo(w * 0.80, h * 0.80);
-            ctx.lineTo(w * 0.92, h * 0.56);
-            ctx.lineTo(w * 0.86, h * 0.18);
-            ctx.lineTo(w * 0.34, h * 0.16);
-        }, '#e2f5ff', '#ffffff', h * 0.11, 16);
+        // Isuzu D-Max X-Terrain: Paint ONLY clean dark smoked reflector cavity + subtle chrome brow shadow
+        // so the angry 3D Bi-LED projector dome & lower U/fang DRL tubes in vehicles.js shine with zero 2D overlap.
+        cCtx.save();
+        const cavityGrad = cCtx.createLinearGradient(0, 0, 0, h);
+        cavityGrad.addColorStop(0, '#05070c');
+        cavityGrad.addColorStop(0.45, '#0e131d');
+        cavityGrad.addColorStop(1, '#04060a');
+        cCtx.fillStyle = cavityGrad;
+        cCtx.fillRect(12, 12, w - 24, h - 24);
+
+        // Subtle dark-chrome brow shadow along upper housing edge
+        const browShadow = cCtx.createLinearGradient(0, 12, 0, h * 0.28);
+        browShadow.addColorStop(0, 'rgba(195, 212, 232, 0.22)');
+        browShadow.addColorStop(0.55, 'rgba(110, 128, 152, 0.09)');
+        browShadow.addColorStop(1, 'rgba(10, 14, 22, 0)');
+        cCtx.fillStyle = browShadow;
+        cCtx.fillRect(14, 12, w - 28, h * 0.24);
+        cCtx.restore();
 
     } else if (id === 'mitsubishi_triton_athlete') {
         // Triton Athlete lower bumper triple-cube LED main headlamp pod (vertical orientation!)
@@ -338,6 +348,22 @@ function paintFrontLamp(id, cCtx, eCtx, w, h) {
             ctx.lineTo(w * 0.14, h * 0.78);
             ctx.lineTo(w * 0.88, h * 0.72);
         }, '#e2f5ff', '#ffffff', h * 0.11, 15);
+
+    } else if (id === 'proton_x30_ihev') {
+        // Proton X30 i-HEV: Dual LED projectors + swept upper-outer white LED DRL + cyan hybrid accent
+        drawProjector(cCtx, eCtx, w * 0.35, h * 0.50, h * 0.22, true, '#dff6ff');
+        drawProjector(cCtx, eCtx, w * 0.67, h * 0.48, h * 0.21, true, '#dff6ff');
+        // Swept upper-outer white LED DRL blade
+        drawGlowPath(cCtx, eCtx, ctx => {
+            ctx.moveTo(w * 0.06, h * 0.24);
+            ctx.lineTo(w * 0.78, h * 0.18);
+            ctx.quadraticCurveTo(w * 0.93, h * 0.19, w * 0.92, h * 0.64);
+        }, '#e6f8ff', '#ffffff', h * 0.11, 16);
+        // Subtle lower-inner cyan hybrid signature accent
+        drawGlowPath(cCtx, eCtx, ctx => {
+            ctx.moveTo(w * 0.08, h * 0.80);
+            ctx.lineTo(w * 0.48, h * 0.80);
+        }, '#06b6d4', '#a5f3fc', h * 0.075, 12);
 
     } else if (id === 'omoda_c9_phev') {
         // Omoda C9: Razor-slim sleek upper LED eyebrow + smoked triple-element main projector strip
@@ -436,7 +462,8 @@ function paintFrontLamp(id, cCtx, eCtx, w, h) {
 function paintRearLamp(id, cCtx, eCtx, w, h, fullWidth = false) {
     const isSmoked = id === 'ford_ranger_raptor_v6' || id === 'byd_shark_6_performance' ||
         id === 'toyota_hilux_gr_sport' || id === 'gwm_tank_300_hev' || id === 'omoda_c9_phev' ||
-        id === 'byd_sealion_7_perf' || id === 'proton_s70_rs' || id === 'honda_civic_rs';
+        id === 'byd_sealion_7_perf' || id === 'proton_s70_rs' || id === 'honda_civic_rs' ||
+        id === 'proton_x30_ihev';
     drawHousingBase(cCtx, eCtx, w, h, true, isSmoked);
 
     if (fullWidth) {
@@ -497,6 +524,21 @@ function paintRearLamp(id, cCtx, eCtx, w, h, fullWidth = false) {
             }, '#ff1636', '#ff8ea0', h * 0.14, 14);
             drawReverseAmberWindow(cCtx, eCtx, w * 0.14, h * 0.56, w * 0.11, h * 0.18, 0.35);
             drawReverseAmberWindow(cCtx, eCtx, w * 0.75, h * 0.56, w * 0.11, h * 0.18, 0.35);
+        } else if (id === 'proton_x30_ihev') {
+            // Proton X30 i-HEV: Full-width ruby LED lightbar with crisp outer wing chevrons
+            drawGlowPath(cCtx, eCtx, ctx => {
+                ctx.moveTo(w * 0.03, h * 0.44);
+                ctx.lineTo(w * 0.97, h * 0.44);
+            }, '#ff1434', '#ffa0ae', h * 0.20, 18);
+            // Outer & inner wing chevrons on left and right sides
+            drawGlowPath(cCtx, eCtx, ctx => {
+                ctx.moveTo(w * 0.04, h * 0.22); ctx.lineTo(w * 0.11, h * 0.46); ctx.lineTo(w * 0.04, h * 0.76);
+                ctx.moveTo(w * 0.11, h * 0.24); ctx.lineTo(w * 0.17, h * 0.46); ctx.lineTo(w * 0.11, h * 0.74);
+                ctx.moveTo(w * 0.96, h * 0.22); ctx.lineTo(w * 0.89, h * 0.46); ctx.lineTo(w * 0.96, h * 0.76);
+                ctx.moveTo(w * 0.89, h * 0.24); ctx.lineTo(w * 0.83, h * 0.46); ctx.lineTo(w * 0.89, h * 0.74);
+            }, '#ff1838', '#ff96a8', h * 0.11, 14);
+            drawReverseAmberWindow(cCtx, eCtx, w * 0.19, h * 0.60, w * 0.10, h * 0.20, 0.34);
+            drawReverseAmberWindow(cCtx, eCtx, w * 0.71, h * 0.60, w * 0.10, h * 0.20, 0.34);
         }
         drawOuterGasket(cCtx, w, h);
         return;
