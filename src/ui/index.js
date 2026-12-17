@@ -2,7 +2,7 @@ import { TRACK_SAMPLES, VEHICLE_CATALOG } from '../data/catalog.js';
 import { SABAH_STAGES, WEATHER_PRESETS, getStageById, getWeatherById } from '../data/stages.js';
 import { GATE_PACKS, normalizeGatePackId } from '../data/gatePacks.js';
 import { generateSmartBotLineup } from '../data/matchmaker.js';
-import { ICONS, getUITemplate, getCarCardThumbSvg, uiHexToRgba } from './templates.js';
+import { ICONS, getUITemplate, getCarCardThumbSvg, uiHexToRgba, changelogRenderReleasesHtml } from './templates.js';
 import { leaderboardStore, createCurrentRaceMockupRivals, sanitizeDriverTag } from './leaderboard.js';
 
 const SETTINGS_STORAGE_KEY = 'borneotrek_settings_v1';
@@ -131,6 +131,8 @@ class BorneoUI {
         this._settings = { ...DEFAULT_SETTINGS };
         this._settingsOpen = false;
         this._raceSettingOpen = false;
+        this._changelogOpen = false;
+        this._changelogFilter = 'all';
         this._selectedCarIndex = 0;
 
         this._selectedStageId = 'borneo_classic';
@@ -253,7 +255,9 @@ class BorneoUI {
             'mp-room-code-display', 'btn-mp-copy-code', 'mp-copy-label', 'mp-room-meta',
             'mp-roster-grid', 'btn-mp-leave', 'btn-mp-ready', 'btn-mp-start', 'mp-wait-host-note',
             'spectator-hud', 'spec-stage-label', 'spec-lap-time', 'spec-standings-tower',
-            'spec-room-badge', 'spec-room-code', 'spec-cam-bar'
+            'spec-room-badge', 'spec-room-code', 'spec-cam-bar',
+            'app-version-badge', 'changelog-overlay', 'changelog-modal-card',
+            'btn-close-changelog', 'changelog-tabs', 'changelog-body'
         ];
         ids.forEach(id => {
             this.els[id] = document.getElementById(id);
@@ -599,7 +603,11 @@ class BorneoUI {
         });
         window.addEventListener('keydown', e => {
             if (e.code === 'Escape' && !e.repeat) {
-                if (this._settingsOpen) {
+                if (this._changelogOpen) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    this.closeChangelog();
+                } else if (this._settingsOpen) {
                     e.preventDefault();
                     e.stopPropagation();
                     this.closeSettings();
@@ -1033,6 +1041,36 @@ class BorneoUI {
         onClick('btn-settings-hud', () => this.openSettings());
         onClick('btn-settings-pause', () => this.openSettings());
         onClick('btn-close-settings', () => this.closeSettings());
+
+        // Changelog Modal Controls (Version Badge -> #changelog-overlay)
+        onClick('app-version-badge', () => this.openChangelog());
+        onClick('btn-close-changelog', () => this.closeChangelog());
+        const changelogOverlay = this.els['changelog-overlay'];
+        if (changelogOverlay) {
+            changelogOverlay.addEventListener('click', e => {
+                if (e.target === changelogOverlay) {
+                    this.closeChangelog();
+                }
+            });
+            changelogOverlay.addEventListener('pointerdown', e => e.stopPropagation());
+        }
+        const changelogTabs = this.els['changelog-tabs'];
+        if (changelogTabs) {
+            changelogTabs.querySelectorAll('[data-cl-version]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const ver = btn.getAttribute('data-cl-version') || 'all';
+                    this._changelogFilter = ver;
+                    changelogTabs.querySelectorAll('[data-cl-version]').forEach(b => {
+                        b.classList.toggle('is-active', b.getAttribute('data-cl-version') === ver);
+                    });
+                    const body = this.els['changelog-body'];
+                    if (body) {
+                        body.innerHTML = changelogRenderReleasesHtml(ver);
+                        body.scrollTop = 0;
+                    }
+                });
+            });
+        }
 
         const settingsOverlay = this.els['settings-overlay'];
         if (settingsOverlay) {
@@ -1591,6 +1629,7 @@ class BorneoUI {
         if (['COUNTDOWN', 'RACING', 'PAUSED', 'RESULTS'].includes(mode)) {
             this.closeMultiplayerLobby();
             this.closeRaceSetting();
+            this.closeChangelog();
         }
         const show = (el, visible) => {
             if (!el) return;
@@ -2697,6 +2736,43 @@ class BorneoUI {
 
     isSettingsOpen() {
         return Boolean(this._settingsOpen);
+    }
+
+    isChangelogOpen() {
+        return Boolean(this._changelogOpen);
+    }
+
+    openChangelog() {
+        this.closeRaceSetting();
+        this.closeOpponentLineup();
+        this.closeMultiplayerLobby();
+        const overlay = this.els['changelog-overlay'];
+        if (!overlay) return;
+        this._changelogOpen = true;
+        const ver = this._changelogFilter || 'all';
+        const tabs = this.els['changelog-tabs'];
+        if (tabs) {
+            tabs.querySelectorAll('[data-cl-version]').forEach(b => {
+                b.classList.toggle('is-active', b.getAttribute('data-cl-version') === ver);
+            });
+        }
+        const body = this.els['changelog-body'];
+        if (body) {
+            body.innerHTML = changelogRenderReleasesHtml(ver);
+            body.scrollTop = 0;
+        }
+        overlay.classList.remove('hidden');
+        overlay.classList.add('flex');
+        this.clearTouchInputs();
+    }
+
+    closeChangelog() {
+        const overlay = this.els['changelog-overlay'];
+        this._changelogOpen = false;
+        if (overlay) {
+            overlay.classList.add('hidden');
+            overlay.classList.remove('flex');
+        }
     }
 
     openSettings() {

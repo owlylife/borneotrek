@@ -1,5 +1,6 @@
 import { SABAH_STAGES, WEATHER_PRESETS } from '../data/stages.js';
 import { GATE_PACKS } from '../data/gatePacks.js';
+import { CHANGELOG_RELEASES } from '../data/changelog.js';
 
 export const ICONS = {
     ute: `<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 15h2m16 0h2v-4l-4-1-3-4H8L6 10H2v5"/><path d="M9 15h6"/><circle cx="6.5" cy="16.5" r="2.2"/><circle cx="17.5" cy="16.5" r="2.2"/></svg>`,
@@ -38,8 +39,71 @@ export const ICONS = {
     tv: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><polyline points="17 2 12 7 7 2"/></svg>`,
     copy: `<svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`,
     map: `<svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>`,
-    weather: `<svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>`
+    weather: `<svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>`,
+    history: `<svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>`
 };
+
+function changelogEscHtml(str) {
+    return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/\x22/g, '&quot;')
+        .replace(/\x27/g, '&#39;');
+}
+
+export function changelogRenderReleasesHtml(filterVersion = 'all') {
+    const cleanFilter = String(filterVersion || 'all');
+    const list = cleanFilter === 'all'
+        ? CHANGELOG_RELEASES
+        : CHANGELOG_RELEASES.filter(rel => rel.version === cleanFilter);
+
+    return list.map(rel => {
+        const kindClass = kind => {
+            if (kind === 'Added') return 'is-added';
+            if (kind === 'Improved') return 'is-improved';
+            return 'is-fixed';
+        };
+        const isLatest = rel.version === '2.0';
+        const sectionsHtml = rel.sections.map(sec => `
+            <div class="cl-section flex flex-col gap-1.5">
+                <div class="flex items-center gap-2">
+                    <span class="cl-kind-badge ${kindClass(sec.kind)} font-mono-tech text-[9px] font-extrabold tracking-widest uppercase px-1.5 py-0.5">${changelogEscHtml(sec.kind)}</span>
+                    <span class="h-px flex-1 bg-white/10"></span>
+                </div>
+                <ul class="cl-item-list flex flex-col gap-1.5 pl-1">
+                    ${sec.items.map(item => `
+                        <li class="cl-item flex items-start gap-2 text-[11px] sm:text-xs leading-relaxed text-slate-300">
+                            <span class="cl-bullet mt-1.5 w-1.5 h-1.5 shrink-0" style="background:${changelogEscHtml(rel.accent || '#00e5ff')};"></span>
+                            <span class="min-w-0 break-words">
+                                <strong class="text-white font-bold">${changelogEscHtml(item.lead)}:</strong>
+                                ${changelogEscHtml(item.text)}
+                            </span>
+                        </li>
+                    `).join('')}
+                </ul>
+            </div>
+        `).join('');
+
+        return `
+            <article class="cl-release-card flex flex-col gap-2.5 p-3 sm:p-4" style="border-left: 3px solid ${changelogEscHtml(rel.accent || '#00e5ff')};">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex flex-wrap items-center gap-2 min-w-0">
+                        <span class="font-display italic text-sm sm:text-base font-black tracking-wider uppercase" style="color:${changelogEscHtml(rel.accent || '#00e5ff')};">${changelogEscHtml(rel.tag)}</span>
+                        <span class="cl-badge-pill ${isLatest ? 'is-latest' : ''} font-mono-tech text-[9px] font-extrabold tracking-widest uppercase px-1.5 py-0.5">${changelogEscHtml(rel.badge)}</span>
+                    </div>
+                    <span class="font-mono-tech text-[10px] font-bold text-[#8b9bb4] tracking-wider">${changelogEscHtml(rel.date)}</span>
+                </div>
+                <h3 class="font-display text-xs sm:text-sm font-extrabold tracking-wider text-white uppercase break-words">${changelogEscHtml(rel.title)}</h3>
+                <p class="font-mono-tech text-[10px] sm:text-[11px] text-[#94a3b8] leading-relaxed break-words">${changelogEscHtml(rel.summary)}</p>
+                <div class="a8-hairline-h"></div>
+                <div class="flex flex-col gap-2.5">
+                    ${sectionsHtml}
+                </div>
+            </article>
+        `;
+    }).join('');
+}
 
 function uiSanitizeHex(raw, fallback = '#ff4d00') {
     if (typeof raw === 'number' && Number.isFinite(raw)) {
@@ -601,9 +665,12 @@ export function getUITemplate() {
                     <h1 class="font-display italic text-base sm:text-2xl font-black tracking-wider leading-none uppercase">
                         <span class="text-white">BORNEO</span><span class="text-[#ff4d00]">TREK</span>
                     </h1>
-                    <span id="app-version-badge" class="a8-version-badge font-mono-tech text-[9px] sm:text-[10px] font-bold tracking-wider text-[#00e5ff] border border-[#00e5ff]/40 bg-[#0b0e14]/80 px-1.5 py-0.5 shrink-0" title="BorneoTrek Version 2.0">
-                        <span class="a8-unskew inline-block">Version 2.0</span>
-                    </span>
+                    <button id="app-version-badge" type="button" class="a8-version-badge a8-version-btn font-mono-tech text-[9px] sm:text-[10px] font-bold tracking-wider text-[#00e5ff] border border-[#00e5ff]/45 bg-[#0b0e14]/85 px-1.5 py-0.5 shrink-0 cursor-pointer" title="View Changelog (v2.0 · v1.2 · v1.0)" aria-label="View Changelog Version 2.0">
+                        <span class="a8-unskew inline-flex items-center gap-1">
+                            <span>Version 2.0</span>
+                            ${ICONS.history}
+                        </span>
+                    </button>
                 </div>
             </div>
 
@@ -1427,6 +1494,50 @@ export function getUITemplate() {
                         </button>
                     </div>
                 </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- =====================================================================
+         RELEASE CHANGELOG MODAL OVERLAY (V2.0 -> V1.2 -> V1.0)
+         ===================================================================== -->
+    <div id="changelog-overlay" class="fixed inset-0 z-40 hidden items-center justify-center bg-[#0b0e14]/84 backdrop-blur-sm p-2 sm:p-4 pointer-events-auto" role="dialog" aria-modal="true" aria-labelledby="changelog-modal-title">
+        <div id="changelog-modal-card" class="a8-panel-solid border-t-2 border-t-[#00e5ff] max-w-2xl w-full max-h-[92vh] flex flex-col overflow-hidden p-3 sm:p-5 gap-2.5 sm:gap-3">
+            <!-- Pinned Header -->
+            <div class="flex items-center justify-between gap-2 shrink-0">
+                <div class="flex items-center gap-2 min-w-0">
+                    <span class="text-[#00e5ff]">${ICONS.history}</span>
+                    <div class="flex flex-col leading-tight min-w-0">
+                        <h2 id="changelog-modal-title" class="font-display italic text-lg sm:text-xl font-black text-white tracking-wider uppercase truncate">CHANGELOG</h2>
+                        <span class="font-mono-tech text-[9px] font-bold tracking-[0.14em] text-[#8b9bb4] uppercase truncate">BORNEOTREK RELEASE HISTORY · V1.0 &#8594; V2.0</span>
+                    </div>
+                </div>
+                <button id="btn-close-changelog" type="button" title="Close Changelog (Esc)" aria-label="Close Changelog" class="a8-btn px-2.5 py-1.5 text-[10px] shrink-0">
+                    <span class="a8-unskew">${ICONS.close}</span>
+                </button>
+            </div>
+
+            <!-- Pinned Version Filter Tabs -->
+            <div id="changelog-tabs" class="grid grid-cols-4 gap-1.5 shrink-0">
+                <button type="button" data-cl-version="all" class="a8-btn cl-tab-btn is-active py-1.5 text-[10px] sm:text-[11px]">
+                    <span class="a8-unskew">ALL</span>
+                </button>
+                <button type="button" data-cl-version="2.0" class="a8-btn cl-tab-btn py-1.5 text-[10px] sm:text-[11px]">
+                    <span class="a8-unskew">v2.0</span>
+                </button>
+                <button type="button" data-cl-version="1.2" class="a8-btn cl-tab-btn py-1.5 text-[10px] sm:text-[11px]">
+                    <span class="a8-unskew">v1.2</span>
+                </button>
+                <button type="button" data-cl-version="1.0" class="a8-btn cl-tab-btn py-1.5 text-[10px] sm:text-[11px]">
+                    <span class="a8-unskew">v1.0</span>
+                </button>
+            </div>
+
+            <div class="a8-hairline-h shrink-0"></div>
+
+            <!-- Scrollable Releases Body -->
+            <div id="changelog-body" class="flex-1 min-h-0 overflow-y-auto overflow-x-hidden lb-scroll pr-1 flex flex-col gap-3">
+                ${changelogRenderReleasesHtml('all')}
             </div>
         </div>
     </div>

@@ -2036,6 +2036,10 @@ function bootBorneoTrek() {
         if (e.code === 'KeyM' && !e.repeat) toggleSound();
         if (e.code === 'KeyF' && !e.repeat) toggleFullscreen();
         if (e.code === 'Escape' && !e.repeat) {
+            if (typeof ui.isChangelogOpen === 'function' && ui.isChangelogOpen()) {
+                if (typeof ui.closeChangelog === 'function') ui.closeChangelog();
+                return;
+            }
             if (typeof ui.isSettingsOpen === 'function' && ui.isSettingsOpen()) {
                 if (typeof ui.closeSettings === 'function') ui.closeSettings();
                 return;
