@@ -1,4 +1,4 @@
-# BORNEOTREK — Malaysian Off-Road Educational Rally (Version 2.0)
+# BORNEOTREK — Malaysian Off-Road Educational Rally (Version 3.0)
 
 ## Project Root Directory
 `/home/russeljunior/.gemini/antigravity/scratch/borneotrek`
@@ -21,6 +21,7 @@
     │   └── index.js        # Procedural Web Audio coordinator (surface, nitro, countdown, gates, draft SFX)
     ├── data/
     │   ├── catalog.js      # Track/physics constants, surface zones, srgb() helper & 22-vehicle VEHICLE_CATALOG
+    │   ├── changelog.js    # Version 3.0 -> 2.0 -> 1.2 -> 1.0 structured release notes
     │   ├── gatePacks.js    # Classroom gate packs (Junior Math, Senior Math, English Grammar, Science Y6)
     │   ├── matchmaker.js   # Smart rival matchmaker & Sabah 5-bot animated draft lineup generator
     │   └── stages.js       # 3 Sabah stages (borneo_classic, kundasang_hillclimb, tongod_mud_trail) & weather presets
@@ -32,11 +33,11 @@
     ├── physics/
     │   └── racer.js        # Racer entity: durability, pothole/obstacle caps, repair gears, remote sync & AI
     ├── styles/
-    │   └── main.css        # Brutalist motorsport CSS (#0D0F12, #F4F1EA, #FF4D00, 0px corners, 12deg dividers)
+    │   └── main.css        # v3.0 Obsidian frosted motorsport CSS (#0b0f17, #f97316, #06b6d4, Barlow Condensed + Inter)
     ├── ui/
-    │   ├── index.js        # UI controller (gradient car cards, animated draft, MP lobby, spectator HUD, settings)
+    │   ├── index.js        # UI controller (single-row dock, Starting Grid switcher, SVG speed arc, MP lobby, settings)
     │   ├── leaderboard.js  # Stage-aware Firestore + localStorage global leaderboard store
-    │   └── templates.js    # Garage, HUD, bot draft, MP lobby, spectator tower, pause, finish & settings templates
+    │   └── templates.js    # Garage, Race Setup SVGs, Starting Grid, HUD, Pause utilities, MP lobby & changelog templates
     └── world/
         ├── textures.js     # Procedural sRGB surface textures, adaptive gate signs, fuel bottle & 3D repair gear mesh
         └── track.js        # Stage-aware TrackSystem, weather-driven world builder with dispose(), gates & particles
@@ -66,5 +67,7 @@
 - **Firebase RTDB (`src/net/multiplayer.js`)**: Auto-generated 6-digit rooms (`100000`–`999999`), AI bot backfill up to 6 cars, 18 Hz state broadcast with snapshot interpolation/dead-reckoning, one instant host rematch, and automatic post-race room deletion.
 - **Projector Spectator Broadcast Mode**: Teacher `HOST AS SPECTATOR` option with F1-style clickable standings tower, giant 6-digit room code badge, and `TV AUTO` / `HELI CAM` / `DRIVER CAM` (`1`–`6` hotkeys).
 
-### 6. Brutalist Motorsport UI & Graphics/Audio Settings
-- `Version 2.0` garage with diagonal gradient SVG car cards, Stage/Weather pills, Asphalt 8 tap-to-steer + Boost/Brake touch controls, stage-aware Firestore leaderboard, and live Graphics (`LOW / MEDIUM / HIGH`, Shadows, FPS) + Audio Settings accessible from Garage, HUD, and Pause.
+### 6. Version 3.0 Motorsport UI & UX Overhaul (Pass 1)
+- **Design System (`index.html`, `src/styles/main.css`)**: Paired `Barlow Condensed` display headers/telemetry with Sentence Case `Inter` (`tabular-nums`) UI text on obsidian frosted glass (`rgba(11, 15, 23, 0.78)` + `blur(14px)`), Rally Amber-Orange (`#f97316 -> #ea580c`) primary CTAs, and Nitro Cyan (`#06b6d4`) telemetry accents.
+- **Garage, Race Setup & Starting Grid (`src/ui/`)**: Single-row horizontal car dock, collapsed floating Leaderboard drawer, inline SVG stage track silhouettes and weather-tinted cards in Race Setup, and full-width `STARTING GRID` (`P2`–`P6`) car switchers (`◀ [Car Short Name] ▶`).
+- **In-Race HUD, Pause & Settings**: Borderless top-left rank/lap/timer, slim top-center Nitro/HP/Fuel bar, minimal top-right Camera (`C`) & Pause (`II`) with utilities moved into Pause, inline SVG radial RPM/Speed arc, 4s auto-fading key hints, thin-slider Settings, and clickable `Version 3.0` changelog modal.

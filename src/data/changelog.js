@@ -1,11 +1,65 @@
 // Flat-IIFE safe release changelog data (newest first)
 export const CHANGELOG_RELEASES = [
     {
+        version: '3.0',
+        tag: 'VERSION 3.0',
+        date: '2026-12-17',
+        title: 'MOTORSPORT UI & UX OVERHAUL (PASS 1)',
+        badge: 'LATEST',
+        accent: '#f97316',
+        summary: 'Modern obsidian frosted glass design system with Barlow Condensed + Inter typography, single-row Garage car dock, collapsed Leaderboard drawer, SVG stage track layouts, Starting Grid car switcher, borderless HUD with radial SVG RPM/Speed arc, and streamlined Pause/Settings.',
+        sections: [
+            {
+                kind: 'Added',
+                items: [
+                    {
+                        lead: 'Barlow Condensed + Inter Motorsport Design System',
+                        text: 'Paired bold italic Barlow Condensed display headers and telemetry numbers with Sentence Case Inter UI typography (tabular-nums), layered obsidian frosted surfaces (rgba(11, 15, 23, 0.78) + 14px blur), subtle 1px hairlines, Rally Amber-Orange (#f97316 -> #ea580c) primary CTAs, and Nitro Cyan (#06b6d4) accents.'
+                    },
+                    {
+                        lead: 'Single-Row Garage Car Dock & Collapsed Leaderboard Drawer',
+                        text: 'Redesigned the Garage with a single-row scroll-snapping horizontal vehicle dock (◀/▶ navigation arrows), slim Event Bar above the dock, sleek right telemetry card, and an unclipped left Leaderboard drawer collapsed by default on load.'
+                    },
+                    {
+                        lead: 'SVG Stage Silhouettes & Atmospheric Weather Cards',
+                        text: 'Added normalized inline SVG track-layout silhouettes on all 3 Sabah stage cards, atmospheric gradient tints on weather cards, clean 1/2/3/5 lap pills, and streamlined 4 mandatory gate pack tiles without redundant select chips.'
+                    },
+                    {
+                        lead: 'Starting Grid P2–P6 Switcher & Radial SVG Speedometer',
+                        text: 'Upgraded Bot Draft to a full-width Starting Grid (P2–P6) with non-clipping ◀ [Car Short Name] ▶ vehicle switchers, and added an inline SVG radial RPM/Speed arc with digital KM/H readout and 4-second auto-fading driving hints.'
+                    }
+                ]
+            },
+            {
+                kind: 'Improved',
+                items: [
+                    {
+                        lead: 'Uncluttered In-Race HUD & Pause Utilities',
+                        text: 'Moved Audio, Fullscreen, Touch Controls, Reset Car, and Settings into the Pause modal so the top-right HUD keeps only Camera (C) and Pause (II), alongside a borderless top-left position/lap/timer readout and slim top-center Nitro/HP/Fuel bars.'
+                    },
+                    {
+                        lead: 'Thin-Slider Settings & Multiplayer Lobby Refresh',
+                        text: 'Refined Settings audio sliders to sleek 4px cyan tracks with circular thumbs and restyled the 6-digit Multiplayer Lobby and Spectator HUD with v3.0 frosted obsidian surfaces.'
+                    }
+                ]
+            },
+            {
+                kind: 'Fixed',
+                items: [
+                    {
+                        lead: 'Dropdown Clipping & Desktop/Mobile Landscape Overflow',
+                        text: 'Eliminated Starting Grid dropdown truncation ("DRAFT - [") via full-width car switchers and tuned responsive rules for zero clipping or overflow at both 1280x720 desktop and 844x390 mobile landscape.'
+                    }
+                ]
+            }
+        ]
+    },
+    {
         version: '2.0',
         tag: 'VERSION 2.0',
         date: '2026-12-17',
         title: 'MULTI-STAGE SABAH RALLY, CLASSROOM GATES & MULTIPLAYER',
-        badge: 'LATEST',
+        badge: 'MILESTONE',
         accent: '#00e5ff',
         summary: 'Three Sabah stages, live weather presets, mandatory classroom gate packs, 22-car roster with Proton X30 i-HEV, animated 5-bot draft, 6-digit auto-closing multiplayer rooms, and projector spectator TV mode.',
         sections: [

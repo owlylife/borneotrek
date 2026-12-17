@@ -22,6 +22,7 @@ const DEFAULT_SETTINGS = Object.freeze({
     showFps: false
 });
 const UI_DRAFT_LOCK_TIMES_MS = Object.freeze([450, 675, 900, 1125, 1350]);
+const UI3_SPEED_ARC_LEN = 220;
 
 export function formatTime(sec) {
     const safe = Number.isFinite(sec) && sec > 0 ? sec : 0;
@@ -113,7 +114,7 @@ class BorneoUI {
 
         this._leaderboardLapFilter = 'all';
         this._leaderboardStageFilter = 'all';
-        this._leaderboardOpen = true;
+        this._leaderboardOpen = false;
         this._touchControlsVisible = false;
         this._steerPointers = new Map();
         this._pseudoFullscreen = false;
@@ -126,6 +127,7 @@ class BorneoUI {
         this._unsubLeaderboard = null;
         this._impactTimer = null;
         this._touchNitroTimer = null;
+        this._hintsFadeTimer = null;
         this._bannerTimers = new Set();
         this._clearTouchHoldCallbacks = [];
         this._settings = { ...DEFAULT_SETTINGS };
@@ -205,7 +207,7 @@ class BorneoUI {
         const ids = [
             'shockwave-vignette', 'impact-flash', 'hud-layer', 'menu-overlay',
             'pause-overlay', 'finish-overlay', 'hud-pos', 'hud-total-racers', 'hud-lap', 'hud-time',
-            'hud-surface', 'surface-dot', 'hud-math-score', 'hud-speed', 'hud-gear',
+            'hud-surface', 'surface-dot', 'hud-math-score', 'hud-speed', 'hud-gear', 'hud-rpm-arc',
             'hud-boost-tag', 'hud-boost-val', 'hud-boost-bar', 'health-fill',
             'health-pct', 'fuel-row', 'fuel-label', 'fuel-fill', 'fuel-pct',
             'nitro-fill', 'nitro-pct', 'nitro-label', 'bars-panel',
@@ -278,7 +280,7 @@ class BorneoUI {
         if (this.els['cat-count-suv']) this.els['cat-count-suv'].textContent = String(counts.suv);
         if (this.els['cat-count-car']) this.els['cat-count-car'].textContent = String(counts.car);
 
-        this._leaderboardOpen = typeof window !== 'undefined' ? window.innerWidth >= 768 : true;
+        this._leaderboardOpen = false;
         this._touchControlsVisible = this._detectTouchDevice();
         this._syncDriverInputs(leaderboardStore.getDriverTag());
         this._recomputeAutoOpponentPreviews();
@@ -624,7 +626,30 @@ class BorneoUI {
         });
     }
 
+    _resetKeyHintsFade() {
+        if (this._hintsFadeTimer) {
+            clearTimeout(this._hintsFadeTimer);
+            this._hintsFadeTimer = null;
+        }
+        if (this.els['desktop-key-hints']) {
+            this.els['desktop-key-hints'].classList.remove('ui3-hints-faded');
+        }
+    }
+
+    _scheduleKeyHintsFade() {
+        this._resetKeyHintsFade();
+        const hints = this.els['desktop-key-hints'];
+        if (!hints || this._touchControlsVisible || this._spectatorMode) return;
+        this._hintsFadeTimer = setTimeout(() => {
+            this._hintsFadeTimer = null;
+            if (this.els['desktop-key-hints']) {
+                this.els['desktop-key-hints'].classList.add('ui3-hints-faded');
+            }
+        }, 4000);
+    }
+
     _resetTransientHudState() {
+        this._resetKeyHintsFade();
         if (this._impactTimer) {
             clearTimeout(this._impactTimer);
             this._impactTimer = null;
@@ -643,13 +668,17 @@ class BorneoUI {
             this.els['bars-panel'].classList.remove('shockwave-ready');
         }
         if (this.els['nitro-label']) {
-            this.els['nitro-label'].textContent = 'NITRO';
+            this.els['nitro-label'].textContent = 'Nitro';
         }
         if (this.els['fuel-row']) {
             this.els['fuel-row'].classList.remove('fuel-low-pulse');
         }
         if (this.els['fuel-label']) {
-            this.els['fuel-label'].textContent = 'FUEL';
+            this.els['fuel-label'].textContent = 'Fuel';
+        }
+        if (this.els['hud-rpm-arc']) {
+            this.els['hud-rpm-arc'].style.strokeDashoffset = String(UI3_SPEED_ARC_LEN);
+            this.els['hud-rpm-arc'].setAttribute('stroke', '#06b6d4');
         }
         if (this.els['hud-time']) {
             this.els['hud-time'].textContent = formatTime(0);
@@ -884,7 +913,13 @@ class BorneoUI {
         });
 
         onClick('btn-cam', () => cb.onCycleCam && cb.onCycleCam());
-        onClick('btn-recover-hud', () => cb.onRecoverTrack && cb.onRecoverTrack());
+        onClick('btn-recover-hud', () => {
+            if (cb.onRecoverTrack) cb.onRecoverTrack();
+            const pauseEl = this.els['pause-overlay'];
+            if (pauseEl && !pauseEl.classList.contains('hidden') && cb.onResume) {
+                cb.onResume();
+            }
+        });
         onClick('btn-sound', () => cb.onToggleSound && cb.onToggleSound());
 
         const bindFullscreenButton = (id) => {
@@ -1534,20 +1569,20 @@ class BorneoUI {
 
             const card = document.createElement('div');
             const driveShort = v.drivetrainShort || (v.drivetrain ? v.drivetrain.split('_')[0] : '4WD');
-            card.className = `car-card ${isSelected ? 'selected' : ''} px-2.5 py-1.5 h-[76px] sm:h-[82px] flex flex-col justify-between`;
-            card.style.setProperty('--car-grad-a', uiHexToRgba(v.colorHex, 0.28));
-            card.style.setProperty('--car-grad-b', uiHexToRgba(v.colorHex, 0.14));
-            card.style.setProperty('--car-grad-strong', uiHexToRgba(v.colorHex, 0.45));
+            card.className = `car-card ${isSelected ? 'selected' : ''} px-2.5 py-1.5 flex flex-col justify-between`;
+            card.style.setProperty('--car-grad-a', uiHexToRgba(v.colorHex, 0.24));
+            card.style.setProperty('--car-grad-b', uiHexToRgba(v.colorHex, 0.10));
+            card.style.setProperty('--car-grad-strong', uiHexToRgba(v.colorHex, 0.38));
             card.innerHTML = `
                 <span class="car-accent-top" style="background:${v.colorHex};"></span>
-                <div class="a8-unskew flex items-center justify-between gap-1">
-                    <span class="car-idx-badge font-mono-tech text-[9px] font-extrabold text-slate-200">[${numStr}]</span>
-                    <span class="font-mono-tech text-[8px] font-bold text-slate-300/90">${driveShort}</span>
+                <div class="flex items-center justify-between gap-1">
+                    <span class="car-idx-badge font-mono-tech text-[10px] font-bold text-slate-300">[${numStr}]</span>
+                    <span class="text-[10px] font-semibold text-slate-400">${driveShort}</span>
                 </div>
-                <div class="a8-unskew flex items-center justify-center">
+                <div class="flex items-center justify-center">
                     ${getCarCardThumbSvg(v)}
                 </div>
-                <div class="a8-unskew font-display italic text-[10px] sm:text-[11px] font-black tracking-wide truncate uppercase text-white leading-none">
+                <div class="font-display italic text-xs font-extrabold tracking-wide truncate uppercase text-white leading-none">
                     ${v.shortName || v.name}
                 </div>
             `;
@@ -1606,7 +1641,7 @@ class BorneoUI {
         const offroadPct = THREE.MathUtils.clamp(v.uiOffroad || 50, 15, 100);
         const powerPct = THREE.MathUtils.clamp(((v.powerHp / 530) * 0.55 + (v.torqueNm / 700) * 0.45) * 100, 15, 100);
 
-        if (this.els['a8-val-top']) this.els['a8-val-top'].textContent = `${v.topSpeedKmh} KM/H`;
+        if (this.els['a8-val-top']) this.els['a8-val-top'].textContent = `${v.topSpeedKmh} km/h`;
         this._setBarFill(this.els['a8-bar-top'], topPct);
 
         if (this.els['a8-val-accel']) this.els['a8-val-accel'].textContent = `${v.zeroTo100.toFixed(1)}s`;
@@ -1652,6 +1687,8 @@ class BorneoUI {
             this._submittedEntryId = null;
             this._resetTransientHudState();
             this.clearTouchInputs();
+        } else if (mode === 'RACING') {
+            this._scheduleKeyHintsFade();
         } else if (mode === 'PAUSED') {
             this.clearTouchInputs();
         } else if (mode === 'FINISHED' || mode === 'WRECKED' || mode === 'RESULTS') {
@@ -1714,6 +1751,9 @@ class BorneoUI {
         const resolvedPhase = phase || (text === 'GO!' ? 'go' : String(text));
         if (['3', '2', '1', 'go'].includes(resolvedPhase)) {
             el.classList.add(`countdown-${resolvedPhase}`);
+        }
+        if (resolvedPhase === 'go') {
+            this._scheduleKeyHintsFade();
         }
         el.classList.add('countdown-anim');
     }
@@ -2118,7 +2158,11 @@ class BorneoUI {
             if (thumbEl) thumbEl.innerHTML = getCarCardThumbSvg(displayV);
             const titleEl = card.querySelector('[data-opp-title]');
             if (titleEl) {
-                titleEl.innerHTML = `<span class="font-mono-tech text-[#ff4d00]">[${numStr}]</span> ${escapeUIHtml(displayV.shortName || displayV.name)}`;
+                titleEl.innerHTML = `<span class="font-mono-tech text-[#fb923c]">[${numStr}]</span> ${escapeUIHtml(displayV.shortName || displayV.name)}`;
+            }
+            const switcherEl = card.querySelector('[data-opp-switcher]');
+            if (switcherEl) {
+                switcherEl.textContent = displayV.shortName || displayV.name;
             }
             const metaEl = card.querySelector('[data-opp-meta]');
             if (metaEl) metaEl.textContent = `${driveShort} · ${displayV.powerHp || 150} HP`;
@@ -2199,7 +2243,7 @@ class BorneoUI {
         if (playerPill && pSpec) {
             const pNum = String(pSpec.rosterIndex || (playerIdx + 1)).padStart(2, '0');
             const pDrive = pSpec.drivetrainShort || (pSpec.drivetrain ? pSpec.drivetrain.split('_')[0] : '4WD');
-            const label = `[${pNum}] ${pSpec.shortName || pSpec.name} · ${pDrive}`;
+            const label = `P1 · [${pNum}] ${pSpec.shortName || pSpec.name} · ${pDrive}`;
             const inner = playerPill.firstElementChild;
             if (inner) inner.textContent = label;
             else playerPill.textContent = label;
@@ -2217,7 +2261,6 @@ class BorneoUI {
             const autoIdx = this._opponentAutoPreviewIndices[i] ?? ((playerIdx + i + 1) % len);
             const activeIdx = isCustom ? slotVal : autoIdx;
             const finalV = VEHICLE_CATALOG[activeIdx] || VEHICLE_CATALOG[0];
-            const autoV = VEHICLE_CATALOG[autoIdx] || VEHICLE_CATALOG[0];
 
             let displayV = finalV;
             if (!isLocked && draft && Array.isArray(draft.candidatePool) && draft.candidatePool.length > 0) {
@@ -2226,77 +2269,64 @@ class BorneoUI {
             }
 
             const numStr = String(displayV.rosterIndex || 1).padStart(2, '0');
-            const autoNumStr = String(autoV.rosterIndex || (autoIdx + 1)).padStart(2, '0');
             const driveShort = displayV.drivetrainShort || (displayV.drivetrain ? displayV.drivetrain.split('_')[0] : '4WD');
             const rivalTag = (draft && draft.rivalName) ? draft.rivalName : (OPPONENT_RIVAL_TAGS[i] || `RIVAL_${i + 1}`);
 
             let badgeText = 'MATCHED';
-            let badgeCls = 'text-[#00e5ff] border-[#00e5ff]/45 bg-[#00e5ff]/10';
+            let badgeCls = 'text-[#22d3ee] border-[#06b6d4]/45 bg-[#06b6d4]/12 rounded';
             let cardStateCls = '';
             if (!isLocked) {
                 badgeText = 'CHOOSING...';
-                badgeCls = 'text-[#00e5ff] border-[#00e5ff]/70 bg-[#00e5ff]/20';
+                badgeCls = 'text-[#67e8f9] border-[#06b6d4]/70 bg-[#06b6d4]/20 rounded';
                 cardStateCls = 'is-choosing';
             } else if (isCustom) {
                 badgeText = 'CUSTOM';
-                badgeCls = 'text-[#ff4d00] border-[#ff4d00]/55 bg-[#ff4d00]/15';
+                badgeCls = 'text-[#fb923c] border-[#f97316]/55 bg-[#f97316]/15 rounded';
                 cardStateCls = 'is-custom';
             } else if (draft && draft.matchType === 'outlier') {
                 badgeText = 'WILDCARD';
-                badgeCls = 'text-[#ffb300] border-[#ffb300]/55 bg-[#ffb300]/15';
+                badgeCls = 'text-[#fbbf24] border-[#f59e0b]/55 bg-[#f59e0b]/15 rounded';
                 cardStateCls = 'is-wildcard';
             }
 
-            const optionsHtml = [
-                `<option value="auto"${!isCustom ? ' selected' : ''}>DRAFT — [${autoNumStr}] ${escapeUIHtml(autoV.shortName || autoV.name)}</option>`,
-                ...VEHICLE_CATALOG.map((car, cIdx) => {
-                    const cNum = String(car.rosterIndex || (cIdx + 1)).padStart(2, '0');
-                    const selAttr = isCustom && slotVal === cIdx ? ' selected' : '';
-                    return `<option value="${cIdx}"${selAttr}>[${cNum}] ${escapeUIHtml(car.shortName || car.name)}</option>`;
-                })
-            ].join('');
-
             const card = document.createElement('div');
             card.dataset.oppCard = String(i);
-            card.className = `opp-draft-card ${cardStateCls} p-2 flex flex-col justify-between gap-1.5 min-w-0`;
-            card.style.setProperty('--car-grad-a', uiHexToRgba(displayV.colorHex, 0.25));
+            card.className = `opp-draft-card ${cardStateCls} p-2 sm:p-2.5 flex flex-col justify-between gap-1.5 min-w-0`;
+            card.style.setProperty('--car-grad-a', uiHexToRgba(displayV.colorHex, 0.20));
             card.innerHTML = `
                 <div class="flex items-center justify-between gap-1">
                     <div class="flex flex-col leading-tight min-w-0">
-                        <span class="font-display italic text-[10px] font-black text-white tracking-wider">BOT ${i + 1}</span>
-                        <span class="font-mono-tech text-[8px] font-bold text-[#00e5ff] truncate">${escapeUIHtml(rivalTag)}</span>
+                        <span class="font-display italic text-xs font-black text-white tracking-wider">P${i + 2}</span>
+                        <span class="text-[10px] font-semibold text-[#22d3ee] truncate">${escapeUIHtml(rivalTag)}</span>
                     </div>
-                    <span data-opp-badge class="font-mono-tech text-[8px] font-extrabold px-1.5 py-0.5 border shrink-0 ${badgeCls}">${badgeText}</span>
+                    <span data-opp-badge class="text-[9px] font-bold px-1.5 py-0.5 border shrink-0 ${badgeCls}">${badgeText}</span>
                 </div>
 
                 <div class="flex flex-col items-center gap-1 py-0.5">
                     <div data-opp-thumb class="w-full flex justify-center">${getCarCardThumbSvg(displayV)}</div>
                     <div class="w-full text-center leading-tight">
-                        <div data-opp-title class="font-display italic text-[10px] sm:text-[11px] font-black text-white truncate uppercase">
-                            <span class="font-mono-tech text-[#ff4d00]">[${numStr}]</span> ${escapeUIHtml(displayV.shortName || displayV.name)}
+                        <div data-opp-title class="font-display italic text-xs font-extrabold text-white truncate uppercase">
+                            <span class="font-mono-tech text-[#fb923c]">[${numStr}]</span> ${escapeUIHtml(displayV.shortName || displayV.name)}
                         </div>
-                        <div data-opp-meta class="font-mono-tech text-[8px] text-[#8b9bb4]">
+                        <div data-opp-meta class="text-[10px] font-medium text-slate-400">
                             ${escapeUIHtml(driveShort)} · ${displayV.powerHp || 150} HP
                         </div>
                     </div>
                 </div>
 
-                <div class="flex items-center gap-1 w-full">
+                <div class="ui3-car-switcher w-full">
                     <button type="button" data-opp-prev="${i}" title="Previous Vehicle" aria-label="Previous Opponent Vehicle" class="a8-btn opp-cycle-btn shrink-0">
-                        <span class="a8-unskew">${ICONS.chevLeft}</span>
+                        <span>${ICONS.chevLeft}</span>
                     </button>
-                    <select data-opp-select="${i}" aria-label="Select vehicle for BOT ${i + 1}" class="a8-opp-select flex-1 min-w-0">
-                        ${optionsHtml}
-                    </select>
+                    <span data-opp-switcher class="flex-1 min-w-0 truncate text-center font-semibold text-[11px] text-white px-1">${escapeUIHtml(displayV.shortName || displayV.name)}</span>
                     <button type="button" data-opp-next="${i}" title="Next Vehicle" aria-label="Next Opponent Vehicle" class="a8-btn opp-cycle-btn shrink-0">
-                        <span class="a8-unskew">${ICONS.chevRight}</span>
+                        <span>${ICONS.chevRight}</span>
                     </button>
                 </div>
             `;
 
             const prevBtn = card.querySelector(`[data-opp-prev="${i}"]`);
             const nextBtn = card.querySelector(`[data-opp-next="${i}"]`);
-            const selectEl = card.querySelector(`[data-opp-select="${i}"]`);
 
             if (prevBtn) {
                 prevBtn.addEventListener('click', () => {
@@ -2310,32 +2340,6 @@ class BorneoUI {
                 nextBtn.addEventListener('click', () => {
                     this._draftLocked[i] = true;
                     this._opponentSlots[i] = (activeIdx + 1) % len;
-                    this._recomputeAutoOpponentPreviews();
-                    this.renderOpponentLineup();
-                });
-            }
-            if (selectEl) {
-                selectEl.addEventListener('keydown', e => {
-                    if (e.code === 'Escape') {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        this.closeOpponentLineup();
-                        return;
-                    }
-                    e.stopPropagation();
-                });
-                selectEl.addEventListener('keyup', e => e.stopPropagation());
-                selectEl.addEventListener('change', e => {
-                    this._draftLocked[i] = true;
-                    const val = e.target.value;
-                    if (val === 'auto') {
-                        this._opponentSlots[i] = 'auto';
-                    } else {
-                        const parsed = parseInt(val, 10);
-                        if (Number.isInteger(parsed) && parsed >= 0 && parsed < len) {
-                            this._opponentSlots[i] = parsed;
-                        }
-                    }
                     this._recomputeAutoOpponentPreviews();
                     this.renderOpponentLineup();
                 });
@@ -2596,6 +2600,12 @@ class BorneoUI {
         if (restartPauseBtn) {
             restartPauseBtn.classList.toggle('hidden', this._spectatorMode || this._multiplayerActive);
         }
+        if (this.els['btn-touch-toggle']) {
+            this.els['btn-touch-toggle'].classList.toggle('hidden', this._spectatorMode);
+        }
+        if (this.els['btn-recover-hud']) {
+            this.els['btn-recover-hud'].classList.toggle('hidden', this._spectatorMode);
+        }
         if (this._spectatorMode) {
             this.hideMathPopup();
             this.clearTouchInputs();
@@ -2847,7 +2857,7 @@ class BorneoUI {
     }
 
     setAutoGasLabel(autoGas) {
-        const txt = autoGas ? 'AUTO' : 'MAN';
+        const txt = autoGas ? 'Auto' : 'Manual';
         if (this.els['auto-label']) this.els['auto-label'].textContent = txt;
         if (this.els['hud-auto-label']) this.els['hud-auto-label'].textContent = txt;
         if (this.els['toggle-auto']) this.els['toggle-auto'].classList.toggle('is-active', autoGas);
@@ -2865,7 +2875,7 @@ class BorneoUI {
             });
         }
         if (this.els['rs-summary-laps']) {
-            this.els['rs-summary-laps'].textContent = `${this._lastTotalLaps} ${this._lastTotalLaps === 1 ? 'LAP' : 'LAPS'}`;
+            this.els['rs-summary-laps'].textContent = `${this._lastTotalLaps} ${this._lastTotalLaps === 1 ? 'Lap' : 'Laps'}`;
         }
     }
 
@@ -3371,6 +3381,9 @@ class BorneoUI {
             e['hud-lap'].textContent = `LAP ${curLap}/${this._lastTotalLaps}`;
         }
         if (e['hud-time']) e['hud-time'].textContent = formatTime(raceTime);
+        if (e['desktop-key-hints'] && Number(raceTime) >= 4.0) {
+            e['desktop-key-hints'].classList.add('ui3-hints-faded');
+        }
         if (e['hud-surface'] && playerRacer.currentSurface) e['hud-surface'].textContent = playerRacer.currentSurface.label;
         if (e['surface-dot'] && playerRacer.currentSurface) e['surface-dot'].style.backgroundColor = playerRacer.currentSurface.dot;
 
@@ -3382,6 +3395,14 @@ class BorneoUI {
         if (e['hud-speed']) e['hud-speed'].textContent = kmh;
 
         const topKmh = playerRacer.spec.topSpeedKmh;
+        if (e['hud-rpm-arc']) {
+            const speedRatio = Math.max(0, Math.min(1, kmh / Math.max(80, topKmh)));
+            e['hud-rpm-arc'].style.strokeDashoffset = (UI3_SPEED_ARC_LEN * (1 - speedRatio)).toFixed(1);
+            const arcColor = speedRatio > 0.90
+                ? '#f43f5e'
+                : ((speedRatio > 0.70 || playerRacer.nitroState > 0) ? '#f97316' : '#06b6d4');
+            e['hud-rpm-arc'].setAttribute('stroke', arcColor);
+        }
         if (e['hud-gear']) {
             if (isReversing) {
                 e['hud-gear'].textContent = 'R';
@@ -3400,8 +3421,8 @@ class BorneoUI {
         const boostPct = Math.round(playerRacer.boostLevel * 100);
         if (e['hud-boost-tag']) {
             e['hud-boost-tag'].textContent = playerRacer.spec.isEV
-                ? 'E-DRV'
-                : (playerRacer.spec.isHybrid ? 'E-TRQ' : (playerRacer.spec.isTurbo ? 'TURBO' : 'VVT'));
+                ? 'E-Drv'
+                : (playerRacer.spec.isHybrid ? 'E-Trq' : (playerRacer.spec.isTurbo ? 'Turbo' : 'VVT'));
         }
         if (e['hud-boost-val']) e['hud-boost-val'].textContent = `${boostPct}%`;
         this._setBarFill(e['hud-boost-bar'], boostPct, playerRacer.spec.isEV ? 'a8-fill-cyan' : 'a8-fill-orange');
@@ -3415,11 +3436,11 @@ class BorneoUI {
         if (e['fuel-fill'] && e['fuel-label'] && e['fuel-row']) {
             if (fuelPct > 22) {
                 this._setBarFill(e['fuel-fill'], fuelPct, 'a8-fill-amber');
-                e['fuel-label'].textContent = 'FUEL';
+                e['fuel-label'].textContent = 'Fuel';
                 e['fuel-row'].classList.remove('fuel-low-pulse');
             } else {
                 this._setBarFill(e['fuel-fill'], fuelPct, 'a8-fill-danger');
-                e['fuel-label'].textContent = 'LOW!';
+                e['fuel-label'].textContent = 'Low!';
                 e['fuel-row'].classList.add('fuel-low-pulse');
             }
         }
@@ -3429,22 +3450,22 @@ class BorneoUI {
 
         if (e['nitro-label'] && e['nitro-fill'] && e['bars-panel'] && e['shockwave-vignette']) {
             if (playerRacer.nitroState === 2) {
-                e['nitro-label'].textContent = 'SHOCKWAVE';
+                e['nitro-label'].textContent = 'Shockwave';
                 this._setBarFill(e['nitro-fill'], pct, 'a8-fill-shockwave');
                 e['bars-panel'].classList.add('shockwave-ready');
                 e['shockwave-vignette'].style.opacity = '1';
             } else if (pct >= 98) {
-                e['nitro-label'].textContent = 'SHOCKWAVE READY';
+                e['nitro-label'].textContent = 'Shockwave Ready';
                 this._setBarFill(e['nitro-fill'], pct, 'a8-fill-shockwave');
                 e['bars-panel'].classList.add('shockwave-ready');
                 e['shockwave-vignette'].style.opacity = '0';
             } else if (playerRacer.nitroState === 1) {
-                e['nitro-label'].textContent = 'NITRO';
+                e['nitro-label'].textContent = 'Nitro';
                 this._setBarFill(e['nitro-fill'], pct, 'a8-fill-orange');
                 e['bars-panel'].classList.remove('shockwave-ready');
                 e['shockwave-vignette'].style.opacity = '0';
             } else {
-                e['nitro-label'].textContent = 'NITRO';
+                e['nitro-label'].textContent = 'Nitro';
                 this._setBarFill(e['nitro-fill'], pct, 'a8-fill-cyan');
                 e['bars-panel'].classList.remove('shockwave-ready');
                 e['shockwave-vignette'].style.opacity = '0';
