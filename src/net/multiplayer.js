@@ -30,6 +30,12 @@ const MP_MAX_PLAYERS = 6;
 const MP_DEFAULT_CAR_ID = 'toyota_hilux_rogue';
 const MP_DEFAULT_DRIVER_NAME = 'SABAH_RACER';
 const MP_CODE_RE = /^[0-9]{6}$/;
+const MP_VALID_GATE_PACKS = new Set(['math_junior', 'math_senior', 'english_grammar', 'science_y6']);
+
+function mpSanitizeGatePack(raw) {
+    const clean = mpSanitizeStr(raw, 'math_junior', 40);
+    return MP_VALID_GATE_PACKS.has(clean) ? clean : 'math_junior';
+}
 
 function mpClamp(val, min, max) {
     const n = Number(val);
@@ -314,7 +320,7 @@ class MpMultiplayerSession {
                 spectatorHost: Boolean(val.spectatorHost),
                 stageId: String(val.stageId || 'borneo_classic'),
                 weatherId: String(val.weatherId || 'dusk'),
-                gatePackId: String(val.gatePackId || 'math_junior'),
+                gatePackId: mpSanitizeGatePack(val.gatePackId),
                 players: (val.players && typeof val.players === 'object') ? { ...val.players } : {}
             };
 
@@ -373,7 +379,7 @@ class MpMultiplayerSession {
             spectatorHost: isSpecHost,
             stageId: mpSanitizeStr(stageId, 'borneo_classic', 40),
             weatherId: mpSanitizeStr(weatherId, 'dusk', 40),
-            gatePackId: mpSanitizeStr(gatePackId, 'math_junior', 40)
+            gatePackId: mpSanitizeGatePack(gatePackId)
         };
 
         const roomRef = rtdbMod.ref(db, `rooms/${code}`);
@@ -474,7 +480,7 @@ class MpMultiplayerSession {
             spectatorHost: Boolean(roomVal.spectatorHost),
             stageId: String(roomVal.stageId || 'borneo_classic'),
             weatherId: String(roomVal.weatherId || 'dusk'),
-            gatePackId: String(roomVal.gatePackId || 'math_junior'),
+            gatePackId: mpSanitizeGatePack(roomVal.gatePackId),
             players: {
                 ...existingPlayers,
                 [this._playerId]: playerNode

@@ -1,6 +1,6 @@
 import { ROAD_WIDTH, HALF_ROAD, TRACK_SAMPLES, SURFACE_ZONES, srgb } from '../data/catalog.js';
 import { getStageById, getWeatherById } from '../data/stages.js';
-import { generateGateQuestion } from '../data/gatePacks.js';
+import { generateGateQuestion, normalizeGatePackId } from '../data/gatePacks.js';
 import {
     finalizeTex,
     createPotholeAsphaltTexture,
@@ -1490,10 +1490,7 @@ export class MathGateSystem {
     }
 
     setGatePack(packId) {
-        this.gatePackId = packId || 'math_junior';
-        if (this.gatePackId === 'off') {
-            this.reset();
-        }
+        this.gatePackId = normalizeGatePackId(packId);
     }
 
     reset() {
@@ -1506,7 +1503,6 @@ export class MathGateSystem {
     }
 
     spawnNext(player, totalRaceDist) {
-        if (this.gatePackId === 'off') return;
         if (totalRaceDist - player.totalDistance < 145) return;
 
         const q = generateGateQuestion(this.gatePackId);
@@ -1575,11 +1571,6 @@ export class MathGateSystem {
     }
 
     update(dt, player, particles, totalRaceDist) {
-        if (this.gatePackId === 'off') {
-            if (this.active) this.reset();
-            return;
-        }
-
         if (!this.active) {
             this.cooldown -= dt;
             if (this.cooldown <= 0 && player.speed > 15 && !player.finished) {

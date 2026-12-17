@@ -1,6 +1,6 @@
 import { TRACK_SAMPLES, VEHICLE_CATALOG } from '../data/catalog.js';
 import { SABAH_STAGES, WEATHER_PRESETS, getStageById, getWeatherById } from '../data/stages.js';
-import { GATE_PACKS } from '../data/gatePacks.js';
+import { GATE_PACKS, normalizeGatePackId } from '../data/gatePacks.js';
 import { generateSmartBotLineup } from '../data/matchmaker.js';
 import { ICONS, getUITemplate, getCarCardThumbSvg, uiHexToRgba } from './templates.js';
 import { leaderboardStore, createCurrentRaceMockupRivals, sanitizeDriverTag } from './leaderboard.js';
@@ -87,12 +87,12 @@ function uiGetWeatherShortLabel(weatherId) {
 }
 
 function uiGetGatePackShortLabel(packId) {
-    const found = Array.isArray(GATE_PACKS) ? GATE_PACKS.find(g => g.id === packId) : null;
+    const cleanId = normalizeGatePackId(packId);
+    const found = Array.isArray(GATE_PACKS) ? GATE_PACKS.find(g => g.id === cleanId) : null;
     if (found) return found.shortLabel || found.label;
-    if (packId === 'math_senior') return 'MATH SR';
-    if (packId === 'english_grammar') return 'ENGLISH';
-    if (packId === 'science_y6') return 'SCIENCE';
-    if (packId === 'off') return 'OFF';
+    if (cleanId === 'math_senior') return 'MATH SR';
+    if (cleanId === 'english_grammar') return 'ENGLISH';
+    if (cleanId === 'science_y6') return 'SCIENCE';
     return 'MATH JR';
 }
 
@@ -229,9 +229,9 @@ class BorneoUI {
             'toggle-leaderboard', 'leaderboard-panel', 'btn-close-leaderboard',
             'btn-refresh-leaderboard', 'btn-clear-leaderboard', 'driver-tag-input',
             'lb-lap-filters', 'lb-stage-filters', 'leaderboard-list', 'lb-count-badge', 'lb-sync-status',
-            'btn-open-race-setting', 'rs-summary-stage', 'rs-summary-weather', 'rs-summary-laps',
+            'btn-open-race-setting', 'rs-summary-stage', 'rs-summary-weather', 'rs-summary-laps', 'rs-summary-gatepack',
             'race-setting-overlay', 'race-setting-modal-card', 'btn-close-race-setting', 'btn-race-setting-done',
-            'race-stage-grid', 'race-weather-grid', 'race-laps-grid',
+            'race-stage-grid', 'race-weather-grid', 'race-laps-grid', 'race-gatepack-grid',
             'btn-open-multiplayer',
             'btn-touch-toggle', 'touch-steer-zones', 'touch-zone-left', 'touch-zone-right',
             'hud-speed-cluster', 'desktop-key-hints', 'touch-brake',
@@ -717,6 +717,17 @@ class BorneoUI {
                     const laps = Math.max(1, parseInt(btn.dataset.raceLaps, 10) || 3);
                     this.setLapsLabel(laps);
                     if (cb.onSelectLaps) cb.onSelectLaps(laps);
+                });
+            });
+        }
+        const gatePackGrid = this.els['race-gatepack-grid'];
+        if (gatePackGrid) {
+            gatePackGrid.querySelectorAll('[data-gate-pack]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const gid = btn.dataset.gatePack;
+                    if (!gid) return;
+                    this.setGatePackSelection(gid);
+                    if (cb.onSelectGatePack) cb.onSelectGatePack(gid);
                 });
             });
         }
@@ -1275,6 +1286,7 @@ class BorneoUI {
         this.setStageSelection(this._selectedStageId);
         this.setWeatherSelection(this._selectedWeatherId);
         this.setLapsLabel(this._lastTotalLaps);
+        this.setGatePackSelection(this._selectedGatePackId);
         overlay.classList.remove('hidden');
         overlay.classList.add('flex');
         this.clearTouchInputs();
@@ -1332,13 +1344,26 @@ class BorneoUI {
     }
 
     setGatePackSelection(packId) {
-        const resolved = (typeof packId === 'string' && packId.trim()) ? packId.trim() : 'math_junior';
+        const resolved = normalizeGatePackId(packId);
         this._selectedGatePackId = resolved;
         const container = this.els['opp-gate-packs'];
         if (container) {
             container.querySelectorAll('[data-gate-pack]').forEach(btn => {
                 btn.classList.toggle('is-active', btn.dataset.gatePack === resolved);
             });
+        }
+        const raceGateGrid = this.els['race-gatepack-grid'];
+        if (raceGateGrid) {
+            raceGateGrid.querySelectorAll('[data-gate-pack]').forEach(btn => {
+                const active = btn.dataset.gatePack === resolved;
+                btn.classList.toggle('is-active', active);
+                btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+                const chip = btn.querySelector('.rs-selected-chip');
+                if (chip) chip.textContent = active ? 'SELECTED' : 'SELECT';
+            });
+        }
+        if (this.els['rs-summary-gatepack']) {
+            this.els['rs-summary-gatepack'].textContent = uiGetGatePackShortLabel(resolved);
         }
         if (this.els['mp-create-gatepack']) {
             this.els['mp-create-gatepack'].value = resolved;

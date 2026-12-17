@@ -1366,7 +1366,8 @@ body.pseudo-fullscreen {
         gap: 0.4rem;
     }
 
-    #race-laps-grid {
+    #race-laps-grid,
+    #race-gatepack-grid {
         grid-template-columns: repeat(4, minmax(0, 1fr));
         gap: 0.4rem;
     }
@@ -1675,6 +1676,14 @@ body.pseudo-fullscreen {
     color: #ffb300;
 }
 
+.rs-summary-gate {
+    border-color: rgba(34, 197, 94, 0.55);
+}
+
+.rs-summary-gate strong {
+    color: #4ade80;
+}
+
 .rs-choice-card {
     background: linear-gradient(145deg, rgba(16, 22, 34, 0.94) 0%, rgba(11, 14, 20, 0.96) 100%);
     border: 1.5px solid rgba(255, 255, 255, 0.14);
@@ -1721,6 +1730,18 @@ body.pseudo-fullscreen {
     border-color: var(--a8-amber);
     background: linear-gradient(145deg, rgba(255, 179, 0, 0.28) 0%, rgba(15, 20, 30, 0.96) 100%);
     box-shadow: 0 0 18px rgba(255, 179, 0, 0.26);
+}
+
+.rs-choice-gatepack.is-active {
+    border-color: #22c55e;
+    background: linear-gradient(145deg, rgba(34, 197, 94, 0.24) 0%, rgba(15, 20, 30, 0.96) 100%);
+    box-shadow: 0 0 18px rgba(34, 197, 94, 0.25);
+}
+
+.rs-choice-gatepack.is-active .rs-selected-chip {
+    background: rgba(34, 197, 94, 0.22);
+    border-color: #22c55e;
+    color: #ffffff;
 }
 
 .a8-range::-moz-range-thumb {

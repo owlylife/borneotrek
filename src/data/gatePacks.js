@@ -30,15 +30,15 @@ export const GATE_PACKS = [
         shortLabel: 'SCIENCE',
         description: 'Forces, simple machines, light, heat, and planets on the trail.',
         isTextPack: true
-    },
-    {
-        id: 'off',
-        label: 'GATES OFF (TIME TRIAL)',
-        shortLabel: 'OFF',
-        description: 'Pure Sabah rally driving with math & quiz gates disabled.',
-        isTextPack: false
     }
 ];
+
+const GATE_VALID_IDS = new Set(GATE_PACKS.map(p => p.id));
+
+export function normalizeGatePackId(packId = 'math_junior') {
+    const clean = typeof packId === 'string' ? packId.trim() : '';
+    return GATE_VALID_IDS.has(clean) ? clean : 'math_junior';
+}
 
 const GATE_ENGLISH_BANK = [
     { prompt: 'She ___ fast.', answer: 'drives', distractors: ['drive', 'driving'], explanation: 'Singular subject "She" takes "drives".' },
@@ -213,9 +213,9 @@ function gateGenFromBank(bank) {
 }
 
 export function generateGateQuestion(packId = 'math_junior') {
-    if (packId === 'off') return null;
-    if (packId === 'math_senior') return gateGenMathSenior();
-    if (packId === 'english_grammar') return gateGenFromBank(GATE_ENGLISH_BANK);
-    if (packId === 'science_y6') return gateGenFromBank(GATE_SCIENCE_BANK);
+    const id = normalizeGatePackId(packId);
+    if (id === 'math_senior') return gateGenMathSenior();
+    if (id === 'english_grammar') return gateGenFromBank(GATE_ENGLISH_BANK);
+    if (id === 'science_y6') return gateGenFromBank(GATE_SCIENCE_BANK);
     return gateGenMathJunior();
 }

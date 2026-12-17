@@ -1,6 +1,6 @@
 import { VEHICLE_CATALOG, srgb } from './data/catalog.js';
 import { SABAH_STAGES, WEATHER_PRESETS, getStageById, getWeatherById } from './data/stages.js';
-import { GATE_PACKS } from './data/gatePacks.js';
+import { GATE_PACKS, normalizeGatePackId } from './data/gatePacks.js';
 import { multiplayerSession } from './net/multiplayer.js';
 import { audio } from './audio/index.js';
 import { setMaxTextureAnisotropy } from './world/textures.js';
@@ -986,10 +986,13 @@ function bootBorneoTrek() {
                 totalLaps = roomState.laps;
                 if (typeof ui.setLapsLabel === 'function') ui.setLapsLabel(totalLaps);
             }
-            if (roomState.gatePackId && roomState.gatePackId !== currentGatePackId) {
-                currentGatePackId = roomState.gatePackId;
-                if (typeof mathGates.setGatePack === 'function') mathGates.setGatePack(currentGatePackId);
-                if (typeof ui.setGatePackSelection === 'function') ui.setGatePackSelection(currentGatePackId);
+            if (roomState.gatePackId) {
+                const nextPack = normalizeGatePackId(roomState.gatePackId);
+                if (nextPack !== currentGatePackId) {
+                    currentGatePackId = nextPack;
+                    if (typeof mathGates.setGatePack === 'function') mathGates.setGatePack(currentGatePackId);
+                    if (typeof ui.setGatePackSelection === 'function') ui.setGatePackSelection(currentGatePackId);
+                }
             }
 
             if (gameState === 'MENU' && ((roomState.stageId && roomState.stageId !== currentStageId) || (roomState.weatherId && roomState.weatherId !== currentWeatherId))) {
@@ -1025,7 +1028,7 @@ function bootBorneoTrek() {
         if ((roomState.stageId && roomState.stageId !== currentStageId) || (roomState.weatherId && roomState.weatherId !== currentWeatherId)) {
             loadStage(roomState.stageId || currentStageId, roomState.weatherId || currentWeatherId, { skipRebuildRacers: true });
         }
-        currentGatePackId = roomState.gatePackId || currentGatePackId;
+        currentGatePackId = normalizeGatePackId(roomState.gatePackId || currentGatePackId);
         if (typeof mathGates.setGatePack === 'function') mathGates.setGatePack(currentGatePackId);
         totalLaps = Math.max(1, Number(roomState.laps) || totalLaps);
 
@@ -2113,7 +2116,7 @@ function bootBorneoTrek() {
             loadStage(currentStageId, weatherId);
         },
         onSelectGatePack: packId => {
-            currentGatePackId = packId || 'math_junior';
+            currentGatePackId = normalizeGatePackId(packId);
             if (typeof mathGates.setGatePack === 'function') {
                 mathGates.setGatePack(currentGatePackId);
             }
@@ -2156,7 +2159,7 @@ function bootBorneoTrek() {
                 const nextLaps = Number.isFinite(Number(opts.laps)) ? Number(opts.laps) : totalLaps;
                 const nextStage = opts.stageId || currentStageId;
                 const nextWeather = opts.weatherId || currentWeatherId;
-                const nextGatePack = opts.gatePackId || currentGatePackId;
+                const nextGatePack = normalizeGatePackId(opts.gatePackId || currentGatePackId);
 
                 totalLaps = nextLaps;
                 ui.setLapsLabel(totalLaps);
@@ -2213,10 +2216,13 @@ function bootBorneoTrek() {
                         totalLaps = roomState.laps;
                         ui.setLapsLabel(totalLaps);
                     }
-                    if (roomState.gatePackId && roomState.gatePackId !== currentGatePackId) {
-                        currentGatePackId = roomState.gatePackId;
-                        if (typeof mathGates.setGatePack === 'function') mathGates.setGatePack(currentGatePackId);
-                        if (typeof ui.setGatePackSelection === 'function') ui.setGatePackSelection(currentGatePackId);
+                    if (roomState.gatePackId) {
+                        const nextPack = normalizeGatePackId(roomState.gatePackId);
+                        if (nextPack !== currentGatePackId) {
+                            currentGatePackId = nextPack;
+                            if (typeof mathGates.setGatePack === 'function') mathGates.setGatePack(currentGatePackId);
+                            if (typeof ui.setGatePackSelection === 'function') ui.setGatePackSelection(currentGatePackId);
+                        }
                     }
                     if (roomState.stageId !== currentStageId || roomState.weatherId !== currentWeatherId) {
                         loadStage(roomState.stageId, roomState.weatherId);

@@ -218,6 +218,26 @@ function uiBuildRaceLapsCardsHtml() {
     }).join('');
 }
 
+function uiBuildRaceGatePackCardsHtml() {
+    const list = Array.isArray(GATE_PACKS) && GATE_PACKS.length
+        ? GATE_PACKS
+        : [
+            { id: 'math_junior', shortLabel: 'MATH JR', label: 'JUNIOR MATH (ADD & SUB)', description: 'Quick 1-digit addition and positive subtraction.' },
+            { id: 'math_senior', shortLabel: 'MATH SR', label: 'SENIOR MATH (× ÷ METRIC)', description: 'Times tables, clean division, and metric conversions.' },
+            { id: 'english_grammar', shortLabel: 'ENGLISH', label: 'YEAR 5-6 ENGLISH GRAMMAR', description: 'Fast 3-choice tense, preposition, and agreement blanks.' },
+            { id: 'science_y6', shortLabel: 'SCIENCE', label: 'YEAR 6 SCIENCE RALLY', description: 'Forces, simple machines, light, heat, and planets.' }
+        ];
+    return list.map((g, i) => `
+        <button type="button" data-gate-pack="${g.id}" aria-pressed="${i === 0 ? 'true' : 'false'}" class="rs-choice-card rs-choice-gatepack ${i === 0 ? 'is-active' : ''} px-2.5 py-2 sm:py-2.5 text-left flex flex-col justify-between gap-1">
+            <div class="flex items-center justify-between gap-1 w-full">
+                <span class="font-display italic text-xs sm:text-sm font-black text-white tracking-wider uppercase leading-none">${g.shortLabel || g.label}</span>
+                <span class="rs-selected-chip font-mono-tech text-[8px] font-black px-1.5 py-0.5 uppercase">${i === 0 ? 'SELECTED' : 'SELECT'}</span>
+            </div>
+            <span class="font-mono-tech text-[8px] sm:text-[9px] font-bold text-emerald-300 truncate uppercase">${g.label || g.shortLabel}</span>
+        </button>
+    `).join('');
+}
+
 function uiBuildGatePackPillsHtml() {
     const list = Array.isArray(GATE_PACKS) && GATE_PACKS.length
         ? GATE_PACKS
@@ -225,8 +245,7 @@ function uiBuildGatePackPillsHtml() {
             { id: 'math_junior', shortLabel: 'MATH JR', label: 'Math Junior' },
             { id: 'math_senior', shortLabel: 'MATH SR', label: 'Math Senior' },
             { id: 'english_grammar', shortLabel: 'ENGLISH', label: 'English Grammar' },
-            { id: 'science_y6', shortLabel: 'SCIENCE', label: 'Science Y6' },
-            { id: 'off', shortLabel: 'OFF', label: 'Off (Time Trial)' }
+            { id: 'science_y6', shortLabel: 'SCIENCE', label: 'Science Y6' }
         ];
     return list.map((g, i) => `
         <button type="button" data-gate-pack="${g.id}" title="${g.description || g.label}" class="a8-pill-btn a8-pill-cyan ${i === 0 ? 'is-active' : ''}">
@@ -264,8 +283,7 @@ function uiBuildGatePackOptionsHtml() {
             { id: 'math_junior', shortLabel: 'MATH JR', label: 'Math Junior' },
             { id: 'math_senior', shortLabel: 'MATH SR', label: 'Math Senior' },
             { id: 'english_grammar', shortLabel: 'ENGLISH', label: 'English Grammar' },
-            { id: 'science_y6', shortLabel: 'SCIENCE', label: 'Science Y6' },
-            { id: 'off', shortLabel: 'OFF', label: 'Off' }
+            { id: 'science_y6', shortLabel: 'SCIENCE', label: 'Science Y6' }
         ];
     return list.map(g => `<option value="${g.id}">${g.shortLabel || g.label}</option>`).join('');
 }
@@ -840,6 +858,10 @@ export function getUITemplate() {
                             <span class="text-[8px] opacity-75">LAPS</span>
                             <strong id="rs-summary-laps">3 LAPS</strong>
                         </span>
+                        <span class="rs-summary-chip rs-summary-gate">
+                            <span class="text-[8px] opacity-75">GATE</span>
+                            <strong id="rs-summary-gatepack">MATH JR</strong>
+                        </span>
                     </span>
 
                     <span class="rs-change-cta font-display italic text-[10px] sm:text-xs font-black tracking-wider text-[#ff4d00] uppercase shrink-0">
@@ -876,7 +898,7 @@ export function getUITemplate() {
                     <span class="text-[#ffb300] shrink-0">${ICONS.flag}</span>
                     <div class="flex flex-col leading-tight">
                         <h2 class="font-display italic text-base sm:text-xl font-black text-white tracking-wider uppercase">RACE SETTING</h2>
-                        <span class="font-mono-tech text-[9px] font-bold tracking-[0.16em] text-[#8b9bb4] uppercase">CHOOSE SABAH STAGE, WEATHER &amp; LAPS</span>
+                        <span class="font-mono-tech text-[9px] font-bold tracking-[0.16em] text-[#8b9bb4] uppercase">CHOOSE SABAH STAGE, WEATHER, LAPS &amp; GATE PACK</span>
                     </div>
                 </div>
                 <button id="btn-close-race-setting" type="button" title="Close Race Setting (Esc)" aria-label="Close Race Setting" class="a8-btn px-2.5 py-1.5 text-[10px]">
@@ -922,6 +944,19 @@ export function getUITemplate() {
                 </div>
                 <div id="race-laps-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     ${uiBuildRaceLapsCardsHtml()}
+                </div>
+            </div>
+
+            <!-- 4. GATE PACK CHOICE -->
+            <div class="flex flex-col gap-1.5">
+                <div class="flex items-center justify-between">
+                    <span class="flex items-center gap-1.5 font-display text-[11px] font-black tracking-[0.16em] text-emerald-400 uppercase">
+                        ${ICONS.math}<span>CLASSROOM GATE PACK</span>
+                    </span>
+                    <span class="font-mono-tech text-[9px] text-[#8b9bb4] uppercase">4 SUBJECT PACKS</span>
+                </div>
+                <div id="race-gatepack-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    ${uiBuildRaceGatePackCardsHtml()}
                 </div>
             </div>
 

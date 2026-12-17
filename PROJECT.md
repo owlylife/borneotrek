@@ -21,7 +21,7 @@
     │   └── index.js        # Procedural Web Audio coordinator (surface, nitro, countdown, gates, draft SFX)
     ├── data/
     │   ├── catalog.js      # Track/physics constants, surface zones, srgb() helper & 22-vehicle VEHICLE_CATALOG
-    │   ├── gatePacks.js    # Classroom gate packs (Junior Math, Senior Math, English Grammar, Science Y6, Off)
+    │   ├── gatePacks.js    # Classroom gate packs (Junior Math, Senior Math, English Grammar, Science Y6)
     │   ├── matchmaker.js   # Smart rival matchmaker & Sabah 5-bot animated draft lineup generator
     │   └── stages.js       # 3 Sabah stages (borneo_classic, kundasang_hillclimb, tongod_mud_trail) & weather presets
     ├── models/
@@ -58,7 +58,7 @@
 - **3 Weather Presets**: `dusk`, `morning_mist`, and `tropical_rain` (storm lighting, slick grip multiplier, and quality-scaled diagonal rain streaks on `#fx-canvas`), with full GPU resource cleanup via `worldFeatures.dispose()`.
 
 ### 4. Classroom Quiz Gates, Smart Bot Draft & Audio Synth
-- **Classroom Gate Packs (`src/data/gatePacks.js`)**: `math_junior`, `math_senior`, `english_grammar`, `science_y6`, and `off` with auto-scaling/wrapping 3D lane signs, `+25%` reading lead time on text packs, `0 HP` speed-penalty wrong answers, and post-race Missed Gates review.
+- **Classroom Gate Packs (`src/data/gatePacks.js`)**: `math_junior`, `math_senior`, `english_grammar`, and `science_y6` with auto-scaling/wrapping 3D lane signs, `+25%` reading lead time on text packs, `0 HP` speed-penalty wrong answers, and post-race Missed Gates review.
 - **Animated 5-Bot Draft (`src/data/matchmaker.js`)**: Smart rival matchmaking (`MATCHED` vs `WILDCARD`), Sabah rival tags, manual overrides, and draft audio ticks.
 - **Procedural Web Audio (`src/audio/`)**: Discrete 4-stroke combustion pulses, turbo/diesel DSP, and warm clamped EV/Hybrid inverter whine.
 
