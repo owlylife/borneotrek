@@ -33,7 +33,7 @@
     ├── physics/
     │   └── racer.js        # Racer entity: durability, pothole/obstacle caps, repair gears, remote sync & AI
     ├── styles/
-    │   └── main.css        # v3.0 Obsidian frosted motorsport CSS (#0b0f17, #f97316, #06b6d4, Barlow Condensed + Inter)
+    │   └── main.css        # v3.0 Flat 0px Metro motorsport CSS (#0b0f17, #f97316, #06b6d4, Barlow Condensed + Inter)
     ├── ui/
     │   ├── index.js        # UI controller (single-row dock, Starting Grid switcher, SVG speed arc, MP lobby, settings)
     │   ├── leaderboard.js  # Stage-aware Firestore + localStorage global leaderboard store
@@ -67,7 +67,7 @@
 - **Firebase RTDB (`src/net/multiplayer.js`)**: Auto-generated 6-digit rooms (`100000`–`999999`), AI bot backfill up to 6 cars, 18 Hz state broadcast with snapshot interpolation/dead-reckoning, one instant host rematch, and automatic post-race room deletion.
 - **Projector Spectator Broadcast Mode**: Teacher `HOST AS SPECTATOR` option with F1-style clickable standings tower, giant 6-digit room code badge, and `TV AUTO` / `HELI CAM` / `DRIVER CAM` (`1`–`6` hotkeys).
 
-### 6. Version 3.0 Motorsport UI & UX Overhaul (Pass 1)
-- **Design System (`index.html`, `src/styles/main.css`)**: Paired `Barlow Condensed` display headers/telemetry with Sentence Case `Inter` (`tabular-nums`) UI text on obsidian frosted glass (`rgba(11, 15, 23, 0.78)` + `blur(14px)`), Rally Amber-Orange (`#f97316 -> #ea580c`) primary CTAs, and Nitro Cyan (`#06b6d4`) telemetry accents.
-- **Garage, Race Setup & Starting Grid (`src/ui/`)**: Single-row horizontal car dock, collapsed floating Leaderboard drawer, inline SVG stage track silhouettes and weather-tinted cards in Race Setup, and full-width `STARTING GRID` (`P2`–`P6`) car switchers (`◀ [Car Short Name] ▶`).
-- **In-Race HUD, Pause & Settings**: Borderless top-left rank/lap/timer, slim top-center Nitro/HP/Fuel bar, minimal top-right Camera (`C`) & Pause (`II`) with utilities moved into Pause, inline SVG radial RPM/Speed arc, 4s auto-fading key hints, thin-slider Settings, and clickable `Version 3.0` changelog modal.
+### 6. Version 3.0 Simplistic Metro UI & UX Overhaul (Pass 1)
+- **Design System (`index.html`, `src/styles/main.css`)**: Flat `0px` sharp Metro geometry with `Barlow Condensed` display headers/telemetry and `Inter` (`tabular-nums`) UI text over borderless obsidian scrims (`#0b0f17`), Rally Amber-Orange (`#f97316 -> #ea580c`) primary CTAs, and Nitro Cyan (`#06b6d4`) telemetry accents.
+- **Garage, Race Setup & Starting Grid (`src/ui/`)**: Single-row horizontal vehicle strip, collapsed floating Leaderboard drawer, inline SVG stage track silhouettes and weather-tinted Metro tiles in Race Setup, and full-width `STARTING GRID` (`P2`–`P6`) car switchers (`◀ [Car Short Name] ▶`).
+- **In-Race HUD, Pause, Settings & MP Lobby**: Borderless top-left rank/lap/timer, slim flat Nitro/HP/Fuel bars, minimal top-right Camera (`C`) & Pause (`II`) with utilities moved into Pause, borderless radial SVG RPM/Speed arc, 4s auto-fading key hints, unboxed Settings (`3px` sliders), 2-column Multiplayer Lobby, and clickable `Version 3.0` changelog modal.

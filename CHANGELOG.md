@@ -7,14 +7,14 @@ All notable changes to **BorneoTrek** across **Version 3.0**, **Version 2.0**, *
 ## Version 3.0 (2026-12-17)
 
 ### Added
-- **Motorsport Design System (`Barlow Condensed` + `Inter`):** Replaced legacy arcade neon boxes with layered obsidian frosted surfaces (`rgba(11, 15, 23, 0.78)`, `backdrop-filter: blur(14px)`), `1px` hairlines, Rally Amber-Orange (`#f97316 -> #ea580c`) primary `RACE` CTAs, Nitro Cyan (`#06b6d4`) telemetry accents, and `tabular-nums` Sentence Case UI text.
-- **Single-Row Garage Dock & Collapsed Leaderboard Drawer:** Replaced the 2-tier car grid with a single-row scroll-snapping horizontal dock (`◀`/`▶` arrows), slim Event Bar above the dock, sleek right telemetry card, and an unclipped left Leaderboard drawer collapsed by default.
-- **Race Setup Track Silhouettes & Weather Tints:** Added inline SVG track-layout silhouettes projected from stage control points on all 3 Sabah stages, atmospheric gradient tints on weather cards, clean `1 / 2 / 3 / 5` lap pills, and the 4 mandatory classroom gate pack tiles without redundant `SELECT`/`SELECTED` chips.
+- **Simplistic Flat `0px` Metro Design System (`Barlow Condensed` + `Inter`):** Replaced rounded/bordered boxes with sharp `0px` Metro geometry, typography-driven hierarchy (`tabular-nums` for telemetry), borderless obsidian scrims, Rally Amber-Orange (`#f97316 -> #ea580c`) primary `RACE` CTAs, and Nitro Cyan (`#06b6d4`) telemetry accents.
+- **Single-Row Garage Strip & Collapsed Leaderboard Drawer:** Replaced the 2-tier car grid with a single-row scroll-snapping horizontal vehicle strip (`◀`/`▶` arrows), slim flat Event Setup strip, borderless right telemetry scrim, and an unclipped left Leaderboard drawer collapsed by default.
+- **Race Setup Track Silhouettes & Weather Tiles:** Added inline SVG track-layout silhouettes projected from stage control points on all 3 Sabah stages, atmospheric gradient tints on weather tiles, clean `1 / 2 / 3 / 5` lap tiles, and the 4 mandatory classroom gate pack tiles without redundant `SELECT`/`SELECTED` chips.
 - **Starting Grid (`P2`–`P6`) & Radial SVG Speedometer:** Redesigned Bot Draft into a full-width `STARTING GRID` with non-clipping `◀ [Car Short Name] ▶` rival switchers, and added an inline SVG radial RPM/Speed arc with digital `KM/H` readout and 4-second auto-fading desktop key hints.
 
 ### Improved
 - **Streamlined In-Race HUD & Pause Utilities:** Simplified top-left telemetry to a borderless position/lap/timer readout, slimmed top-center Nitro/HP/Fuel bars, and moved Audio, Fullscreen, Touch Controls, Reset Car, and Settings into the Pause modal leaving only Camera (`C`) and Pause (`II`) in the top-right HUD.
-- **Settings & Multiplayer Lobby Polish:** Updated Settings with thin `4px` range sliders and refreshed the 6-digit Multiplayer Lobby and Spectator broadcast HUD with v3.0 frosted styling.
+- **Unboxed Settings & 2-Column Multiplayer Lobby:** Removed nested box-inside-box framing across Settings (thin `3px` rectangular-thumb sliders) and Multiplayer Lobby (clean 2-column Create Room / Join Room layout with subtle vertical divider).
 
 ### Fixed
 - **Dropdown Clipping & Responsive Overflow:** Replaced narrow `<select>` dropdowns in Starting Grid (which clipped to `DRAFT - [`) with full-width car switchers and verified zero clipping across `1280x720` desktop and `844x390` mobile landscape.

@@ -74,7 +74,7 @@ export function changelogRenderReleasesHtml(filterVersion = 'all') {
                 <ul class="cl-item-list flex flex-col gap-1.5 pl-1">
                     ${sec.items.map(item => `
                         <li class="cl-item flex items-start gap-2 text-xs leading-relaxed text-slate-300">
-                            <span class="cl-bullet mt-1.5 w-1.5 h-1.5 rounded-full shrink-0" style="background:${changelogEscHtml(rel.accent || '#06b6d4')};"></span>
+                            <span class="cl-bullet mt-1.5 w-1.5 h-1.5 shrink-0" style="background:${changelogEscHtml(rel.accent || '#06b6d4')};"></span>
                             <span class="min-w-0 break-words">
                                 <strong class="text-white font-semibold">${changelogEscHtml(item.lead)}:</strong>
                                 ${changelogEscHtml(item.text)}
@@ -86,7 +86,7 @@ export function changelogRenderReleasesHtml(filterVersion = 'all') {
         `).join('');
 
         return `
-            <article class="cl-release-card flex flex-col gap-2.5 p-3.5 sm:p-4" style="border-left: 3px solid ${changelogEscHtml(rel.accent || '#06b6d4')};">
+            <article class="cl-release-card flex flex-col gap-2.5 p-3.5 sm:p-4">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <div class="flex flex-wrap items-center gap-2 min-w-0">
                         <span class="font-display italic text-base sm:text-lg font-extrabold tracking-wide uppercase" style="color:${changelogEscHtml(rel.accent || '#06b6d4')};">${changelogEscHtml(rel.tag)}</span>
@@ -431,7 +431,7 @@ export function getUITemplate() {
                 <!-- Lightweight Surface & Gate Score Pills -->
                 <div class="flex items-center gap-1.5 flex-wrap">
                     <div class="ui3-hud-pill px-2.5 py-0.5 flex items-center gap-1.5">
-                        <span id="surface-dot" class="w-2 h-2 rounded-full bg-[#f59e0b] inline-block shrink-0"></span>
+                        <span id="surface-dot" class="w-2 h-2 bg-[#f59e0b] inline-block shrink-0"></span>
                         <span id="hud-surface" class="text-[11px] font-semibold text-slate-200 truncate max-w-[125px] sm:max-w-none">Asphalt</span>
                     </div>
                     <div class="ui3-hud-pill px-2.5 py-0.5 flex items-center gap-1 text-[#22d3ee]">
@@ -467,7 +467,7 @@ export function getUITemplate() {
                         </div>
                     </div>
 
-                    <div id="fuel-row" class="border border-transparent rounded px-1 -mx-1 transition-colors">
+                    <div id="fuel-row" class="px-1 -mx-1 transition-colors">
                         <div class="flex items-center justify-between text-[10px] leading-none mb-1 text-[#fbbf24]">
                             <span class="flex items-center gap-1 font-semibold">
                                 ${ICONS.fuel}
@@ -491,19 +491,19 @@ export function getUITemplate() {
                             <span id="cam-mode-badge" class="font-mono-tech text-[10px] font-bold text-[#22d3ee] leading-none">CHASE</span>
                         </span>
                     </button>
-                    <button id="btn-pause" title="Pause (Esc)" aria-label="Pause Race" class="a8-btn hud-quick-btn px-2.5 py-1.5 text-xs border-[#f97316]/55 text-[#fb923c]">
+                    <button id="btn-pause" title="Pause (Esc)" aria-label="Pause Race" class="a8-btn hud-quick-btn px-2.5 py-1.5 text-xs text-[#fb923c]">
                         <span class="a8-unskew">${ICONS.pause}</span>
                     </button>
                 </div>
 
-                <!-- Optional FPS Counter + Compact Frosted Track Minimap -->
+                <!-- Optional FPS Counter + Compact Flat Track Minimap -->
                 <div class="flex items-start gap-1.5 sm:gap-2">
                     <div id="hud-fps-badge" class="hidden a8-tile a8-fps-badge px-2 py-0.5">
                         <span class="a8-unskew font-mono-tech text-[10px] font-bold">60 FPS</span>
                     </div>
 
-                    <div class="a8-panel hidden sm:block p-1.5">
-                        <canvas id="minimap-canvas" width="106" height="106" class="block rounded-lg bg-[#0b0f17]/80"></canvas>
+                    <div class="a8-panel hidden sm:block p-1">
+                        <canvas id="minimap-canvas" width="106" height="106" class="block bg-[#0b0f17]/80"></canvas>
                     </div>
                 </div>
             </div>
@@ -514,7 +514,7 @@ export function getUITemplate() {
             <div class="flex items-start justify-between gap-2 pr-0 sm:pr-44">
                 <div class="flex flex-col gap-1.5 pointer-events-auto max-w-[260px] sm:max-w-[300px]">
                     <div class="a8-tile a8-tile-accent-orange px-3 py-1.5 flex items-center gap-2">
-                        <span class="w-2 h-2 rounded-full bg-[#f43f5e] animate-pulse shrink-0"></span>
+                        <span class="w-2 h-2 bg-[#f43f5e] animate-pulse shrink-0"></span>
                         <span class="font-display italic text-xs sm:text-sm font-extrabold text-white tracking-wide">TV BROADCAST</span>
                         <span class="text-white/25">·</span>
                         <span id="spec-stage-label" class="text-[11px] font-semibold text-[#22d3ee]">Borneo Loop</span>
@@ -526,7 +526,7 @@ export function getUITemplate() {
                 </div>
 
                 <!-- Giant 6-Digit ROOM CODE Badge -->
-                <div id="spec-room-badge" class="a8-panel-solid border-l-4 border-l-[#06b6d4] px-3 sm:px-4 py-1.5 sm:py-2 flex flex-col items-center mr-12 sm:mr-0">
+                <div id="spec-room-badge" class="a8-panel-solid px-3 sm:px-4 py-1.5 sm:py-2 flex flex-col items-center mr-12 sm:mr-0">
                     <span class="text-[10px] font-semibold tracking-widest text-[#22d3ee] uppercase">Room Code</span>
                     <span id="spec-room-code" class="font-mono-tech text-xl sm:text-3xl font-extrabold tracking-[0.16em] text-white leading-tight">000 000</span>
                 </div>
@@ -545,7 +545,7 @@ export function getUITemplate() {
                         <span class="a8-unskew flex items-center gap-1.5">${ICONS.cam}<span>Driver Cam</span></span>
                     </button>
                 </div>
-                <span class="text-[11px] font-medium text-slate-300 bg-[#0b0f17]/75 px-3 py-0.5 rounded-full border border-white/10">
+                <span class="text-[11px] font-medium text-slate-300 bg-[#0b0f17]/75 px-3 py-0.5">
                     Click standings tower or press 1–6 to follow a driver
                 </span>
             </div>
@@ -553,7 +553,7 @@ export function getUITemplate() {
 
         <!-- CENTER COUNTDOWN + EVENT CALLOUTS -->
         <div class="relative z-[15] flex flex-col items-center justify-start flex-1 min-h-0 pointer-events-none pt-1 sm:pt-2">
-            <div id="countdown-display" class="hidden mt-4 sm:mt-8 a8-panel-solid border-2 border-[#f97316] px-8 sm:px-11 py-2 sm:py-3 flex-col items-center gap-0.5">
+            <div id="countdown-display" class="hidden mt-4 sm:mt-8 a8-panel-solid px-8 sm:px-11 py-2 sm:py-3 flex-col items-center gap-0.5">
                 <span id="countdown-num" class="font-display italic text-6xl sm:text-8xl font-black text-white leading-none">3</span>
                 <span id="countdown-sub" class="text-[11px] font-bold tracking-[0.2em] text-[#22d3ee] uppercase">Engines Ready</span>
             </div>
@@ -562,16 +562,16 @@ export function getUITemplate() {
 
         <!-- UNOBSTRUCTED BOTTOM-CENTER MATH GATE POPUP -->
         <div id="math-popup-wrap" class="fixed left-1/2 -translate-x-1/2 bottom-24 lg:bottom-4 z-20 pointer-events-none flex justify-center w-auto max-w-[92vw]">
-            <div id="math-popup" class="hidden flex-col a8-panel-solid border-[#06b6d4]/55 min-w-[225px] sm:min-w-[290px] overflow-hidden">
+            <div id="math-popup" class="hidden flex-col a8-panel-solid min-w-[225px] sm:min-w-[290px] overflow-hidden">
                 <div class="flex items-stretch">
-                    <div class="bg-gradient-to-br from-[#f97316] to-[#ea580c] text-white px-3 py-2 flex items-center justify-center">
+                    <div class="bg-[#f97316] text-white px-3 py-2 flex items-center justify-center">
                         ${ICONS.math}
                     </div>
                     <div id="math-question-text" class="flex-1 px-4 py-1.5 font-display italic text-xl sm:text-2xl font-extrabold text-white tracking-wide text-center">
                         5 + 5 = ?
                     </div>
                 </div>
-                <div class="px-2.5 py-1.5 bg-[#0b0f17]/80 border-t border-white/10">
+                <div class="px-2.5 py-1.5 bg-[#0b0f17]/80">
                     <div class="a8-bar-track a8-bar-track-sm">
                         <div id="math-approach-bar" class="a8-bar-fill a8-fill-cyan" style="width:100%;"></div>
                     </div>
@@ -623,7 +623,7 @@ export function getUITemplate() {
                         <div class="relative z-10 flex flex-col items-center justify-center pt-1">
                             <span id="hud-speed" class="font-display italic text-4xl font-black text-white leading-none tabular-nums">0</span>
                             <span class="text-[9px] font-bold tracking-widest text-[#22d3ee] mt-0.5">KM/H</span>
-                            <div class="mt-1 px-2 py-0.5 rounded-full bg-white/10 border border-white/15">
+                            <div class="mt-0.5 px-2 py-0.5 bg-white/10">
                                 <span id="hud-gear" class="font-display italic text-xs font-extrabold text-[#fb923c] leading-none">G1</span>
                             </div>
                         </div>
@@ -664,11 +664,10 @@ export function getUITemplate() {
         <!-- CLEAN FLOATING TOP BAR -->
         <div class="garage-topbar w-full px-3 py-2 sm:px-5 sm:py-2.5 flex flex-wrap items-center justify-between gap-2 pointer-events-auto">
             <div class="flex items-center gap-2.5 min-w-0 shrink-0">
-                <span class="w-1.5 h-6 bg-[#f97316] ui3-slash inline-block shrink-0"></span>
                 <h1 class="font-display italic text-xl sm:text-2xl font-black tracking-wide leading-none uppercase">
                     <span class="text-white">BORNEO</span><span class="text-[#f97316]">TREK</span>
                 </h1>
-                <button id="app-version-badge" type="button" class="a8-version-badge a8-version-btn text-[11px] font-semibold text-[#67e8f9] border border-[#06b6d4]/40 bg-[#0b0f17]/80 px-2.5 py-0.5 shrink-0" title="View Changelog (v3.0 · v2.0 · v1.2 · v1.0)" aria-label="View Changelog Version 3.0">
+                <button id="app-version-badge" type="button" class="a8-version-badge a8-version-btn text-[11px] font-semibold text-[#22d3ee] bg-white/[0.08] px-2.5 py-1 shrink-0" title="View Changelog (v3.0 · v2.0 · v1.2 · v1.0)" aria-label="View Changelog Version 3.0">
                     <span class="inline-flex items-center gap-1">
                         <span>Version 3.0</span>
                         ${ICONS.history}
@@ -742,7 +741,7 @@ export function getUITemplate() {
                     <div class="flex items-center gap-1.5 min-w-0">
                         <span class="text-[#f59e0b]">${ICONS.trophy}</span>
                         <h2 class="font-display italic text-base font-extrabold tracking-wide text-white uppercase truncate">LEADERBOARD</h2>
-                        <span id="lb-count-badge" class="font-mono-tech text-[10px] font-bold text-[#67e8f9] bg-[#06b6d4]/15 border border-[#06b6d4]/30 rounded-full px-1.5 py-0.5">0</span>
+                        <span id="lb-count-badge" class="font-mono-tech text-[10px] font-bold text-[#22d3ee] bg-[#06b6d4]/15 px-1.5 py-0.5">0</span>
                         <span id="lb-sync-status" class="lb-status-pill lb-status-syncing text-[9px] font-bold px-1.5 py-0.5 uppercase shrink-0">Sync</span>
                     </div>
                     <div class="flex items-center gap-1 shrink-0">
@@ -759,10 +758,10 @@ export function getUITemplate() {
                 </div>
 
                 <!-- Editable Driver Tag Row -->
-                <div class="flex items-center gap-2 bg-[#0b0f17]/75 border border-white/10 rounded-lg px-2.5 py-1">
+                <div class="flex items-center gap-2 py-0.5">
                     <span class="text-[#22d3ee]" title="Driver Tag">${ICONS.tag}</span>
                     <span class="text-[11px] font-semibold text-slate-400 shrink-0">Driver</span>
-                    <input id="driver-tag-input" type="text" maxlength="20" autocomplete="off" spellcheck="false" placeholder="SABAH_ACE" class="a8-lb-input flex-1 min-w-0 px-2 py-0.5" />
+                    <input id="driver-tag-input" type="text" maxlength="20" autocomplete="off" spellcheck="false" placeholder="SABAH_ACE" class="a8-lb-input flex-1 min-w-0 px-2 py-1" />
                 </div>
 
                 <!-- Lap Count Filter Tabs -->
@@ -792,11 +791,11 @@ export function getUITemplate() {
                 <div class="flex flex-col gap-1">
                     <div class="flex items-center justify-between gap-2">
                         <div class="flex items-center gap-1.5">
-                            <span id="sel-color-dot" class="w-4 h-2 rounded-sm inline-block border border-white/20" style="background:#7c7240;"></span>
-                            <span id="sel-drivetrain" class="bg-[#06b6d4]/15 border border-[#06b6d4]/40 text-[#67e8f9] rounded-md px-2 py-0.5 text-[10px] font-bold">
+                            <span id="sel-color-dot" class="w-4 h-2 inline-block" style="background:#7c7240;"></span>
+                            <span id="sel-drivetrain" class="bg-[#06b6d4]/18 text-[#22d3ee] px-2 py-0.5 text-[10px] font-bold">
                                 <span>4WD</span>
                             </span>
-                            <span id="sel-power-tag" class="hidden bg-[#f59e0b]/15 border border-[#f59e0b]/40 text-[#fbbf24] rounded-md px-1.5 py-0.5 text-[10px] font-bold">
+                            <span id="sel-power-tag" class="hidden bg-[#f59e0b]/18 text-[#fbbf24] px-1.5 py-0.5 text-[10px] font-bold">
                                 <span>EV</span>
                             </span>
                         </div>
@@ -952,7 +951,7 @@ export function getUITemplate() {
          RACE SETUP MODAL OVERLAY (STAGE SVGs, WEATHER TINTS, LAPS, GATES)
          ===================================================================== -->
     <div id="race-setting-overlay" class="fixed inset-0 z-30 hidden items-center justify-center bg-[#0b0f17]/82 backdrop-blur-md p-2 sm:p-4 pointer-events-auto">
-        <div id="race-setting-modal-card" class="a8-panel-solid border-t-2 border-t-[#f97316] max-w-3xl w-full max-h-[95dvh] overflow-y-auto lb-scroll p-3 sm:p-4 flex flex-col gap-2.5">
+        <div id="race-setting-modal-card" class="a8-panel-solid max-w-3xl w-full max-h-[95dvh] overflow-y-auto lb-scroll p-3.5 sm:p-4 flex flex-col gap-2.5">
             <div class="flex items-center justify-between gap-2 shrink-0">
                 <div class="flex items-center gap-2.5 min-w-0">
                     <span class="text-[#fb923c] shrink-0">${ICONS.flag}</span>
@@ -1034,15 +1033,14 @@ export function getUITemplate() {
          STARTING GRID OVERLAY (FULL-WIDTH 5 RIVAL CARDS P2-P6)
          ===================================================================== -->
     <div id="opponent-overlay" class="fixed inset-0 z-30 hidden items-center justify-center bg-[#0b0f17]/82 backdrop-blur-md p-2 sm:p-4 pointer-events-auto">
-        <div id="opponent-modal-card" class="a8-panel-solid border-t-2 border-t-[#f97316] max-w-5xl w-full max-h-[95dvh] flex flex-col gap-2.5 p-3 sm:p-4 overflow-hidden">
+        <div id="opponent-modal-card" class="a8-panel-solid max-w-5xl w-full max-h-[95dvh] flex flex-col gap-2.5 p-3 sm:p-4 overflow-hidden">
             <div class="opp-header flex flex-wrap items-center justify-between gap-2 shrink-0">
                 <div class="flex items-center gap-2.5 flex-wrap min-w-0">
                     <div class="flex items-center gap-2 shrink-0">
-                        <span class="w-1.5 h-5 bg-[#f97316] ui3-slash inline-block"></span>
                         <h2 class="font-display italic text-lg sm:text-xl font-black text-white tracking-wide uppercase">STARTING GRID</h2>
                     </div>
 
-                    <div class="opp-driver-wrap flex items-center gap-1.5 bg-[#0b0f17]/80 border border-white/15 rounded-lg px-2.5 py-1">
+                    <div class="opp-driver-wrap flex items-center gap-1.5 py-0.5">
                         <span class="text-[#22d3ee] shrink-0">${ICONS.tag}</span>
                         <label for="opp-driver-input" class="text-[11px] font-semibold text-slate-300 shrink-0">Driver</label>
                         <input id="opp-driver-input" type="text" maxlength="20" autocomplete="off" spellcheck="false" placeholder="SABAH_ACE" class="a8-lb-input opp-driver-input w-28 sm:w-40 px-2 py-0.5 text-xs" />
@@ -1056,7 +1054,7 @@ export function getUITemplate() {
                             ${uiBuildGatePackPillsHtml()}
                         </div>
                     </div>
-                    <span id="opp-player-pill" class="bg-white/5 border border-[#f97316]/50 rounded-lg px-2.5 py-1 font-mono-tech text-[11px] font-semibold text-slate-100">
+                    <span id="opp-player-pill" class="bg-white/[0.06] px-2.5 py-1 font-mono-tech text-[11px] font-semibold text-slate-100">
                         <span>P1 · [01] HILUX ROGUE · 4WD</span>
                     </span>
                 </div>
@@ -1076,7 +1074,7 @@ export function getUITemplate() {
                 <button id="btn-opponents-back" type="button" class="a8-btn-secondary sm:col-span-4 py-2 px-3 text-xs">
                     <span class="flex items-center justify-center gap-1.5">${ICONS.chevLeft}<span>Back to Garage</span></span>
                 </button>
-                <button id="btn-opponents-random" type="button" class="a8-btn-secondary sm:col-span-4 py-2 px-3 text-xs text-[#67e8f9] border-[#06b6d4]/40">
+                <button id="btn-opponents-random" type="button" class="a8-btn-secondary sm:col-span-4 py-2 px-3 text-xs text-[#22d3ee]">
                     <span class="flex items-center justify-center gap-1.5">${ICONS.refresh}<span>Re-Draft Grid</span></span>
                 </button>
                 <button id="btn-opponents-start" type="button" class="a8-btn-race col-span-2 sm:col-span-4 py-2 px-3 text-sm">
@@ -1115,7 +1113,7 @@ export function getUITemplate() {
             </div>
 
             <!-- Error Banner -->
-            <div id="mp-error-banner" class="hidden bg-rose-950/70 border border-rose-500/60 rounded-lg text-rose-200 px-3 py-1.5 text-xs font-semibold"></div>
+            <div id="mp-error-banner" class="hidden bg-rose-950/70 text-rose-200 px-3 py-1.5 text-xs font-semibold"></div>
 
             <!-- PRE-ROOM SETUP VIEW (CREATE OR JOIN) -->
             <div id="mp-setup-view" class="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-0 min-h-0">
@@ -1189,7 +1187,7 @@ export function getUITemplate() {
                             <span class="text-[10px] font-semibold tracking-wider text-[#22d3ee] uppercase">Room Code</span>
                             <span id="mp-room-code-display" class="font-mono-tech text-2xl sm:text-3xl font-extrabold tracking-[0.18em] text-white">000 000</span>
                         </div>
-                        <button id="btn-mp-copy-code" type="button" class="a8-btn px-2.5 py-1.5 text-xs border-[#06b6d4]/40 text-[#67e8f9]">
+                        <button id="btn-mp-copy-code" type="button" class="a8-btn px-2.5 py-1.5 text-xs text-[#22d3ee]">
                             <span class="a8-unskew flex items-center gap-1.5">${ICONS.copy}<span id="mp-copy-label">Copy</span></span>
                         </button>
                     </div>
@@ -1201,7 +1199,7 @@ export function getUITemplate() {
 
                 <!-- Lobby Actions -->
                 <div class="grid grid-cols-2 sm:grid-cols-12 gap-2 pt-1">
-                    <button id="btn-mp-leave" type="button" class="a8-btn-secondary sm:col-span-3 py-2.5 px-2 text-xs border-rose-500/40 text-rose-300">
+                    <button id="btn-mp-leave" type="button" class="a8-btn-secondary sm:col-span-3 py-2.5 px-2 text-xs text-rose-300">
                         <span>Leave Lobby</span>
                     </button>
                     <button id="btn-mp-ready" type="button" class="a8-btn sm:col-span-4 py-2.5 px-2 text-xs">
@@ -1210,7 +1208,7 @@ export function getUITemplate() {
                     <button id="btn-mp-start" type="button" class="a8-btn-race col-span-2 sm:col-span-5 py-2.5 px-3 text-sm">
                         <span class="flex items-center justify-center gap-2"><span>START RACE</span><span>&#9654;</span></span>
                     </button>
-                    <div id="mp-wait-host-note" class="hidden col-span-2 sm:col-span-5 flex items-center justify-center text-xs font-semibold text-[#67e8f9] border border-[#06b6d4]/30 bg-[#06b6d4]/10 rounded-lg px-2 py-2">
+                    <div id="mp-wait-host-note" class="hidden col-span-2 sm:col-span-5 flex items-center justify-center text-xs font-semibold text-[#22d3ee] bg-[#06b6d4]/12 px-2 py-2">
                         Waiting for host to start...
                     </div>
                 </div>
@@ -1222,10 +1220,10 @@ export function getUITemplate() {
          PAUSE MODAL OVERLAY (Includes Audio, Fullscreen, Touch, Recover, Settings)
          ===================================================================== -->
     <div id="pause-overlay" class="fixed inset-0 z-30 hidden items-center justify-center bg-[#0b0f17]/78 backdrop-blur-md p-4">
-        <div class="a8-panel-solid border-t-2 border-t-[#f97316] max-w-sm w-full p-5 flex flex-col gap-3.5">
+        <div class="a8-panel-solid max-w-sm w-full p-5 flex flex-col gap-3.5">
             <div class="flex items-center justify-between">
                 <h2 class="font-display italic text-2xl font-black text-white tracking-wide uppercase">PAUSED</h2>
-                <span class="font-mono-tech text-[11px] font-semibold text-slate-400 border border-white/15 rounded-md px-2 py-0.5">Esc</span>
+                <span class="font-mono-tech text-[11px] font-semibold text-slate-400">Esc</span>
             </div>
             <div class="a8-hairline-h"></div>
 
@@ -1240,7 +1238,7 @@ export function getUITemplate() {
                 <button id="btn-touch-toggle" title="Toggle Touch Controls" aria-label="Toggle Touch Controls" class="a8-btn py-2 text-xs flex-col gap-1">
                     <span class="a8-unskew">${ICONS.gamepad}</span>
                 </button>
-                <button id="btn-recover-hud" title="Reset Car to Track (R)" aria-label="Reset Car to Track" class="a8-btn py-2 text-xs text-[#fbbf24] border-[#f59e0b]/40 flex-col gap-1">
+                <button id="btn-recover-hud" title="Reset Car to Track (R)" aria-label="Reset Car to Track" class="a8-btn py-2 text-xs text-[#fbbf24] flex-col gap-1">
                     <span class="a8-unskew">${ICONS.recover}</span>
                 </button>
             </div>
@@ -1252,7 +1250,7 @@ export function getUITemplate() {
                 <button id="btn-restart-pause" class="a8-btn-secondary py-2.5 text-xs sm:text-sm w-full">
                     <span>Restart Stage</span>
                 </button>
-                <button id="btn-settings-pause" type="button" class="a8-btn-secondary py-2.5 text-xs sm:text-sm w-full border-[#06b6d4]/40 text-[#67e8f9]">
+                <button id="btn-settings-pause" type="button" class="a8-btn-secondary py-2.5 text-xs sm:text-sm w-full text-[#22d3ee]">
                     <span class="flex items-center justify-center gap-2">${ICONS.settings}<span>Settings</span></span>
                 </button>
                 <button id="btn-back-garage" class="a8-btn-secondary py-2.5 text-xs sm:text-sm w-full text-slate-300">
@@ -1266,7 +1264,7 @@ export function getUITemplate() {
          STAGE FINISH / RACE COMPLETE LEADERBOARD MODAL OVERLAY
          ===================================================================== -->
     <div id="finish-overlay" class="fixed inset-0 z-30 hidden items-center justify-center bg-[#0b0f17]/82 backdrop-blur-md p-3 sm:p-4">
-        <div class="a8-panel-solid border-t-2 border-t-[#f97316] max-w-2xl w-full max-h-[92vh] overflow-y-auto lb-scroll p-4 sm:p-5 flex flex-col gap-3">
+        <div class="a8-panel-solid max-w-2xl w-full max-h-[92vh] overflow-y-auto lb-scroll p-4 sm:p-5 flex flex-col gap-3">
             <div class="flex flex-wrap items-start justify-between gap-2">
                 <div class="flex flex-col gap-0.5 min-w-0">
                     <span id="finish-subtitle" class="text-[11px] font-semibold tracking-wider text-[#22d3ee] uppercase">BorneoTrek Stage Complete</span>
@@ -1275,7 +1273,7 @@ export function getUITemplate() {
                     </h2>
                 </div>
                 <div class="flex flex-col items-end gap-1 shrink-0">
-                    <span id="finish-car-pill" class="bg-white/5 border border-white/15 rounded-lg px-2.5 py-0.5 font-mono-tech text-[11px] font-semibold text-slate-200">
+                    <span id="finish-car-pill" class="bg-white/[0.06] px-2.5 py-0.5 font-mono-tech text-[11px] font-semibold text-slate-200">
                         <span>[01] VEHICLE · 4WD</span>
                     </span>
                     <div class="flex items-center gap-2 font-mono-tech text-[11px] text-slate-400">
@@ -1290,25 +1288,25 @@ export function getUITemplate() {
 
             <!-- Compact 4-Tile Telemetry Strip -->
             <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                <div class="bg-[#0b0f17]/75 border border-white/10 border-l-2 border-l-[#f97316] rounded-lg px-3 py-2">
+                <div class="bg-white/[0.04] px-3 py-2">
                     <div class="flex items-center gap-1 text-[#fb923c] text-[11px] font-semibold">
                         ${ICONS.stopwatch} <span>Total time</span>
                     </div>
                     <div id="stat-time" class="font-mono-tech text-sm sm:text-base font-bold text-white mt-0.5">00:00.00</div>
                 </div>
-                <div class="bg-[#0b0f17]/75 border border-white/10 border-l-2 border-l-[#06b6d4] rounded-lg px-3 py-2">
+                <div class="bg-white/[0.04] px-3 py-2">
                     <div class="flex items-center gap-1 text-[#22d3ee] text-[11px] font-semibold">
                         ${ICONS.flag} <span>Best lap</span>
                     </div>
                     <div id="stat-best-lap" class="font-mono-tech text-sm sm:text-base font-bold text-white mt-0.5">--:--.--</div>
                 </div>
-                <div class="bg-[#0b0f17]/75 border border-white/10 border-l-2 border-l-[#f59e0b] rounded-lg px-3 py-2">
+                <div class="bg-white/[0.04] px-3 py-2">
                     <div class="flex items-center gap-1 text-[#fbbf24] text-[11px] font-semibold">
                         ${ICONS.speed} <span>Top speed</span>
                     </div>
                     <div id="stat-speed" class="font-mono-tech text-sm sm:text-base font-bold text-white mt-0.5">0 km/h</div>
                 </div>
-                <div class="bg-[#0b0f17]/75 border border-white/10 border-l-2 border-l-emerald-400 rounded-lg px-3 py-2">
+                <div class="bg-white/[0.04] px-3 py-2">
                     <div class="flex items-center gap-1 text-emerald-400 text-[11px] font-semibold">
                         ${ICONS.math} <span>Gates</span>
                     </div>
@@ -1317,31 +1315,31 @@ export function getUITemplate() {
             </div>
 
             <!-- COLLAPSIBLE MISSED GATES REVIEW ACCORDION -->
-            <div id="finish-missed-gates-section" class="hidden bg-[#0b0f17]/75 border border-rose-500/35 rounded-xl flex-col">
-                <button id="btn-toggle-missed-gates" type="button" aria-expanded="false" class="w-full px-3 py-2 flex items-center justify-between gap-2 text-left hover:bg-white/5 transition-colors rounded-xl">
+            <div id="finish-missed-gates-section" class="hidden bg-rose-950/25 flex-col">
+                <button id="btn-toggle-missed-gates" type="button" aria-expanded="false" class="w-full px-3 py-2 flex items-center justify-between gap-2 text-left hover:bg-white/5 transition-colors">
                     <span class="flex items-center gap-2 text-xs font-semibold text-rose-300">
                         ${ICONS.math}
                         <span id="missed-gates-label">Review missed gates (0)</span>
                     </span>
                     <span id="missed-gates-chevron" class="text-rose-300 transition-transform">${ICONS.chevDown}</span>
                 </button>
-                <div id="finish-missed-gates-body" class="hidden border-t border-white/10 p-2.5 flex flex-col gap-1.5 max-h-[170px] overflow-y-auto lb-scroll"></div>
+                <div id="finish-missed-gates-body" class="hidden border-t border-white/[0.08] p-2.5 flex flex-col gap-1.5 max-h-[170px] overflow-y-auto lb-scroll"></div>
             </div>
 
             <!-- CURRENT RACE STANDINGS -->
-            <div id="finish-leaderboard-section" class="bg-[#0b0f17]/70 border border-white/10 rounded-xl p-3 flex flex-col gap-2">
+            <div id="finish-leaderboard-section" class="flex flex-col gap-2">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <div class="flex items-center gap-1.5">
                         <span class="text-[#f59e0b]">${ICONS.trophy}</span>
                         <h3 class="font-display italic text-sm sm:text-base font-extrabold tracking-wide text-white uppercase">RACE STANDINGS</h3>
-                        <span id="finish-lb-lap-badge" class="font-mono-tech text-[10px] font-bold text-[#67e8f9] bg-[#06b6d4]/15 border border-[#06b6d4]/30 rounded-full px-2 py-0.5">3L</span>
+                        <span id="finish-lb-lap-badge" class="font-mono-tech text-[10px] font-bold text-[#22d3ee] bg-[#06b6d4]/15 px-2 py-0.5">3L</span>
                     </div>
                     <span id="finish-standings-note" class="text-[11px] text-slate-400">
                         Single-race standings · <span class="text-slate-200 font-semibold">Active grid</span>
                     </span>
                 </div>
 
-                <div class="finish-lb-grid finish-lb-header px-2 py-1 text-[10px] font-semibold text-slate-400 border-b border-white/10">
+                <div class="finish-lb-grid finish-lb-header px-2 py-1 text-[10px] font-semibold text-slate-400 border-b border-white/[0.08]">
                     <span>Rank</span>
                     <span>Driver</span>
                     <span class="hidden sm:block">Vehicle</span>
@@ -1354,7 +1352,7 @@ export function getUITemplate() {
             </div>
 
             <!-- Inline Driver Name + Global Submit Status Bar -->
-            <div id="finish-submit-bar" class="bg-[#0b0f17]/80 border border-[#06b6d4]/30 rounded-xl px-3 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div id="finish-submit-bar" class="border-t border-white/[0.08] pt-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div class="flex items-center gap-2 flex-1 min-w-0">
                     <span class="text-[#22d3ee] shrink-0">${ICONS.tag}</span>
                     <label for="finish-driver-input" class="text-xs font-semibold text-slate-300 shrink-0">Driver</label>
@@ -1491,7 +1489,7 @@ export function getUITemplate() {
          RELEASE CHANGELOG MODAL OVERLAY (V3.0 -> V2.0 -> V1.2 -> V1.0)
          ===================================================================== -->
     <div id="changelog-overlay" class="fixed inset-0 z-40 hidden items-center justify-center bg-[#0b0f17]/82 backdrop-blur-md p-2 sm:p-4 pointer-events-auto" role="dialog" aria-modal="true" aria-labelledby="changelog-modal-title">
-        <div id="changelog-modal-card" class="a8-panel-solid border-t-2 border-t-[#f97316] max-w-2xl w-full max-h-[92vh] flex flex-col overflow-hidden p-3.5 sm:p-5 gap-2.5 sm:gap-3">
+        <div id="changelog-modal-card" class="a8-panel-solid max-w-2xl w-full max-h-[92vh] flex flex-col overflow-hidden p-3.5 sm:p-5 gap-2.5 sm:gap-3">
             <div class="flex items-center justify-between gap-2 shrink-0">
                 <div class="flex items-center gap-2 min-w-0">
                     <span class="text-[#22d3ee]">${ICONS.history}</span>
@@ -1535,7 +1533,7 @@ export function getUITemplate() {
          FORCED LANDSCAPE OVERLAY (SMARTPHONE PORTRAIT LOCK GUARD)
          ===================================================================== -->
     <div id="rotate-overlay" class="fixed inset-0 z-[999] hidden flex-col items-center justify-center bg-[#0b0f17]/95 backdrop-blur-md p-6 text-center pointer-events-auto">
-        <div class="a8-panel-solid border-t-2 border-t-[#f97316] max-w-sm w-full p-6 flex flex-col items-center gap-4">
+        <div class="a8-panel-solid max-w-sm w-full p-6 flex flex-col items-center gap-4">
             <div class="rotate-phone-anim text-[#22d3ee]">
                 ${ICONS.rotatePhone}
             </div>

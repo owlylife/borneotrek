@@ -2132,26 +2132,26 @@ class BorneoUI {
             const driveShort = displayV.drivetrainShort || (displayV.drivetrain ? displayV.drivetrain.split('_')[0] : '4WD');
 
             let badgeText = 'MATCHED';
-            let badgeCls = 'font-mono-tech text-[8px] font-extrabold px-1.5 py-0.5 border shrink-0 text-[#00e5ff] border-[#00e5ff]/45 bg-[#00e5ff]/10';
+            let badgeCls = 'text-[#22d3ee] bg-[#06b6d4]/15';
             card.classList.remove('is-choosing', 'is-custom', 'is-wildcard');
             if (!isLocked) {
                 badgeText = 'CHOOSING...';
-                badgeCls = 'font-mono-tech text-[8px] font-extrabold px-1.5 py-0.5 border shrink-0 text-[#00e5ff] border-[#00e5ff]/70 bg-[#00e5ff]/20';
+                badgeCls = 'text-[#22d3ee] bg-[#06b6d4]/22';
                 card.classList.add('is-choosing');
             } else if (isCustom) {
                 badgeText = 'CUSTOM';
-                badgeCls = 'font-mono-tech text-[8px] font-extrabold px-1.5 py-0.5 border shrink-0 text-[#ff4d00] border-[#ff4d00]/55 bg-[#ff4d00]/15';
+                badgeCls = 'text-[#fb923c] bg-[#f97316]/18';
                 card.classList.add('is-custom');
             } else if (draft && draft.matchType === 'outlier') {
                 badgeText = 'WILDCARD';
-                badgeCls = 'font-mono-tech text-[8px] font-extrabold px-1.5 py-0.5 border shrink-0 text-[#ffb300] border-[#ffb300]/55 bg-[#ffb300]/15';
+                badgeCls = 'text-[#fbbf24] bg-[#f59e0b]/18';
                 card.classList.add('is-wildcard');
             }
 
             card.style.setProperty('--car-grad-a', uiHexToRgba(displayV.colorHex, 0.25));
             const badgeEl = card.querySelector('[data-opp-badge]');
             if (badgeEl) {
-                badgeEl.className = badgeCls;
+                badgeEl.className = `text-[9px] font-bold px-1.5 py-0.5 shrink-0 ${badgeCls}`;
                 badgeEl.textContent = badgeText;
             }
             const thumbEl = card.querySelector('[data-opp-thumb]');
@@ -2273,19 +2273,19 @@ class BorneoUI {
             const rivalTag = (draft && draft.rivalName) ? draft.rivalName : (OPPONENT_RIVAL_TAGS[i] || `RIVAL_${i + 1}`);
 
             let badgeText = 'MATCHED';
-            let badgeCls = 'text-[#22d3ee] border-[#06b6d4]/45 bg-[#06b6d4]/12 rounded';
+            let badgeCls = 'text-[#22d3ee] bg-[#06b6d4]/15';
             let cardStateCls = '';
             if (!isLocked) {
                 badgeText = 'CHOOSING...';
-                badgeCls = 'text-[#67e8f9] border-[#06b6d4]/70 bg-[#06b6d4]/20 rounded';
+                badgeCls = 'text-[#22d3ee] bg-[#06b6d4]/22';
                 cardStateCls = 'is-choosing';
             } else if (isCustom) {
                 badgeText = 'CUSTOM';
-                badgeCls = 'text-[#fb923c] border-[#f97316]/55 bg-[#f97316]/15 rounded';
+                badgeCls = 'text-[#fb923c] bg-[#f97316]/18';
                 cardStateCls = 'is-custom';
             } else if (draft && draft.matchType === 'outlier') {
                 badgeText = 'WILDCARD';
-                badgeCls = 'text-[#fbbf24] border-[#f59e0b]/55 bg-[#f59e0b]/15 rounded';
+                badgeCls = 'text-[#fbbf24] bg-[#f59e0b]/18';
                 cardStateCls = 'is-wildcard';
             }
 
@@ -2299,7 +2299,7 @@ class BorneoUI {
                         <span class="font-display italic text-xs font-black text-white tracking-wider">P${i + 2}</span>
                         <span class="text-[10px] font-semibold text-[#22d3ee] truncate">${escapeUIHtml(rivalTag)}</span>
                     </div>
-                    <span data-opp-badge class="text-[9px] font-bold px-1.5 py-0.5 border shrink-0 ${badgeCls}">${badgeText}</span>
+                    <span data-opp-badge class="text-[9px] font-bold px-1.5 py-0.5 shrink-0 ${badgeCls}">${badgeText}</span>
                 </div>
 
                 <div class="flex flex-col items-center gap-1 py-0.5">

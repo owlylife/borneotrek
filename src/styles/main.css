@@ -1,7 +1,7 @@
 /* =====================================================================
-   BORNEOTREK v3.0 — MOTORSPORT UI & UX OVERHAUL
-   Palette: #0b0f17 (Obsidian) | rgba(11, 15, 23, 0.78) Frosted Glass
-            #f97316 -> #ea580c (Rally Amber-Orange) | #06b6d4 (Nitro Cyan)
+   BORNEOTREK v3.0 — SIMPLISTIC METRO UI & UX OVERHAUL
+   Geometry: Flat 0px Sharp Metro | Palette: #0b0f17 (Obsidian)
+             #f97316 -> #ea580c (Rally Amber-Orange) | #06b6d4 (Nitro Cyan)
    Typography: Barlow Condensed (Display) + Inter (UI & Tabular Telemetry)
    ===================================================================== */
 :root {
@@ -9,11 +9,11 @@
     --font-ui: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
 
     --ui3-bg: #0b0f17;
-    --ui3-surface: rgba(11, 15, 23, 0.78);
-    --ui3-surface-solid: rgba(11, 15, 23, 0.94);
-    --ui3-surface-card: rgba(17, 23, 35, 0.78);
+    --ui3-surface: rgba(11, 15, 23, 0.76);
+    --ui3-surface-solid: rgba(11, 15, 23, 0.95);
+    --ui3-surface-card: rgba(255, 255, 255, 0.06);
     --ui3-hairline: rgba(255, 255, 255, 0.08);
-    --ui3-hairline-strong: rgba(255, 255, 255, 0.16);
+    --ui3-hairline-strong: rgba(255, 255, 255, 0.14);
     --ui3-amber: #f97316;
     --ui3-amber-deep: #ea580c;
     --ui3-cyan: #06b6d4;
@@ -169,50 +169,38 @@ body.pseudo-fullscreen {
 }
 
 /* =====================================================================
-   OBSIDIAN FROSTED SURFACES & MOTORSPORT PRIMITIVES
+   FLAT 0px METRO SURFACES & SCRIMS
    ===================================================================== */
 .a8-skew,
-.a8-unskew {
-    transform: none;
-}
-
+.a8-unskew,
 .ui3-slash {
-    transform: skewX(-12deg);
-    border-radius: 2px;
+    transform: none;
 }
 
 .a8-panel {
     background: var(--ui3-surface);
-    border: 1px solid var(--ui3-hairline);
-    border-radius: 12px;
-    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
 }
 
 .a8-panel-solid {
     background: var(--ui3-surface-solid);
-    border: 1px solid var(--ui3-hairline-strong);
-    border-radius: 14px;
-    box-shadow: 0 24px 56px rgba(0, 0, 0, 0.65);
+    border: none;
+    border-radius: 0;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
     backdrop-filter: blur(16px);
     -webkit-backdrop-filter: blur(16px);
 }
 
 .a8-tile {
-    background: var(--ui3-surface);
-    border: 1px solid var(--ui3-hairline);
-    border-radius: 10px;
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
-}
-
-.a8-tile-accent-orange {
-    border-left: 3px solid var(--ui3-amber);
-}
-
-.a8-tile-accent-cyan {
-    border-left: 3px solid var(--ui3-cyan);
+    background: rgba(11, 15, 23, 0.68);
+    border: none;
+    border-radius: 0;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
 }
 
 .a8-hairline-v {
@@ -225,28 +213,26 @@ body.pseudo-fullscreen {
 .a8-hairline-h {
     height: 1px;
     width: 100%;
-    background: linear-gradient(90deg, transparent 0%, var(--ui3-hairline-strong) 15%, var(--ui3-hairline-strong) 85%, transparent 100%);
+    background: rgba(255, 255, 255, 0.08);
 }
 
 /* =====================================================================
-   BUTTONS, PILLS & CATEGORY TABS
+   SIMPLISTIC FLAT METRO BUTTONS, PILLS & TABS
    ===================================================================== */
 .a8-btn {
     position: relative;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    background: var(--ui3-surface-card);
+    background: rgba(255, 255, 255, 0.08);
     color: var(--ui3-text);
-    border: 1px solid var(--ui3-hairline);
-    border-radius: 8px;
+    border: none;
+    border-radius: 0;
     font-family: var(--font-ui);
     font-weight: 600;
     letter-spacing: 0.01em;
     cursor: pointer;
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
-    transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease, transform 0.1s ease, box-shadow 0.14s ease;
+    transition: background 0.12s ease, color 0.12s ease, transform 0.1s ease;
 }
 
 .a8-btn > .a8-unskew {
@@ -257,55 +243,50 @@ body.pseudo-fullscreen {
 }
 
 .a8-btn:hover {
-    border-color: rgba(255, 255, 255, 0.24);
-    background: rgba(25, 34, 52, 0.88);
+    background: rgba(255, 255, 255, 0.16);
     color: #ffffff;
 }
 
 .a8-btn:active {
-    transform: scale(0.97);
+    transform: perspective(360px) rotateX(2deg) scale(0.97);
 }
 
 .a8-btn.is-active {
-    border-color: rgba(6, 182, 212, 0.65);
-    background: rgba(6, 182, 212, 0.16);
-    color: #67e8f9;
-    box-shadow: 0 0 0 1px rgba(6, 182, 212, 0.18);
+    background: rgba(6, 182, 212, 0.22);
+    color: #22d3ee;
 }
 
 .a8-btn.is-muted {
-    border-color: rgba(244, 63, 94, 0.4);
+    background: rgba(244, 63, 94, 0.14);
     color: var(--ui3-muted);
 }
 
-/* Primary Rally Amber-Orange RACE CTA */
+/* Primary Rally Amber-Orange Metro CTA */
 .a8-btn-race {
     position: relative;
     display: flex;
     align-items: center;
     justify-content: center;
     width: 100%;
-    background: linear-gradient(135deg, var(--ui3-amber) 0%, var(--ui3-amber-deep) 100%);
+    background: var(--ui3-amber);
     color: #ffffff;
-    border: 1px solid rgba(255, 255, 255, 0.22);
-    border-radius: 10px;
+    border: none;
+    border-radius: 0;
     font-family: var(--font-display);
     font-weight: 800;
     font-style: italic;
     letter-spacing: 0.08em;
     text-transform: uppercase;
     cursor: pointer;
-    box-shadow: 0 8px 24px rgba(234, 88, 12, 0.38);
-    transition: filter 0.14s ease, transform 0.1s ease, box-shadow 0.14s ease;
+    transition: background 0.12s ease, transform 0.1s ease;
 }
 
 .a8-btn-race:hover {
-    filter: brightness(1.08);
-    box-shadow: 0 10px 28px rgba(249, 115, 22, 0.52);
+    background: var(--ui3-amber-deep);
 }
 
 .a8-btn-race:active {
-    transform: scale(0.98);
+    transform: perspective(360px) rotateX(2deg) scale(0.97);
 }
 
 .a8-btn-secondary {
@@ -313,20 +294,23 @@ body.pseudo-fullscreen {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    background: var(--ui3-surface-card);
+    background: rgba(255, 255, 255, 0.08);
     color: var(--ui3-text);
-    border: 1px solid var(--ui3-hairline-strong);
-    border-radius: 9px;
+    border: none;
+    border-radius: 0;
     font-family: var(--font-ui);
     font-weight: 600;
     cursor: pointer;
-    transition: border-color 0.14s ease, color 0.14s ease, background 0.14s ease;
+    transition: background 0.12s ease, color 0.12s ease, transform 0.1s ease;
 }
 
 .a8-btn-secondary:hover {
-    border-color: rgba(249, 115, 22, 0.65);
-    background: rgba(249, 115, 22, 0.10);
+    background: rgba(255, 255, 255, 0.16);
     color: #ffffff;
+}
+
+.a8-btn-secondary:active {
+    transform: perspective(360px) rotateX(2deg) scale(0.97);
 }
 
 .a8-btn-mp {
@@ -335,28 +319,26 @@ body.pseudo-fullscreen {
     align-items: center;
     justify-content: center;
     width: 100%;
-    background: linear-gradient(135deg, rgba(6, 182, 212, 0.18) 0%, rgba(17, 23, 35, 0.88) 100%);
-    color: #67e8f9;
-    border: 1px solid rgba(6, 182, 212, 0.48);
-    border-radius: 10px;
+    background: rgba(6, 182, 212, 0.22);
+    color: #22d3ee;
+    border: none;
+    border-radius: 0;
     font-family: var(--font-display);
     font-weight: 800;
     font-style: italic;
     letter-spacing: 0.06em;
     text-transform: uppercase;
     cursor: pointer;
-    box-shadow: 0 4px 16px rgba(6, 182, 212, 0.15);
-    transition: filter 0.14s ease, transform 0.1s ease, box-shadow 0.14s ease, background 0.14s ease;
+    transition: background 0.12s ease, color 0.12s ease, transform 0.1s ease;
 }
 
 .a8-btn-mp:hover {
-    background: linear-gradient(135deg, rgba(6, 182, 212, 0.28) 0%, rgba(21, 30, 48, 0.94) 100%);
-    color: #ffffff;
-    box-shadow: 0 6px 22px rgba(6, 182, 212, 0.30);
+    background: var(--ui3-cyan);
+    color: #0b0f17;
 }
 
 .a8-btn-mp:active {
-    transform: scale(0.98);
+    transform: perspective(360px) rotateX(2deg) scale(0.97);
 }
 
 .a8-pill-btn {
@@ -364,35 +346,35 @@ body.pseudo-fullscreen {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    background: rgba(15, 21, 33, 0.82);
+    background: rgba(255, 255, 255, 0.07);
     color: var(--ui3-muted);
-    border: 1px solid var(--ui3-hairline);
-    border-radius: 999px;
-    padding: 0.26rem 0.65rem;
+    border: none;
+    border-radius: 0;
+    padding: 0.28rem 0.65rem;
     font-family: var(--font-ui);
     font-size: 11px;
     font-weight: 600;
     cursor: pointer;
-    transition: all 0.13s ease;
+    transition: background 0.12s ease, color 0.12s ease, transform 0.1s ease;
 }
 
 .a8-pill-btn:hover {
+    background: rgba(255, 255, 255, 0.14);
     color: #ffffff;
-    border-color: rgba(255, 255, 255, 0.25);
+}
+
+.a8-pill-btn:active {
+    transform: perspective(360px) rotateX(2deg) scale(0.97);
 }
 
 .a8-pill-btn.is-active {
-    background: linear-gradient(135deg, var(--ui3-amber) 0%, var(--ui3-amber-deep) 100%);
+    background: var(--ui3-amber);
     color: #ffffff;
-    border-color: rgba(255, 255, 255, 0.24);
-    box-shadow: 0 2px 10px rgba(249, 115, 22, 0.32);
 }
 
 .a8-pill-btn.a8-pill-cyan.is-active {
-    background: rgba(6, 182, 212, 0.2);
-    color: #67e8f9;
-    border-color: rgba(6, 182, 212, 0.72);
-    box-shadow: 0 0 10px rgba(6, 182, 212, 0.2);
+    background: var(--ui3-cyan);
+    color: #0b0f17;
 }
 
 /* Category Filter Tabs */
@@ -401,28 +383,28 @@ body.pseudo-fullscreen {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    background: var(--ui3-surface);
+    background: rgba(255, 255, 255, 0.06);
     color: var(--ui3-muted);
-    border: 1px solid var(--ui3-hairline);
-    border-radius: 8px;
+    border: none;
+    border-radius: 0;
     font-family: var(--font-ui);
     font-weight: 600;
     cursor: pointer;
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
-    transition: all 0.14s ease;
+    transition: background 0.12s ease, color 0.12s ease, transform 0.1s ease;
 }
 
 .cat-tab:hover {
+    background: rgba(255, 255, 255, 0.14);
     color: var(--ui3-text);
-    border-color: rgba(255, 255, 255, 0.22);
+}
+
+.cat-tab:active {
+    transform: perspective(360px) rotateX(2deg) scale(0.97);
 }
 
 .cat-tab.active {
-    background: linear-gradient(135deg, var(--ui3-amber) 0%, var(--ui3-amber-deep) 100%);
+    background: var(--ui3-amber);
     color: #ffffff;
-    border-color: rgba(255, 255, 255, 0.22);
-    box-shadow: 0 4px 16px rgba(249, 115, 22, 0.32);
 }
 
 .cat-tab .cat-count {
@@ -430,62 +412,55 @@ body.pseudo-fullscreen {
     font-variant-numeric: tabular-nums;
     font-size: 10px;
     font-weight: 700;
-    padding: 1px 5px;
-    border-radius: 999px;
-    background: rgba(255, 255, 255, 0.10);
+    opacity: 0.85;
     color: inherit;
 }
 
-.cat-tab.active .cat-count {
-    background: rgba(11, 15, 23, 0.25);
-    color: #ffffff;
-}
-
 /* =====================================================================
-   TELEMETRY & HUD PROGRESS BARS
+   FLAT METRO PROGRESS BARS
    ===================================================================== */
 .a8-bar-track {
     position: relative;
     width: 100%;
-    height: 5px;
-    border-radius: 999px;
-    background: rgba(255, 255, 255, 0.08);
+    height: 4px;
+    border-radius: 0;
+    background: rgba(255, 255, 255, 0.10);
     overflow: hidden;
 }
 
 .a8-bar-track-sm {
-    height: 5px;
+    height: 4px;
 }
 
 .a8-bar-track-lg {
-    height: 7px;
+    height: 6px;
 }
 
 .a8-bar-fill {
     height: 100%;
     width: 0%;
-    border-radius: 999px;
+    border-radius: 0;
     transition: width 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .a8-fill-cyan {
-    background: linear-gradient(90deg, #0891b2 0%, #06b6d4 100%);
+    background: var(--ui3-cyan);
 }
 
 .a8-fill-orange {
-    background: linear-gradient(90deg, #f97316 0%, #ea580c 100%);
+    background: var(--ui3-amber);
 }
 
 .a8-fill-green {
-    background: linear-gradient(90deg, #059669 0%, #10b981 100%);
+    background: var(--ui3-emerald);
 }
 
 .a8-fill-amber {
-    background: linear-gradient(90deg, #d97706 0%, #f59e0b 100%);
+    background: var(--ui3-gold);
 }
 
 .a8-fill-danger {
-    background: linear-gradient(90deg, #e11d48 0%, #f43f5e 100%);
+    background: var(--ui3-danger);
 }
 
 .a8-fill-shockwave {
@@ -493,14 +468,23 @@ body.pseudo-fullscreen {
 }
 
 /* =====================================================================
-   GARAGE SCRIMS, FLOATING DRAWERS & SINGLE-ROW CAR DOCK
+   GARAGE SCRIMS, FLOATING DRAWER & SINGLE-ROW VEHICLE STRIP
    ===================================================================== */
 .garage-topbar {
-    background: linear-gradient(180deg, rgba(11, 15, 23, 0.88) 0%, rgba(11, 15, 23, 0.42) 68%, transparent 100%);
+    background: linear-gradient(180deg, rgba(11, 15, 23, 0.84) 0%, rgba(11, 15, 23, 0.38) 70%, transparent 100%);
 }
 
 .garage-selector-bar {
-    background: linear-gradient(0deg, rgba(11, 15, 23, 0.94) 0%, rgba(11, 15, 23, 0.72) 68%, transparent 100%);
+    background: linear-gradient(0deg, rgba(11, 15, 23, 0.92) 0%, rgba(11, 15, 23, 0.68) 72%, transparent 100%);
+}
+
+#selected-car-summary {
+    background: linear-gradient(270deg, rgba(11, 15, 23, 0.84) 0%, rgba(11, 15, 23, 0.62) 78%, rgba(11, 15, 23, 0.32) 100%);
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
 }
 
 .ui3-lb-drawer {
@@ -522,7 +506,7 @@ body.pseudo-fullscreen {
     display: flex;
     flex-direction: row;
     flex-wrap: nowrap;
-    gap: 0.6rem;
+    gap: 0.45rem;
     overflow-x: auto;
     scroll-snap-type: x mandatory;
     align-items: stretch;
@@ -530,37 +514,36 @@ body.pseudo-fullscreen {
 
 .car-card {
     position: relative;
-    flex: 0 0 154px;
-    height: 78px;
+    flex: 0 0 152px;
+    height: 76px;
     scroll-snap-align: center;
-    background: linear-gradient(145deg, var(--car-grad-a, rgba(249, 115, 22, 0.14)) 0%, var(--ui3-surface-card) 62%, var(--car-grad-b, rgba(17, 23, 35, 0.82)) 100%);
+    background: rgba(17, 23, 35, 0.74);
     color: var(--ui3-text);
-    border: 1px solid var(--ui3-hairline);
-    border-radius: 10px;
+    border: none;
+    border-radius: 0;
     cursor: pointer;
     overflow: hidden;
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-    transition: border-color 0.14s ease, background 0.14s ease, transform 0.14s ease, box-shadow 0.14s ease;
+    transition: background 0.12s ease, transform 0.12s ease, box-shadow 0.12s ease;
 }
 
 @media (min-width: 640px) {
     .car-card {
-        flex: 0 0 168px;
-        height: 82px;
+        flex: 0 0 166px;
+        height: 80px;
     }
 }
 
 .car-card:hover {
-    border-color: rgba(255, 255, 255, 0.28);
-    transform: translateY(-2px);
+    background: rgba(30, 41, 59, 0.85);
+}
+
+.car-card:active {
+    transform: perspective(360px) rotateX(2deg) scale(0.97);
 }
 
 .car-card.selected {
-    background: linear-gradient(145deg, var(--car-grad-strong, rgba(249, 115, 22, 0.28)) 0%, rgba(17, 23, 35, 0.94) 68%, var(--car-grad-a, rgba(249, 115, 22, 0.14)) 100%);
-    border-color: var(--ui3-amber);
-    box-shadow: 0 0 0 1px rgba(249, 115, 22, 0.45), 0 8px 20px rgba(249, 115, 22, 0.22);
-    transform: translateY(-2px);
+    background: rgba(249, 115, 22, 0.22);
+    box-shadow: inset 0 -3px 0 var(--ui3-amber);
 }
 
 .car-thumb-svg {
@@ -569,15 +552,11 @@ body.pseudo-fullscreen {
     height: 30px;
     margin: 0 auto;
     pointer-events: none;
-    filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.5));
+    filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.45));
 }
 
 .car-card .car-accent-top {
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    height: 3px;
+    display: none;
 }
 
 .car-card.selected .car-idx-badge {
@@ -612,7 +591,7 @@ body.pseudo-fullscreen {
 
 .lb-scroll::-webkit-scrollbar-thumb {
     background: rgba(6, 182, 212, 0.6);
-    border-radius: 999px;
+    border-radius: 0;
 }
 
 .garage-scroll::-webkit-scrollbar {
@@ -625,8 +604,8 @@ body.pseudo-fullscreen {
 }
 
 .garage-scroll::-webkit-scrollbar-thumb {
-    background: linear-gradient(90deg, var(--ui3-amber), var(--ui3-cyan));
-    border-radius: 999px;
+    background: var(--ui3-amber);
+    border-radius: 0;
 }
 
 .ui3-car-dock.garage-scroll {
@@ -644,27 +623,27 @@ body.pseudo-fullscreen {
    HUD ELEMENTS, SVG SPEEDOMETER & SCREEN FEEDBACK OVERLAYS
    ===================================================================== */
 .ui3-hud-topleft {
-    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.72);
+    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.78);
 }
 
 .ui3-hud-pill {
-    background: var(--ui3-surface);
-    border: 1px solid var(--ui3-hairline);
-    border-radius: 999px;
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+    background: rgba(11, 15, 23, 0.66);
+    border: none;
+    border-radius: 0;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
 }
 
 .ui3-speed-gauge {
     position: relative;
     width: 158px;
     height: 112px;
-    border-radius: 14px;
-    background: radial-gradient(circle at 50% 62%, rgba(17, 23, 35, 0.84) 0%, rgba(11, 15, 23, 0.76) 72%, rgba(11, 15, 23, 0.45) 100%);
-    border: 1px solid var(--ui3-hairline);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
-    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+    border-radius: 0;
+    background: radial-gradient(circle at 50% 58%, rgba(11, 15, 23, 0.72) 0%, rgba(11, 15, 23, 0.35) 62%, transparent 100%);
+    border: none;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
 }
 
 #hud-rpm-arc {
@@ -681,8 +660,8 @@ body.pseudo-fullscreen {
 }
 
 @keyframes shockwavePulse {
-    0%, 100% { border-color: rgba(249, 115, 22, 0.8); box-shadow: 0 0 14px rgba(249, 115, 22, 0.38); }
-    50% { border-color: rgba(6, 182, 212, 0.85); box-shadow: 0 0 18px rgba(6, 182, 212, 0.45); }
+    0%, 100% { background: rgba(249, 115, 22, 0.22); }
+    50% { background: rgba(6, 182, 212, 0.22); }
 }
 
 .shockwave-ready {
@@ -690,8 +669,8 @@ body.pseudo-fullscreen {
 }
 
 @keyframes fuelWarnPulse {
-    0%, 100% { border-color: rgba(244, 63, 94, 0.8); background: rgba(244, 63, 94, 0.14); }
-    50% { border-color: rgba(245, 158, 11, 0.85); background: rgba(249, 115, 22, 0.22); }
+    0%, 100% { background: rgba(244, 63, 94, 0.20); }
+    50% { background: rgba(249, 115, 22, 0.26); }
 }
 
 .fuel-low-pulse {
@@ -750,20 +729,19 @@ body.pseudo-fullscreen {
 
 /* Home Screen Version Badge */
 .a8-version-badge {
-    border-radius: 999px;
+    border-radius: 0;
     line-height: 1.1;
 }
 
 .a8-version-btn {
     cursor: pointer;
-    transition: border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease, transform 0.12s ease;
+    transition: background 0.14s ease, color 0.14s ease;
 }
 
 .a8-version-btn:hover,
 .a8-version-btn:focus-visible {
-    border-color: var(--ui3-cyan);
-    background: rgba(6, 182, 212, 0.16);
-    box-shadow: 0 0 12px rgba(6, 182, 212, 0.25);
+    background: rgba(6, 182, 212, 0.22);
+    color: #ffffff;
     outline: none;
 }
 
@@ -771,21 +749,22 @@ body.pseudo-fullscreen {
    LEADERBOARD DRAWER & INPUTS
    ===================================================================== */
 .a8-lb-input {
-    background: rgba(11, 15, 23, 0.82);
-    border: 1px solid var(--ui3-hairline-strong);
-    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.07);
+    border: none;
+    border-bottom: 2px solid rgba(255, 255, 255, 0.16);
+    border-radius: 0;
     color: #ffffff;
     font-family: var(--font-ui);
     font-variant-numeric: tabular-nums;
     font-size: 12px;
     font-weight: 600;
     outline: none;
-    transition: border-color 0.14s ease, box-shadow 0.14s ease;
+    transition: border-color 0.14s ease, background 0.14s ease;
 }
 
 .a8-lb-input:focus {
-    border-color: var(--ui3-cyan);
-    box-shadow: 0 0 0 2px rgba(6, 182, 212, 0.18);
+    background: rgba(255, 255, 255, 0.11);
+    border-bottom-color: var(--ui3-cyan);
 }
 
 .lb-tab {
@@ -793,101 +772,89 @@ body.pseudo-fullscreen {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    background: rgba(17, 23, 35, 0.78);
+    background: rgba(255, 255, 255, 0.06);
     color: var(--ui3-muted);
-    border: 1px solid var(--ui3-hairline);
-    border-radius: 7px;
+    border: none;
+    border-radius: 0;
     font-family: var(--font-ui);
     font-variant-numeric: tabular-nums;
     font-weight: 600;
     font-size: 11px;
     cursor: pointer;
-    transition: all 0.14s ease;
+    transition: background 0.12s ease, color 0.12s ease;
 }
 
 .lb-tab:hover {
+    background: rgba(255, 255, 255, 0.12);
     color: #ffffff;
-    border-color: rgba(255, 255, 255, 0.22);
 }
 
 .lb-tab.active {
-    background: rgba(6, 182, 212, 0.18);
-    color: #67e8f9;
-    border-color: rgba(6, 182, 212, 0.65);
+    background: rgba(6, 182, 212, 0.24);
+    color: #22d3ee;
 }
 
 .lb-entry {
     position: relative;
-    background: rgba(17, 23, 35, 0.78);
-    border: 1px solid var(--ui3-hairline);
-    border-left: 3px solid rgba(255, 255, 255, 0.18);
-    border-radius: 9px;
-    transition: border-color 0.14s ease, background 0.14s ease;
+    background: rgba(255, 255, 255, 0.05);
+    border: none;
+    border-radius: 0;
+    transition: background 0.12s ease;
 }
 
 .lb-entry:hover {
-    border-color: rgba(6, 182, 212, 0.32);
-    background: rgba(22, 30, 46, 0.9);
+    background: rgba(255, 255, 255, 0.10);
 }
 
 .lb-entry.lb-entry-latest {
-    border-color: rgba(249, 115, 22, 0.45);
-    border-left-color: var(--ui3-amber);
-    background: linear-gradient(135deg, rgba(249, 115, 22, 0.14) 0%, rgba(17, 23, 35, 0.9) 65%);
+    background: rgba(249, 115, 22, 0.18);
 }
 
 .lb-rank-badge {
-    border-radius: 6px;
+    border-radius: 0;
     font-family: var(--font-display);
     font-weight: 800;
     font-style: italic;
 }
 
 .lb-rank-1 {
-    background: rgba(245, 158, 11, 0.22);
-    border: 1px solid rgba(245, 158, 11, 0.65);
+    background: rgba(245, 158, 11, 0.26);
     color: #fcd34d;
 }
 
 .lb-rank-2 {
-    background: rgba(226, 232, 240, 0.14);
-    border: 1px solid rgba(226, 232, 240, 0.42);
+    background: rgba(226, 232, 240, 0.16);
     color: #e2e8f0;
 }
 
 .lb-rank-3 {
-    background: rgba(249, 115, 22, 0.16);
-    border: 1px solid rgba(249, 115, 22, 0.48);
+    background: rgba(249, 115, 22, 0.22);
     color: #fdba74;
 }
 
 .lb-rank-n {
-    background: rgba(255, 255, 255, 0.06);
-    border: 1px solid var(--ui3-hairline);
+    background: rgba(255, 255, 255, 0.08);
     color: var(--ui3-muted);
 }
 
 .lb-status-pill {
-    border-radius: 999px;
-    border: 1px solid var(--ui3-hairline);
+    border-radius: 0;
+    border: none;
 }
 
 .lb-status-online {
     color: #34d399;
-    background: rgba(16, 185, 129, 0.14);
-    border-color: rgba(16, 185, 129, 0.42);
+    background: rgba(16, 185, 129, 0.16);
 }
 
 .lb-status-syncing {
-    color: #67e8f9;
-    background: rgba(6, 182, 212, 0.12);
-    border-color: rgba(6, 182, 212, 0.4);
+    color: #22d3ee;
+    background: rgba(6, 182, 212, 0.16);
 }
 
 .lb-status-offline {
     color: #fbbf24;
-    background: rgba(245, 158, 11, 0.12);
-    border-color: rgba(245, 158, 11, 0.4);
+    background: rgba(245, 158, 11, 0.16);
 }
 
 /* =====================================================================
@@ -899,10 +866,10 @@ body.pseudo-fullscreen {
     align-items: center;
     justify-content: center;
     width: 100%;
-    background: linear-gradient(135deg, #0891b2 0%, #06b6d4 100%);
-    color: #ffffff;
-    border: 1px solid rgba(255, 255, 255, 0.22);
-    border-radius: 10px;
+    background: var(--ui3-cyan);
+    color: #0b0f17;
+    border: none;
+    border-radius: 0;
     font-family: var(--font-display);
     font-weight: 800;
     font-style: italic;
@@ -910,26 +877,22 @@ body.pseudo-fullscreen {
     text-align: center;
     text-transform: uppercase;
     cursor: pointer;
-    box-shadow: 0 6px 20px rgba(6, 182, 212, 0.28);
-    transition: filter 0.14s ease, transform 0.1s ease, box-shadow 0.14s ease, opacity 0.14s ease;
+    transition: filter 0.12s ease, transform 0.1s ease, opacity 0.12s ease;
 }
 
 .a8-btn-submit:hover:not(:disabled) {
-    filter: brightness(1.08);
-    box-shadow: 0 8px 24px rgba(6, 182, 212, 0.42);
+    filter: brightness(1.1);
 }
 
 .a8-btn-submit:active:not(:disabled) {
-    transform: scale(0.98);
+    transform: perspective(360px) rotateX(2deg) scale(0.97);
 }
 
 .a8-btn-submit:disabled {
     cursor: default;
     opacity: 0.65;
-    background: rgba(16, 185, 129, 0.22);
+    background: rgba(16, 185, 129, 0.25);
     color: #e2e8f0;
-    border-color: rgba(52, 211, 153, 0.42);
-    box-shadow: none;
 }
 
 .finish-lb-grid {
@@ -947,31 +910,28 @@ body.pseudo-fullscreen {
 }
 
 .finish-lb-row {
-    background: rgba(17, 23, 35, 0.84);
-    border: 1px solid var(--ui3-hairline);
-    border-left: 3px solid rgba(6, 182, 212, 0.55);
-    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.06);
+    border: none;
+    border-radius: 0;
 }
 
 .finish-lb-row-ai {
-    background: rgba(13, 18, 28, 0.64);
-    border: 1px solid var(--ui3-hairline);
-    border-left: 3px solid rgba(148, 163, 184, 0.35);
-    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.03);
+    border: none;
+    border-radius: 0;
     opacity: 0.88;
 }
 
 .finish-lb-row-you {
-    background: linear-gradient(95deg, rgba(249, 115, 22, 0.20) 0%, rgba(17, 23, 35, 0.92) 70%);
-    border: 1px solid rgba(249, 115, 22, 0.55);
-    border-left: 4px solid var(--ui3-amber);
-    border-radius: 8px;
+    background: rgba(249, 115, 22, 0.22);
+    border: none;
+    border-radius: 0;
 }
 
 .badge-you {
     background: var(--ui3-amber);
     color: #ffffff;
-    border-radius: 4px;
+    border-radius: 0;
     font-family: var(--font-ui);
     font-weight: 700;
     font-size: 9px;
@@ -979,9 +939,9 @@ body.pseudo-fullscreen {
 }
 
 .badge-ai-pace {
-    background: rgba(148, 163, 184, 0.14);
-    border: 1px solid rgba(148, 163, 184, 0.28);
-    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.08);
+    border: none;
+    border-radius: 0;
     color: #cbd5e1;
     font-family: var(--font-ui);
     font-weight: 600;
@@ -1118,16 +1078,16 @@ body.pseudo-fullscreen {
 
 .touch-steer-indicator {
     opacity: 0.28;
-    transition: opacity 0.1s ease, transform 0.1s ease, filter 0.1s ease;
+    transition: opacity 0.1s ease, transform 0.1s ease;
     pointer-events: none;
 }
 
 .touch-steer-zone-left.active {
-    background: linear-gradient(90deg, rgba(6, 182, 212, 0.18) 0%, rgba(249, 115, 22, 0.05) 45%, transparent 100%);
+    background: linear-gradient(90deg, rgba(6, 182, 212, 0.18) 0%, transparent 100%);
 }
 
 .touch-steer-zone-right.active {
-    background: linear-gradient(270deg, rgba(6, 182, 212, 0.18) 0%, rgba(249, 115, 22, 0.05) 45%, transparent 100%);
+    background: linear-gradient(270deg, rgba(6, 182, 212, 0.18) 0%, transparent 100%);
 }
 
 .touch-steer-zone-left.active .touch-steer-indicator {
@@ -1140,73 +1100,62 @@ body.pseudo-fullscreen {
     transform: translateX(4px) scale(1.1);
 }
 
-/* Bottom-Corner Brake & Boost Buttons */
+/* Bottom-Corner Flat Metro Touch Buttons */
 .touch-action-btn {
     position: relative;
     z-index: 25;
     min-width: 100px;
     min-height: 70px;
     padding: 0.5rem 0.9rem;
-    border-radius: 12px;
-    border: 1.5px solid var(--ui3-hairline-strong);
+    border-radius: 0;
+    border: none;
     color: var(--ui3-text);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
     touch-action: none;
     user-select: none;
     -webkit-user-select: none;
     cursor: pointer;
-    transition: transform 0.08s ease, background 0.1s ease, border-color 0.1s ease, box-shadow 0.1s ease, opacity 0.12s ease;
+    transition: transform 0.08s ease, background 0.1s ease, opacity 0.12s ease;
 }
 
 .touch-action-btn:active,
 .touch-action-btn.active {
-    transform: scale(0.95);
+    transform: scale(0.96);
 }
 
 .touch-btn-brake {
-    border-color: rgba(244, 63, 94, 0.6);
     color: #fda4af;
-    background: rgba(11, 15, 23, 0.82);
-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+    background: rgba(11, 15, 23, 0.80);
 }
 
 .touch-btn-brake.active {
-    background: linear-gradient(135deg, #e11d48 0%, var(--ui3-amber-deep) 100%);
+    background: #e11d48;
     color: #ffffff;
-    border-color: #ffffff;
 }
 
 .touch-btn-boost {
-    border-color: rgba(6, 182, 212, 0.65);
-    color: #67e8f9;
-    background: rgba(11, 15, 23, 0.82);
-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+    color: #22d3ee;
+    background: rgba(11, 15, 23, 0.80);
 }
 
 .touch-btn-boost.is-depleted {
     opacity: 0.48;
-    border-color: rgba(148, 163, 184, 0.3);
     color: var(--ui3-muted);
 }
 
 .touch-btn-boost.is-shockwave-ready {
-    border-color: #d946ef;
     color: #f5d0fe;
-    box-shadow: 0 0 18px rgba(217, 70, 239, 0.45);
+    background: rgba(217, 70, 239, 0.25);
 }
 
 .touch-btn-boost.is-boosting,
 .touch-btn-boost.active {
-    background: linear-gradient(135deg, var(--ui3-cyan) 0%, var(--ui3-amber) 100%);
-    color: #ffffff;
-    border-color: #ffffff;
+    background: var(--ui3-cyan);
+    color: #0b0f17;
 }
 
 .touch-btn-boost.is-shockwave {
     background: linear-gradient(135deg, #d946ef 0%, var(--ui3-amber) 55%, var(--ui3-cyan) 100%);
     color: #ffffff;
-    border-color: #ffffff;
 }
 
 .touch-boost-track {
@@ -1223,31 +1172,13 @@ body.pseudo-fullscreen {
     display: block;
     height: 100%;
     width: 40%;
-    background: linear-gradient(90deg, var(--ui3-cyan) 0%, var(--ui3-amber) 100%);
+    background: var(--ui3-cyan);
     transition: width 0.14s ease;
 }
 
 .touch-btn-boost.is-shockwave .touch-boost-fill,
 .touch-btn-boost.is-shockwave-ready .touch-boost-fill {
-    background: linear-gradient(90deg, #d946ef 0%, var(--ui3-cyan) 100%);
-}
-
-#countdown-display.countdown-3 {
-    border-color: var(--ui3-amber);
-}
-
-#countdown-display.countdown-2 {
-    border-color: var(--ui3-gold);
-}
-
-#countdown-display.countdown-1 {
-    border-color: var(--ui3-cyan);
-    box-shadow: 0 0 36px rgba(6, 182, 212, 0.35);
-}
-
-#countdown-display.countdown-go {
-    border-color: var(--ui3-emerald);
-    box-shadow: 0 0 42px rgba(16, 185, 129, 0.45);
+    background: #d946ef;
 }
 
 #countdown-display.countdown-go #countdown-num {
@@ -1265,23 +1196,22 @@ body.pseudo-fullscreen {
 }
 
 /* =====================================================================
-   RACE SETUP MODAL (#race-setting-overlay) — STAGE SVG & WEATHER TINTS
+   EVENT SETUP STRIP & RACE SETUP FLAT METRO TILES
    ===================================================================== */
 .race-setting-launcher {
-    background: rgba(11, 15, 23, 0.50);
-    border: 1px solid rgba(255, 255, 255, 0.06);
-    border-radius: 8px;
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
+    background: rgba(255, 255, 255, 0.06);
+    border: none;
+    border-radius: 0;
     box-shadow: none;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
     cursor: pointer;
-    transition: border-color 0.14s ease, background 0.14s ease;
+    transition: background 0.12s ease;
 }
 
 .race-setting-launcher:hover,
 .race-setting-launcher:focus-visible {
-    border-color: rgba(255, 255, 255, 0.14);
-    background: rgba(17, 23, 35, 0.72);
+    background: rgba(255, 255, 255, 0.12);
     outline: none;
 }
 
@@ -1306,39 +1236,40 @@ body.pseudo-fullscreen {
 .rs-summary-gate strong { color: #34d399; }
 
 .rs-choice-card {
-    background: var(--ui3-surface-card);
-    border: 1px solid var(--ui3-hairline);
-    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.05);
+    border: none;
+    border-radius: 0;
     cursor: pointer;
-    transition: border-color 0.14s ease, background 0.14s ease, box-shadow 0.14s ease, transform 0.12s ease;
+    transition: background 0.12s ease, transform 0.1s ease, box-shadow 0.12s ease;
 }
 
 .rs-choice-card:hover {
-    border-color: rgba(255, 255, 255, 0.24);
-    transform: translateY(-1px);
+    background: rgba(255, 255, 255, 0.11);
+}
+
+.rs-choice-card:active {
+    transform: perspective(360px) rotateX(2deg) scale(0.98);
 }
 
 .rs-choice-card.is-active {
-    border-color: var(--ui3-amber);
-    background: linear-gradient(145deg, rgba(249, 115, 22, 0.18) 0%, rgba(11, 15, 23, 0.94) 100%);
-    box-shadow: 0 0 0 1px rgba(249, 115, 22, 0.35), 0 8px 22px rgba(249, 115, 22, 0.16);
+    background: rgba(249, 115, 22, 0.24);
+    box-shadow: inset 0 -3px 0 var(--ui3-amber);
 }
 
 .rs-choice-weather[data-weather-id="dusk"] {
-    background: linear-gradient(145deg, rgba(249, 115, 22, 0.18) 0%, rgba(88, 28, 87, 0.28) 52%, rgba(11, 15, 23, 0.9) 100%);
+    background: linear-gradient(145deg, rgba(249, 115, 22, 0.18) 0%, rgba(88, 28, 87, 0.28) 65%, rgba(255, 255, 255, 0.04) 100%);
 }
 
 .rs-choice-weather[data-weather-id="morning_mist"] {
-    background: linear-gradient(145deg, rgba(253, 230, 138, 0.14) 0%, rgba(56, 189, 248, 0.16) 52%, rgba(11, 15, 23, 0.9) 100%);
+    background: linear-gradient(145deg, rgba(253, 230, 138, 0.14) 0%, rgba(56, 189, 248, 0.16) 65%, rgba(255, 255, 255, 0.04) 100%);
 }
 
 .rs-choice-weather[data-weather-id="tropical_rain"] {
-    background: linear-gradient(145deg, rgba(6, 182, 212, 0.18) 0%, rgba(30, 58, 138, 0.28) 55%, rgba(11, 15, 23, 0.92) 100%);
+    background: linear-gradient(145deg, rgba(6, 182, 212, 0.18) 0%, rgba(30, 58, 138, 0.28) 65%, rgba(255, 255, 255, 0.04) 100%);
 }
 
 .rs-choice-weather.is-active {
-    border-color: var(--ui3-amber);
-    box-shadow: 0 0 0 1px rgba(249, 115, 22, 0.42), 0 8px 22px rgba(249, 115, 22, 0.18);
+    box-shadow: inset 0 -3px 0 var(--ui3-amber);
 }
 
 .ui3-stage-svg {
@@ -1360,38 +1291,36 @@ body.pseudo-fullscreen {
    STARTING GRID (#opponent-overlay), MP LOBBY & SPECTATOR BROADCAST HUD
    ===================================================================== */
 @keyframes draftPulse {
-    0%, 100% { border-color: rgba(6, 182, 212, 0.72); box-shadow: 0 0 12px rgba(6, 182, 212, 0.18); }
-    50% { border-color: rgba(249, 115, 22, 0.8); box-shadow: 0 0 16px rgba(249, 115, 22, 0.24); }
+    0%, 100% { background: rgba(6, 182, 212, 0.16); }
+    50% { background: rgba(249, 115, 22, 0.16); }
 }
 
 .opp-draft-card {
-    background: linear-gradient(145deg, var(--car-grad-a, rgba(6, 182, 212, 0.12)) 0%, rgba(11, 15, 23, 0.90) 62%, rgba(17, 23, 35, 0.86) 100%);
-    border: 1px solid var(--ui3-hairline);
-    border-top: 3px solid var(--ui3-cyan);
-    border-radius: 10px;
-    transition: border-color 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
+    background: rgba(255, 255, 255, 0.05);
+    border: none;
+    border-radius: 0;
+    transition: background 0.14s ease;
 }
 
 .opp-draft-card.is-choosing {
-    border-top-color: var(--ui3-cyan);
     animation: draftPulse 0.45s ease-in-out infinite;
 }
 
 .opp-draft-card.is-wildcard {
-    border-top-color: var(--ui3-gold);
+    background: rgba(245, 158, 11, 0.12);
 }
 
 .opp-draft-card.is-custom {
-    border-top-color: var(--ui3-amber);
+    background: rgba(249, 115, 22, 0.14);
 }
 
 .ui3-car-switcher {
     display: flex;
     align-items: center;
-    gap: 0.25rem;
-    background: rgba(11, 15, 23, 0.84);
-    border: 1px solid var(--ui3-hairline-strong);
-    border-radius: 8px;
+    gap: 0.2rem;
+    background: rgba(11, 15, 23, 0.72);
+    border: none;
+    border-radius: 0;
     padding: 2px;
 }
 
@@ -1401,23 +1330,21 @@ body.pseudo-fullscreen {
     min-width: 28px;
     min-height: 28px;
     padding: 0;
-    border-radius: 6px;
+    border-radius: 0;
 }
 
 .mp-roster-slot {
-    background: rgba(17, 23, 35, 0.82);
-    border: 1px solid var(--ui3-hairline);
-    border-left: 3px solid rgba(148, 163, 184, 0.35);
-    border-radius: 9px;
+    background: rgba(255, 255, 255, 0.05);
+    border: none;
+    border-radius: 0;
 }
 
 .mp-roster-slot.is-human {
-    border-left-color: var(--ui3-cyan);
+    background: rgba(6, 182, 212, 0.10);
 }
 
 .mp-roster-slot.is-ready {
-    border-color: rgba(16, 185, 129, 0.42);
-    border-left-color: var(--ui3-emerald);
+    background: rgba(16, 185, 129, 0.14);
 }
 
 /* Spectator Broadcast Mode: hide player driving gauges, touch controls, and math gates */
@@ -1444,32 +1371,30 @@ body.pseudo-fullscreen {
     gap: 0.45rem;
     width: 100%;
     text-align: left;
-    background: rgba(11, 15, 23, 0.86);
-    border: 1px solid var(--ui3-hairline);
-    border-left: 3px solid rgba(148, 163, 184, 0.5);
-    border-radius: 8px;
-    padding: 0.25rem 0.5rem;
+    background: rgba(11, 15, 23, 0.78);
+    border: none;
+    border-radius: 0;
+    padding: 0.28rem 0.55rem;
     cursor: pointer;
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
-    transition: border-color 0.12s ease, background 0.12s ease, transform 0.1s ease;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    transition: background 0.12s ease, transform 0.1s ease;
 }
 
 .spec-tower-row:hover {
-    border-color: var(--ui3-cyan);
-    transform: translateX(2px);
+    background: rgba(30, 41, 59, 0.9);
 }
 
 .spec-tower-row.is-focused {
-    border-color: var(--ui3-amber);
-    background: linear-gradient(90deg, rgba(249, 115, 22, 0.24) 0%, rgba(17, 23, 35, 0.92) 100%);
+    background: rgba(249, 115, 22, 0.30);
 }
 
 .a8-opp-select {
-    background: rgba(11, 15, 23, 0.88);
+    background: rgba(255, 255, 255, 0.08);
     color: var(--ui3-text);
-    border: 1px solid var(--ui3-hairline-strong);
-    border-radius: 8px;
+    border: none;
+    border-bottom: 2px solid rgba(255, 255, 255, 0.16);
+    border-radius: 0;
     font-family: var(--font-ui);
     font-size: 12px;
     font-weight: 600;
@@ -1478,12 +1403,13 @@ body.pseudo-fullscreen {
     outline: none;
     cursor: pointer;
     max-width: 100%;
-    transition: border-color 0.14s ease;
+    transition: border-color 0.14s ease, background 0.14s ease;
 }
 
 .a8-opp-select:hover,
 .a8-opp-select:focus {
-    border-color: var(--ui3-cyan);
+    background: rgba(255, 255, 255, 0.12);
+    border-bottom-color: var(--ui3-cyan);
 }
 
 .a8-opp-select option {
@@ -1492,49 +1418,38 @@ body.pseudo-fullscreen {
 }
 
 /* =====================================================================
-   SETTINGS THIN SLIDERS & FPS BADGE
+   SETTINGS THIN FLAT SLIDERS & FPS BADGE
    ===================================================================== */
 .a8-fps-badge {
-    border-left: 3px solid var(--ui3-cyan);
-    color: #67e8f9;
+    color: #22d3ee;
     line-height: 1.15;
     white-space: nowrap;
 }
 
 .a8-fps-badge.is-fps-mid {
-    border-left-color: var(--ui3-gold);
     color: #fbbf24;
 }
 
 .a8-fps-badge.is-fps-low {
-    border-left-color: var(--ui3-danger);
     color: #fb7185;
 }
 
-.a8-setting-row {
-    background: rgba(17, 23, 35, 0.72);
-    border: 1px solid var(--ui3-hairline);
-    border-radius: 10px;
-}
-
 .a8-quality-btn.is-active {
-    border-color: var(--ui3-amber);
-    background: linear-gradient(135deg, rgba(249, 115, 22, 0.24) 0%, rgba(17, 23, 35, 0.94) 100%);
+    background: var(--ui3-amber);
     color: #ffffff;
-    box-shadow: 0 0 0 1px rgba(249, 115, 22, 0.3);
 }
 
 .a8-range {
     -webkit-appearance: none;
     appearance: none;
-    height: 4px;
-    border-radius: 999px;
+    height: 3px;
+    border-radius: 0;
     background: linear-gradient(
         90deg,
         var(--ui3-cyan) 0%,
         var(--ui3-cyan) var(--range-pct, 100%),
-        rgba(255, 255, 255, 0.14) var(--range-pct, 100%),
-        rgba(255, 255, 255, 0.14) 100%
+        rgba(255, 255, 255, 0.16) var(--range-pct, 100%),
+        rgba(255, 255, 255, 0.16) 100%
     );
     border: none;
     outline: none;
@@ -1545,30 +1460,28 @@ body.pseudo-fullscreen {
 .a8-range::-webkit-slider-thumb {
     -webkit-appearance: none;
     appearance: none;
-    width: 14px;
-    height: 14px;
-    border-radius: 50%;
+    width: 10px;
+    height: 16px;
+    border-radius: 0;
     background: #ffffff;
-    border: 2px solid var(--ui3-amber);
+    border: none;
     cursor: pointer;
-    box-shadow: 0 1px 6px rgba(0, 0, 0, 0.55);
 }
 
 .a8-range::-moz-range-track {
-    height: 4px;
-    border-radius: 999px;
+    height: 3px;
+    border-radius: 0;
     background: transparent;
     border: none;
 }
 
 .a8-range::-moz-range-thumb {
-    width: 14px;
-    height: 14px;
-    border-radius: 50%;
+    width: 10px;
+    height: 16px;
+    border-radius: 0;
     background: #ffffff;
-    border: 2px solid var(--ui3-amber);
+    border: none;
     cursor: pointer;
-    box-shadow: 0 1px 6px rgba(0, 0, 0, 0.55);
 }
 
 /* =====================================================================
@@ -1580,50 +1493,45 @@ body.pseudo-fullscreen {
 }
 
 .cl-tab-btn.is-active {
-    background: rgba(6, 182, 212, 0.18);
-    border-color: rgba(6, 182, 212, 0.72);
-    color: #ffffff;
+    background: rgba(6, 182, 212, 0.24);
+    color: #22d3ee;
 }
 
 .cl-release-card {
-    background: rgba(17, 23, 35, 0.82);
-    border: 1px solid var(--ui3-hairline);
-    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.04);
+    border: none;
+    border-radius: 0;
 }
 
 .cl-badge-pill {
-    border-radius: 999px;
+    border-radius: 0;
     background: rgba(255, 255, 255, 0.08);
-    border: 1px solid var(--ui3-hairline);
+    border: none;
     color: #cbd5e1;
 }
 
 .cl-badge-pill.is-latest {
-    background: rgba(249, 115, 22, 0.18);
-    border-color: rgba(249, 115, 22, 0.55);
-    color: #fb923c;
+    background: var(--ui3-amber);
+    color: #ffffff;
 }
 
 .cl-kind-badge {
-    border-radius: 6px;
-    border: 1px solid var(--ui3-hairline);
+    border-radius: 0;
+    border: none;
 }
 
 .cl-kind-badge.is-added {
-    background: rgba(16, 185, 129, 0.15);
-    border-color: rgba(16, 185, 129, 0.45);
+    background: rgba(16, 185, 129, 0.18);
     color: #34d399;
 }
 
 .cl-kind-badge.is-improved {
-    background: rgba(6, 182, 212, 0.15);
-    border-color: rgba(6, 182, 212, 0.45);
+    background: rgba(6, 182, 212, 0.18);
     color: #22d3ee;
 }
 
 .cl-kind-badge.is-fixed {
-    background: rgba(245, 158, 11, 0.15);
-    border-color: rgba(245, 158, 11, 0.45);
+    background: rgba(245, 158, 11, 0.18);
     color: #fbbf24;
 }
 
@@ -1642,8 +1550,8 @@ body.pseudo-fullscreen {
     }
 
     #menu-overlay #app-version-badge {
-        font-size: 9px;
-        padding: 0.12rem 0.4rem;
+        font-size: 10px;
+        padding: 0.14rem 0.4rem;
     }
 
     #menu-overlay .garage-topbar .cat-tab {

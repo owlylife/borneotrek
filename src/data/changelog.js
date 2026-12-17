@@ -4,25 +4,25 @@ export const CHANGELOG_RELEASES = [
         version: '3.0',
         tag: 'VERSION 3.0',
         date: '2026-12-17',
-        title: 'MOTORSPORT UI & UX OVERHAUL (PASS 1)',
+        title: 'SIMPLISTIC METRO UI & UX OVERHAUL (PASS 1)',
         badge: 'LATEST',
         accent: '#f97316',
-        summary: 'Modern obsidian frosted glass design system with Barlow Condensed + Inter typography, single-row Garage car dock, collapsed Leaderboard drawer, SVG stage track layouts, Starting Grid car switcher, borderless HUD with radial SVG RPM/Speed arc, and streamlined Pause/Settings.',
+        summary: 'Flat 0px Metro motorsport design system with Barlow Condensed + Inter typography, borderless obsidian scrims, single-row Garage vehicle strip, collapsed Leaderboard drawer, SVG stage track layouts, Starting Grid P2-P6 switcher, radial SVG HUD speedometer, and uncluttered Settings/Multiplayer Lobby.',
         sections: [
             {
                 kind: 'Added',
                 items: [
                     {
-                        lead: 'Barlow Condensed + Inter Motorsport Design System',
-                        text: 'Paired bold italic Barlow Condensed display headers and telemetry numbers with Sentence Case Inter UI typography (tabular-nums), layered obsidian frosted surfaces (rgba(11, 15, 23, 0.78) + 14px blur), subtle 1px hairlines, Rally Amber-Orange (#f97316 -> #ea580c) primary CTAs, and Nitro Cyan (#06b6d4) accents.'
+                        lead: 'Flat 0px Metro Design System & Typography',
+                        text: 'Replaced rounded/bordered cards with sharp 0px Metro geometry, typography-driven hierarchy (bold italic Barlow Condensed display + tabular-nums Inter UI), subtle obsidian scrims, Rally Amber-Orange (#f97316 -> #ea580c) primary CTAs, and Nitro Cyan (#06b6d4) telemetry accents.'
                     },
                     {
-                        lead: 'Single-Row Garage Car Dock & Collapsed Leaderboard Drawer',
-                        text: 'Redesigned the Garage with a single-row scroll-snapping horizontal vehicle dock (◀/▶ navigation arrows), slim Event Bar above the dock, sleek right telemetry card, and an unclipped left Leaderboard drawer collapsed by default on load.'
+                        lead: 'Single-Row Vehicle Strip & Collapsed Leaderboard Drawer',
+                        text: 'Redesigned the Garage with a single-row scroll-snapping horizontal vehicle strip (◀/▶ navigation arrows), slim flat Event Setup strip, borderless right telemetry scrim, and an unclipped left Leaderboard drawer collapsed by default.'
                     },
                     {
-                        lead: 'SVG Stage Silhouettes & Atmospheric Weather Cards',
-                        text: 'Added normalized inline SVG track-layout silhouettes on all 3 Sabah stage cards, atmospheric gradient tints on weather cards, clean 1/2/3/5 lap pills, and streamlined 4 mandatory gate pack tiles without redundant select chips.'
+                        lead: 'SVG Stage Silhouettes & Atmospheric Weather Tiles',
+                        text: 'Added normalized inline SVG track-layout silhouettes on all 3 Sabah stage tiles, atmospheric gradient tints on weather tiles, clean 1/2/3/5 lap tiles, and 4 mandatory gate pack tiles without redundant select chips.'
                     },
                     {
                         lead: 'Starting Grid P2–P6 Switcher & Radial SVG Speedometer',
@@ -35,11 +35,11 @@ export const CHANGELOG_RELEASES = [
                 items: [
                     {
                         lead: 'Uncluttered In-Race HUD & Pause Utilities',
-                        text: 'Moved Audio, Fullscreen, Touch Controls, Reset Car, and Settings into the Pause modal so the top-right HUD keeps only Camera (C) and Pause (II), alongside a borderless top-left position/lap/timer readout and slim top-center Nitro/HP/Fuel bars.'
+                        text: 'Moved Audio, Fullscreen, Touch Controls, Reset Car, and Settings into the Pause modal so the top-right HUD keeps only Camera (C) and Pause (II), alongside a borderless top-left position/lap/timer readout and slim flat Nitro/HP/Fuel bars.'
                     },
                     {
-                        lead: 'Thin-Slider Settings & Multiplayer Lobby Refresh',
-                        text: 'Refined Settings audio sliders to sleek 4px cyan tracks with circular thumbs and restyled the 6-digit Multiplayer Lobby and Spectator HUD with v3.0 frosted obsidian surfaces.'
+                        lead: 'Unboxed Settings & 2-Column Multiplayer Lobby',
+                        text: 'Removed nested box-inside-box frames across Settings (thin 3px rectangular-thumb sliders) and Multiplayer Lobby (clean 2-column Create Room / Join Room layout with subtle vertical divider).'
                     }
                 ]
             },
