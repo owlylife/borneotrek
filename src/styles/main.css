@@ -1268,22 +1268,20 @@ body.pseudo-fullscreen {
    RACE SETUP MODAL (#race-setting-overlay) — STAGE SVG & WEATHER TINTS
    ===================================================================== */
 .race-setting-launcher {
-    background: var(--ui3-surface);
-    border: 1px solid var(--ui3-hairline-strong);
-    border-left: 3px solid var(--ui3-amber);
-    border-radius: 10px;
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.32);
+    background: rgba(11, 15, 23, 0.50);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 8px;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    box-shadow: none;
     cursor: pointer;
-    transition: border-color 0.14s ease, background 0.14s ease, transform 0.12s ease;
+    transition: border-color 0.14s ease, background 0.14s ease;
 }
 
 .race-setting-launcher:hover,
 .race-setting-launcher:focus-visible {
-    border-color: rgba(249, 115, 22, 0.72);
-    background: rgba(17, 23, 35, 0.9);
-    transform: translateY(-1px);
+    border-color: rgba(255, 255, 255, 0.14);
+    background: rgba(17, 23, 35, 0.72);
     outline: none;
 }
 
@@ -1291,10 +1289,10 @@ body.pseudo-fullscreen {
     display: inline-flex;
     align-items: center;
     gap: 0.35rem;
-    padding: 0.18rem 0.55rem;
-    background: rgba(255, 255, 255, 0.05);
-    border: 1px solid var(--ui3-hairline);
-    border-radius: 999px;
+    padding: 0;
+    background: transparent;
+    border: none;
+    border-radius: 0;
     font-family: var(--font-ui);
     font-variant-numeric: tabular-nums;
     font-size: 11px;
@@ -1683,8 +1681,8 @@ body.pseudo-fullscreen {
     }
 
     .rs-summary-chip {
-        padding: 0.1rem 0.4rem;
-        font-size: 9px;
+        padding: 0;
+        font-size: 10px;
     }
 
     .car-card {
