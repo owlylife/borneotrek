@@ -146,6 +146,7 @@ class BorneoUI {
         this._draftSpinStep = 0;
 
         this._spectatorMode = false;
+        this._multiplayerActive = false;
         this._spectatorCamMode = 'auto';
         this._spectatorTargetSlot = 0;
         this._mpLobbyOpen = false;
@@ -2432,6 +2433,14 @@ class BorneoUI {
     /* =====================================================================
        PROJECTOR SPECTATOR BROADCAST HUD
        ===================================================================== */
+    setMultiplayerActive(active) {
+        this._multiplayerActive = Boolean(active);
+        const restartPauseBtn = document.getElementById('btn-restart-pause');
+        if (restartPauseBtn) {
+            restartPauseBtn.classList.toggle('hidden', this._spectatorMode || this._multiplayerActive);
+        }
+    }
+
     setSpectatorMode(enabled, roomCode = '') {
         this._spectatorMode = Boolean(enabled);
         if (roomCode) {
@@ -2446,7 +2455,7 @@ class BorneoUI {
         }
         const restartPauseBtn = document.getElementById('btn-restart-pause');
         if (restartPauseBtn) {
-            restartPauseBtn.classList.toggle('hidden', this._spectatorMode);
+            restartPauseBtn.classList.toggle('hidden', this._spectatorMode || this._multiplayerActive);
         }
         if (this._spectatorMode) {
             this.hideMathPopup();

@@ -1,4 +1,4 @@
-# BORNEOTREK — Malaysian Off-Road Math Rally
+# BORNEOTREK — Malaysian Off-Road Educational Rally (Version 2.0)
 
 ## Project Root Directory
 `/home/russeljunior/.gemini/antigravity/scratch/borneotrek`
@@ -15,51 +15,56 @@
 ├── package.json            # Project metadata ("build": "python3 build.py")
 ├── PROJECT.md              # Project overview & handoff reference
 └── src/
-    ├── main.js             # Scene setup, evening lighting/fog, CubeTexture env map, camera, game loop & audio hookup
+    ├── main.js             # Multi-stage loader, weather/rain FX, camera/TV director, MP loop & audio hookup
     ├── audio/
-    │   ├── EngineSynth.js  # Zero-sample Web Audio combustion-pulse synthesizer (discrete firing pulses, DSP chain)
-    │   └── index.js        # Pure Web Audio coordinator (surface, nitro, countdown, math gate, pothole & pickup SFX)
+    │   ├── EngineSynth.js  # Zero-sample Web Audio combustion-pulse & clamped EV/hybrid inverter synth
+    │   └── index.js        # Procedural Web Audio coordinator (surface, nitro, countdown, gates, draft SFX)
     ├── data/
-    │   └── catalog.js      # Track/physics constants, surface zones, srgb() helper & 11-vehicle VEHICLE_CATALOG
+    │   ├── catalog.js      # Track/physics constants, surface zones, srgb() helper & 22-vehicle VEHICLE_CATALOG
+    │   ├── gatePacks.js    # Classroom gate packs (Junior Math, Senior Math, English Grammar, Science Y6, Off)
+    │   ├── matchmaker.js   # Smart rival matchmaker & Sabah 5-bot animated draft lineup generator
+    │   └── stages.js       # 3 Sabah stages (borneo_classic, kundasang_hillclimb, tongod_mud_trail) & weather presets
     ├── models/
-    │   └── vehicles.js     # Procedural Three.js vehicle builder (Bezier ExtrudeGeometry, Lathe tires, DRLs, physical glass)
+    │   ├── lamps.js        # Conformal OEM headlamp & tailbar CanvasTextures across all 22 vehicles
+    │   └── vehicles.js     # Procedural Three.js vehicle builder (ExtrudeGeometry, Lathe tires, DRLs, physical glass)
+    ├── net/
+    │   └── multiplayer.js  # Firebase RTDB 6-digit rooms, interpolation, rematch & auto-delete lifecycle
     ├── physics/
-    │   └── racer.js        # Racer entity: 0-100 & top-speed curves, turbo lag, fuel, 3D pothole dip & obstacle/gate collisions
+    │   └── racer.js        # Racer entity: durability, pothole/obstacle caps, repair gears, remote sync & AI
     ├── styles/
-    │   └── main.css        # Brutalist motorsport CSS (#0D0F12, #F4F1EA, #FF4D00, 0px corners, 12deg polygon dividers)
+    │   └── main.css        # Brutalist motorsport CSS (#0D0F12, #F4F1EA, #FF4D00, 0px corners, 12deg dividers)
     ├── ui/
-    │   ├── index.js        # UI controller (garage ticker, 10-block LED gauges, HUD telemetry, minimap & math popup)
-    │   └── templates.js    # Brutalist HUD, garage showcase, pause modal & finish/wrecked overlay HTML templates
+    │   ├── index.js        # UI controller (gradient car cards, animated draft, MP lobby, spectator HUD, settings)
+    │   ├── leaderboard.js  # Stage-aware Firestore + localStorage global leaderboard store
+    │   └── templates.js    # Garage, HUD, bot draft, MP lobby, spectator tower, pause, finish & settings templates
     └── world/
-        ├── textures.js     # High-res (1024x1024 / 512x512) procedural sRGB textures & fuel bottle mesh
-        └── track.js        # TrackSystem spline, Borneo evening world, literal 3D potholes, sealed MathGateSystem & particles
+        ├── textures.js     # Procedural sRGB surface textures, adaptive gate signs, fuel bottle & 3D repair gear mesh
+        └── track.js        # Stage-aware TrackSystem, weather-driven world builder with dispose(), gates & particles
 ```
 
 ---
 
-## Current Progress Summary
+## Version 2.0 Feature Summary
 
 ### 1. Modular ES Architecture & Verification Tooling
-- Refactored the standalone prototype into clean ES modules under `src/` with [build.py](file:///home/russeljunior/.gemini/antigravity/scratch/borneotrek/build.py) verifying imports/exports, balanced delimiters, unterminated block comments, and CSS braces into `dist/bundle.js`.
+- Clean ES modules under `src/` with [build.py](file:///home/russeljunior/.gemini/antigravity/scratch/borneotrek/build.py) verifying relative imports/exports, balanced delimiters, unterminated block comments, and CSS braces into `dist/bundle.js` (also syntax-checked with `node --check dist/bundle.js`).
 
-### 2. 11 Malaysian Vehicles, Specs & Physics
-- **Roster (`src/data/catalog.js`)**: Toyota Hilux 2.8 Rogue, Isuzu D-Max 3.0 X-Terrain, Mitsubishi Triton Athlete, BYD Shark 6 PHEV, Ford Ranger Wildtrak, Proton X50, Proton X70, Perodua Ativa 1.0 Turbo AV, Perodua Myvi 1.5 AV, Perodua Axia 1.0 AV, and Proton Saga 1.5 Premium — each with distinct vivid sRGB paint, real-world power/torque/weight/dimensions/tyres, fuel economy (`L/100km`), and 0–100 km/h + top-speed curves.
-- **Physics (`src/physics/racer.js`)**: Smooth spline track (`TrackSystem`) preventing terrain clipping on tight turns, wheel-dip tracking into literal 3D asphalt potholes, spatial-hashed rock/tree/pillar collision resolution, and hard lateral funnel clamping around active Math Gates so exterior bypassing is blocked.
+### 2. 22 Malaysian Vehicles, Kid-Friendly Durability & Procedural Models
+- **Roster (`src/data/catalog.js`)**: 22 Malaysian vehicles (`[01]`–`[22]`, including `BYD Sealion 7`, `GWM Tank 300`, `Omoda C9`, `Suzuki Jimny`, `Proton S70 RS`, `Honda Civic RS`, `Perodua Traz`, and `Proton X30 1.5 i-HEV`) with boosted durability (`maxHealth` 140–220, `potholeResist` 0.76–0.98) and capped pothole/obstacle HP hits plus `+30 HP` 3D repair gear pickups.
+- **Procedural 3D Vehicles (`src/models/vehicles.js`, `src/models/lamps.js`)**: Bezier-extruded bodies, concentric wheel-arch cutouts, grooved `LatheGeometry` tires, bespoke OEM conformal headlamps/lightbars, and flush `MeshPhysicalMaterial` glass.
 
-### 3. Fine-Resolution Procedural 3D Vehicles (`src/models/vehicles.js`)
-- Built without coarse `BoxGeometry` stacking (`0` boxes > `0.30m`).
-- Traces 2D `THREE.Shape` side silhouettes (`bezierCurveTo` / `quadraticCurveTo`) extruded via `THREE.ExtrudeGeometry` (`bevelSegments: 4`, `bevelSize: 0.04`, `bevelThickness: 0.04`) with triangle subdivision, inward upper-cabin tumblehome taper, and crease-aware smooth normals.
-- Concentric `absarc` semicircular wheel-arch cutouts with recessed dark inner fender drums and `TorusGeometry` flares, 28-segment grooved `LatheGeometry` tires, multi-spoke rims, brake rotors, painted calipers, radial-gradient tire contact shadows, recessed slatted grilles, `TubeGeometry` per-brand LED DRL/tail-lamp lightguides, and flush `MeshPhysicalMaterial` (`roughness: 0.08`, `clearcoat: 1.0`, `reflectivity: 0.9`) windshields/windows.
+### 3. Multi-Stage Sabah Rally, Weather Presets & World Disposal
+- **3 Sabah Stages (`src/data/stages.js`)**: `borneo_classic` (~5.5 km all-surface loop), `kundasang_hillclimb` (~4.8 km tight highland switchbacks up to 80.5 m), and `tongod_mud_trail` (~5.2 km deep red laterite/clay mud & 4 river crossings).
+- **3 Weather Presets**: `dusk`, `morning_mist`, and `tropical_rain` (storm lighting, slick grip multiplier, and quality-scaled diagonal rain streaks on `#fx-canvas`), with full GPU resource cleanup via `worldFeatures.dispose()`.
 
-### 4. Evening Borneo World, Literal 3D Potholes & Sealed Math Gates (`src/world/track.js`, `src/world/textures.js`)
-- Golden-dusk sky dome with stars, low evening sun, twilight `FogExp2`, `CubeTexture` dusk reflection map, dynamic player headlights, and 2048px shadows.
-- High-resolution (`1024x1024` / `512x512`) sRGB surface textures for pothole asphalt, Sabah red dirt, highland gravel, and flowing river crossings.
-- Literal sunken 3D asphalt pothole craters with rainwater puddle discs and broken asphalt chunks, plus angled orange/white chevron barrier wings and solid colliders sealing the outside of every Math Gate.
+### 4. Classroom Quiz Gates, Smart Bot Draft & Audio Synth
+- **Classroom Gate Packs (`src/data/gatePacks.js`)**: `math_junior`, `math_senior`, `english_grammar`, `science_y6`, and `off` with auto-scaling/wrapping 3D lane signs, `+25%` reading lead time on text packs, `0 HP` speed-penalty wrong answers, and post-race Missed Gates review.
+- **Animated 5-Bot Draft (`src/data/matchmaker.js`)**: Smart rival matchmaking (`MATCHED` vs `WILDCARD`), Sabah rival tags, manual overrides, and draft audio ticks.
+- **Procedural Web Audio (`src/audio/`)**: Discrete 4-stroke combustion pulses, turbo/diesel DSP, and warm clamped EV/Hybrid inverter whine.
 
-### 5. Brutalist Motorsport UI (`src/styles/main.css`, `src/ui/templates.js`, `src/ui/index.js`)
-- Zero `backdrop-filter: blur()`, zero `border-radius > 0px`, zero soft drop shadows, and zero glowing gradient borders.
-- Matte `#0D0F12`, `#F4F1EA`, and `#FF4D00` blocks with `12deg` `clip-path: polygon(...)` dividers, discrete 10-block LED tick gauges in both garage and HUD, a full-bleed live bottom spec ticker-tape strip (`01`–`11`), 360° drag-to-spin garage showcase, and an unobstructed bottom-center `#math-popup`.
+### 5. 6-Digit Online Multiplayer & Projector Spectator TV Mode
+- **Firebase RTDB (`src/net/multiplayer.js`)**: Auto-generated 6-digit rooms (`100000`–`999999`), AI bot backfill up to 6 cars, 18 Hz state broadcast with snapshot interpolation/dead-reckoning, one instant host rematch, and automatic post-race room deletion.
+- **Projector Spectator Broadcast Mode**: Teacher `HOST AS SPECTATOR` option with F1-style clickable standings tower, giant 6-digit room code badge, and `TV AUTO` / `HELI CAM` / `DRIVER CAM` (`1`–`6` hotkeys).
 
-### 6. Procedural Web Audio Combustion Synthesizer (`src/audio/EngineSynth.js`, `src/audio/index.js`)
-- 100% procedural native Web Audio API (no external samples, no Tone.js, no continuous sawtooth/square engine oscillators).
-- `AudioWorkletNode` (`BorneoCombustionProcessor` via inline `Blob` URL with `ScriptProcessorNode` fallback) computing discrete 4-stroke firing pulses `(RPM / 60) * (cylinders / 2)` Hz with cycle-to-cycle jitter, per-car profiles (3-cyl/I4 VVT-i rasp + lift-off BOV chirp, X50/X70 turbo whistle + 7DCT shift torque-cut dips, Ranger/D-Max/Hilux/Triton diesel clatter + low-end rumble, Shark 6 EV inverter whine + 1.5T pulses), `WaveShaperNode` soft-clipping, throttle-modulated low-pass `BiquadFilterNode`, and stereo procedural `ConvolverNode` IR.
+### 6. Brutalist Motorsport UI & Graphics/Audio Settings
+- `Version 2.0` garage with diagonal gradient SVG car cards, Stage/Weather pills, Asphalt 8 tap-to-steer + Boost/Brake touch controls, stage-aware Firestore leaderboard, and live Graphics (`LOW / MEDIUM / HIGH`, Shadows, FPS) + Audio Settings accessible from Garage, HUD, and Pause.

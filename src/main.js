@@ -294,9 +294,11 @@ function bootBorneoTrek() {
     const camera = new THREE.PerspectiveCamera(66, initViewport.width / initViewport.height, 0.4, 3400);
 
     const hemiLight = new THREE.HemisphereLight(srgb(0xa78bfa), srgb(0x166534), 0.95);
+    hemiLight.userData.lightRole = 'hemi';
     scene.add(hemiLight);
 
     const sunLight = new THREE.DirectionalLight(srgb(0xffa45b), 1.95);
+    sunLight.userData.lightRole = 'sun';
     sunLight.castShadow = true;
     sunLight.shadow.mapSize.width = isTouch ? 1024 : 2048;
     sunLight.shadow.mapSize.height = isTouch ? 1024 : 2048;
@@ -312,6 +314,7 @@ function bootBorneoTrek() {
     scene.add(sunLight.target);
 
     const fillLight = new THREE.DirectionalLight(srgb(0x818cf8), 0.58);
+    fillLight.userData.lightRole = 'fill';
     fillLight.position.set(-180, 75, 220);
     scene.add(fillLight);
 
@@ -503,7 +506,9 @@ function bootBorneoTrek() {
                 renderer,
                 camera,
                 scene,
+                hemiLight,
                 sunLight,
+                fillLight,
                 isTouch: isTouchDevice()
             });
             if (gfxResult && Number.isFinite(gfxResult.dprCap)) {
@@ -963,11 +968,16 @@ function bootBorneoTrek() {
             if (!roomState) {
                 unbindMpRoomUpdates();
                 lastMpStartAt = 0;
+                if (typeof ui.setMultiplayerActive === 'function') {
+                    ui.setMultiplayerActive(false);
+                }
                 if (typeof ui.updateMultiplayerLobby === 'function') {
                     ui.updateMultiplayerLobby(null);
                 }
                 if (gameState === 'MENU' && typeof ui.setMultiplayerError === 'function') {
                     ui.setMultiplayerError('Room closed by host');
+                } else if (gameState === 'RACING' || gameState === 'COUNTDOWN') {
+                    ui.showEventBanner('HOST CLOSED ROOM · FINISHING SOLO', 'text-amber-300', 'border-amber-400');
                 }
                 return;
             }
@@ -1002,7 +1012,7 @@ function bootBorneoTrek() {
             if (roomState.status === 'racing' && Number.isFinite(roomState.startAt) && roomState.startAt > lastMpStartAt) {
                 const isRematch = lastMpStartAt > 0;
                 lastMpStartAt = roomState.startAt;
-                if (isRematch && !multiplayerSession.isSpectatorHost() && typeof multiplayerSession.resetLocalPlayerForRematch === 'function') {
+                if (isRematch && !multiplayerSession.isSpectatorHost() && !multiplayerSession.isHost() && typeof multiplayerSession.resetLocalPlayerForRematch === 'function') {
                     multiplayerSession.resetLocalPlayerForRematch().catch(() => {});
                 }
                 startMultiplayerRace(roomState);
@@ -1105,6 +1115,9 @@ function bootBorneoTrek() {
         gameState = 'COUNTDOWN';
         gameCanvas.style.cursor = 'default';
 
+        if (typeof ui.setMultiplayerActive === 'function') {
+            ui.setMultiplayerActive(true);
+        }
         if (typeof ui.setSpectatorMode === 'function') {
             ui.setSpectatorMode(isSpectatorMode, multiplayerSession.getRoomCode());
         }
@@ -1116,8 +1129,14 @@ function bootBorneoTrek() {
             unbindMpRoomUpdates();
             multiplayerSession.leaveRoom().catch(() => {});
         }
+        if (typeof ui.updateMultiplayerLobby === 'function') {
+            ui.updateMultiplayerLobby(null);
+        }
         isSpectatorMode = false;
         lastMpStartAt = 0;
+        if (typeof ui.setMultiplayerActive === 'function') {
+            ui.setMultiplayerActive(false);
+        }
         if (typeof ui.setSpectatorMode === 'function') {
             ui.setSpectatorMode(false);
         }
@@ -1182,10 +1201,13 @@ function bootBorneoTrek() {
 
         if (multiplayerSession.isActive()) {
             unbindMpRoomUpdates();
-            if (multiplayerSession.isHost()) {
-                multiplayerSession.closeRoomAfterRace(true);
-            }
             multiplayerSession.leaveRoom().catch(() => {});
+        }
+        if (typeof ui.updateMultiplayerLobby === 'function') {
+            ui.updateMultiplayerLobby(null);
+        }
+        if (typeof ui.setMultiplayerActive === 'function') {
+            ui.setMultiplayerActive(false);
         }
         if (typeof ui.setSpectatorMode === 'function') {
             ui.setSpectatorMode(false);
@@ -1252,6 +1274,7 @@ function bootBorneoTrek() {
     function onPlayerFinished() {
         if (gameState !== 'RACING') return;
         gameState = 'FINISHED';
+        ui.setScreen('FINISHED');
         resetAllInputs();
         mathGates.reset();
         audio.playCountdown(true);
@@ -1287,6 +1310,7 @@ function bootBorneoTrek() {
     function onPlayerWrecked() {
         if (gameState !== 'RACING') return;
         gameState = 'WRECKED';
+        ui.setScreen('WRECKED');
         if (playerRacer) playerRacer.wrecked = true;
         resetAllInputs();
         mathGates.reset();
@@ -1295,6 +1319,14 @@ function bootBorneoTrek() {
             playerRacer.finished = true;
             playerRacer.finishTime = raceTime;
             broadcastFinishedIfMp();
+            if (multiplayerSession.isHost() && !mpRoomClosedForRace) {
+                const remoteHumans = racers.filter(r => r.isRemoteHuman);
+                const allRemotesDone = remoteHumans.length === 0 || remoteHumans.every(r => r.finished);
+                if (allRemotesDone) {
+                    mpRoomClosedForRace = true;
+                    multiplayerSession.closeRoomAfterRace(false);
+                }
+            }
         }
         ui.populateEndStats({
             subtitle: 'CAR HEALTH REACHED 0%',
@@ -1317,6 +1349,7 @@ function bootBorneoTrek() {
     function onPlayerOutOfFuel() {
         if (gameState !== 'RACING') return;
         gameState = 'WRECKED';
+        ui.setScreen('WRECKED');
         if (playerRacer) playerRacer.wrecked = true;
         resetAllInputs();
         mathGates.reset();
@@ -1325,6 +1358,14 @@ function bootBorneoTrek() {
             playerRacer.finished = true;
             playerRacer.finishTime = raceTime;
             broadcastFinishedIfMp();
+            if (multiplayerSession.isHost() && !mpRoomClosedForRace) {
+                const remoteHumans = racers.filter(r => r.isRemoteHuman);
+                const allRemotesDone = remoteHumans.length === 0 || remoteHumans.every(r => r.finished);
+                if (allRemotesDone) {
+                    mpRoomClosedForRace = true;
+                    multiplayerSession.closeRoomAfterRace(false);
+                }
+            }
         }
         ui.populateEndStats({
             subtitle: 'TANK EMPTY — COLLECT FUEL BOTTLES!',
@@ -1647,7 +1688,7 @@ function bootBorneoTrek() {
             } else {
                 ui.updateHUD({ playerRacer, racers, track, totalLaps, raceTime, playerRank: getPlayerRank() });
             }
-        } else if (gameState === 'RACING' || gameState === 'FINISHED' || (gameState === 'PAUSED' && multiplayerSession.isActive())) {
+        } else if (gameState === 'RACING' || gameState === 'FINISHED' || ((gameState === 'PAUSED' || gameState === 'WRECKED') && multiplayerSession.isActive())) {
             const mpActive = multiplayerSession.isActive();
             if (mpActive) {
                 const remoteMap = multiplayerSession.getRemoteStates(Date.now());
@@ -1666,10 +1707,10 @@ function bootBorneoTrek() {
             const physSteps = Math.min(3, Math.max(1, Math.ceil(dt / MAX_PHYS_DT)));
             const physDt = dt / physSteps;
             for (let step = 0; step < physSteps; step++) {
-                if (gameState === 'RACING' || (gameState === 'PAUSED' && mpActive)) raceTime += physDt;
+                if (gameState === 'RACING' || ((gameState === 'PAUSED' || gameState === 'WRECKED') && mpActive)) raceTime += physDt;
 
                 for (let i = 0; i < racers.length; i++) {
-                    if (!racers[i].isRemoteHuman) {
+                    if (!racers[i].isRemoteHuman && !(gameState === 'WRECKED' && racers[i] === playerRacer)) {
                         racers[i].update(physDt, input, worldFeatures, particles, racers, totalLaps, raceTime, mathGates, gameState, weatherGripMult);
                     }
                 }
@@ -1694,7 +1735,7 @@ function bootBorneoTrek() {
                     });
                 }
 
-                if (gameState === 'FINISHED' && multiplayerSession.isHost() && !mpRoomClosedForRace) {
+                if ((gameState === 'FINISHED' || gameState === 'WRECKED') && multiplayerSession.isHost() && !mpRoomClosedForRace) {
                     const remoteHumans = racers.filter(r => r.isRemoteHuman);
                     const allRemotesDone = remoteHumans.length === 0 || remoteHumans.every(r => r.finished);
                     mpHostFinishWaitTimer += dt;
@@ -1767,7 +1808,7 @@ function bootBorneoTrek() {
                     airborneTime: 0,
                     spec: focusRacer.spec,
                     dt,
-                    active: gameState === 'RACING' || (gameState === 'PAUSED' && mpActive)
+                    active: gameState !== 'WRECKED' && (gameState === 'RACING' || (gameState === 'PAUSED' && mpActive))
                 });
             }
         } else if (gameState === 'WRECKED') {
@@ -2195,6 +2236,9 @@ function bootBorneoTrek() {
                 await multiplayerSession.closeRoomAfterRace(true).catch(() => {});
             }
             await multiplayerSession.leaveRoom().catch(() => {});
+            if (typeof ui.setMultiplayerActive === 'function') {
+                ui.setMultiplayerActive(false);
+            }
             if (typeof ui.setSpectatorMode === 'function') {
                 ui.setSpectatorMode(false);
             }

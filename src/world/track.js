@@ -200,11 +200,25 @@ export function buildBorneoWorld(scene, track, stageConfig = null, weatherConfig
         if ((!hemi || !sun || !fill) && targetScene && typeof targetScene.traverse === 'function') {
             targetScene.traverse(obj => {
                 if (!obj) return;
+                const role = obj.userData && obj.userData.lightRole;
+                if (role === 'hemi' && !hemi) {
+                    hemi = obj;
+                    return;
+                }
+                if (role === 'sun' && !sun) {
+                    sun = obj;
+                    return;
+                }
+                if (role === 'fill' && !fill) {
+                    fill = obj;
+                    return;
+                }
                 if (!hemi && obj.isHemisphereLight) {
                     hemi = obj;
                 } else if (obj.isDirectionalLight) {
-                    if (obj.castShadow && !sun) sun = obj;
-                    else if (!obj.castShadow && !fill) fill = obj;
+                    if (obj === sun || obj === fill) return;
+                    if (!sun && (obj.castShadow || role === 'sun')) sun = obj;
+                    else if (!fill && role !== 'sun') fill = obj;
                 }
             });
         }
@@ -271,11 +285,11 @@ export function buildBorneoWorld(scene, track, stageConfig = null, weatherConfig
     sunGroup.lookAt(trackCenterX, 0, trackCenterZ);
     const sunCore = new THREE.Mesh(
         new THREE.CircleGeometry(135, 36),
-        new THREE.MeshBasicMaterial({ color: (weatherCfg && weatherCfg.sunColor) || 0xffedd5, fog: false })
+        new THREE.MeshBasicMaterial({ color: srgb((weatherCfg && weatherCfg.sunColor) || 0xffedd5), fog: false })
     );
     const sunHalo = new THREE.Mesh(
         new THREE.CircleGeometry(280, 36),
-        new THREE.MeshBasicMaterial({ color: (weatherCfg && weatherCfg.skyHorizon) || 0xf97316, transparent: true, opacity: 0.34, blending: THREE.AdditiveBlending, fog: false, depthWrite: false })
+        new THREE.MeshBasicMaterial({ color: srgb((weatherCfg && weatherCfg.skyHorizon) || 0xf97316), transparent: true, opacity: 0.34, blending: THREE.AdditiveBlending, fog: false, depthWrite: false })
     );
     sunHalo.position.z = -5;
     sunGroup.add(sunHalo, sunCore);
@@ -512,14 +526,20 @@ export function buildBorneoWorld(scene, track, stageConfig = null, weatherConfig
         }
     });
 
-    // Continuous gently sloped 5.2m rally shoulder + outer mountain embankment skirts (grounded even at 50m summits!)
+    let maxTrackY = 0;
+    for (let i = 0; i < track.frames.length; i++) {
+        if (track.frames[i].pos.y > maxTrackY) maxTrackY = track.frames[i].pos.y;
+    }
+    const outerSkirtDrop = Math.max(48.0, Math.ceil(maxTrackY + 12));
+
+    // Continuous gently sloped 5.2m rally shoulder + outer mountain embankment skirts (grounded even at 80m summits!)
     const mountainSlopeMat = new THREE.MeshStandardMaterial({ map: vergeTex, color: srgb(0x166534), roughness: 0.94, side: THREE.DoubleSide });
     buildSectionRibbon(0, TRACK_SAMPLES, -HALF_ROAD - 5.2, -HALF_ROAD, -0.38, 0.0, 1.2, 0.24, grassVergeMat);
     buildSectionRibbon(0, TRACK_SAMPLES, HALF_ROAD, HALF_ROAD + 5.2, 0.0, -0.38, 1.2, 0.24, grassVergeMat);
     buildSectionRibbon(0, TRACK_SAMPLES, -HALF_ROAD - 16, -HALF_ROAD - 5.2, -5.5, -0.38, 2.0, 0.20, grassVergeMat);
     buildSectionRibbon(0, TRACK_SAMPLES, HALF_ROAD + 5.2, HALF_ROAD + 16, -0.38, -5.5, 2.0, 0.20, grassVergeMat);
-    buildSectionRibbon(0, TRACK_SAMPLES, -HALF_ROAD - 56, -HALF_ROAD - 16, -48.0, -5.5, 4.0, 0.16, mountainSlopeMat);
-    buildSectionRibbon(0, TRACK_SAMPLES, HALF_ROAD + 16, HALF_ROAD + 56, -5.5, -48.0, 4.0, 0.16, mountainSlopeMat);
+    buildSectionRibbon(0, TRACK_SAMPLES, -HALF_ROAD - 56, -HALF_ROAD - 16, -outerSkirtDrop, -5.5, 4.0, 0.16, mountainSlopeMat);
+    buildSectionRibbon(0, TRACK_SAMPLES, HALF_ROAD + 16, HALF_ROAD + 56, -5.5, -outerSkirtDrop, 4.0, 0.16, mountainSlopeMat);
     buildSectionRibbon(0, TRACK_SAMPLES, -HALF_ROAD - 1.2, -HALF_ROAD, -0.082, 0.005, 1, 0.22, embankmentMat);
     buildSectionRibbon(0, TRACK_SAMPLES, HALF_ROAD, HALF_ROAD + 1.2, 0.005, -0.082, 1, 0.22, embankmentMat);
 
@@ -529,7 +549,7 @@ export function buildBorneoWorld(scene, track, stageConfig = null, weatherConfig
         const off = absLat - HALF_ROAD;
         if (off <= 5.2) return -(off / 5.2) * 0.38;
         if (off <= 16.0) return -0.38 - ((off - 5.2) / 10.8) * (5.5 - 0.38);
-        return -5.5 - (Math.min(off - 16.0, 40.0) / 40.0) * (48.0 - 5.5);
+        return -5.5 - (Math.min(off - 16.0, 40.0) / 40.0) * (outerSkirtDrop - 5.5);
     };
 
     // Solid obstacle registry + 2D spatial hash grid
@@ -1128,7 +1148,7 @@ export function buildBorneoWorld(scene, track, stageConfig = null, weatherConfig
         });
     }
 
-    const defaultSceneBackground = scene ? scene.background : null;
+    const defaultSceneBackground = null;
     const defaultSkyVisible = skyDome.visible;
     const defaultSunVisible = sunGroup.visible;
     const fullCanopy2Count = tIdx;

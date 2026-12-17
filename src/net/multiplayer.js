@@ -25,6 +25,7 @@ const MP_BROADCAST_INTERVAL_MS = 55;
 const MP_INTERP_DELAY_MS = 90;
 const MP_MAX_DEAD_RECKON_S = 0.45;
 const MP_ROOM_CLOSE_DELAY_MS = 12000;
+const MP_REMATCH_IDLE_CLOSE_MS = 60000;
 const MP_MAX_PLAYERS = 6;
 const MP_DEFAULT_CAR_ID = 'toyota_hilux_rogue';
 const MP_DEFAULT_DRIVER_NAME = 'SABAH_RACER';
@@ -142,6 +143,8 @@ class MpMultiplayerSession {
         this._isHost = false;
         this._spectatorHost = false;
         this._rematchUsed = false;
+        this._lastSeenStartAt = 0;
+        this._raceMinTs = 0;
         this._roomState = null;
 
         this._roomUnsub = null;
@@ -210,6 +213,8 @@ class MpMultiplayerSession {
         this._isHost = false;
         this._spectatorHost = false;
         this._rematchUsed = false;
+        this._lastSeenStartAt = 0;
+        this._raceMinTs = 0;
         this._roomState = null;
         this._roomDisconnect = null;
         this._playerDisconnect = null;
@@ -235,6 +240,15 @@ class MpMultiplayerSession {
             if (id === this._playerId) continue;
             activeIds.add(id);
             const norm = mpNormalizeRemotePlayer(players[id]);
+            if (
+                this._roomState
+                && this._roomState.status === 'racing'
+                && this._raceMinTs > 0
+                && norm.ts < this._raceMinTs
+                && (norm.finished || norm.s > 25)
+            ) {
+                continue;
+            }
             let buf = this._remoteBuffers.get(id);
             if (!buf) {
                 buf = [];
@@ -242,7 +256,7 @@ class MpMultiplayerSession {
             }
             const last = buf.length ? buf[buf.length - 1] : null;
             const isRematchReset = Boolean(
-                last && ((last.finished && !norm.finished) || (norm.lap < last.lap))
+                last && ((last.finished && !norm.finished) || (norm.lap < last.lap) || (last.s - norm.s > 25))
             );
             if (isRematchReset) {
                 buf.length = 0;
@@ -307,6 +321,11 @@ class MpMultiplayerSession {
             this._roomState = normalizedRoom;
             this._isHost = normalizedRoom.hostId === this._playerId;
             this._spectatorHost = Boolean(normalizedRoom.spectatorHost) && this._isHost;
+            if (normalizedRoom.status === 'racing' && normalizedRoom.startAt > this._lastSeenStartAt) {
+                this._lastSeenStartAt = normalizedRoom.startAt;
+                this._raceMinTs = Date.now() - 1200;
+                this._remoteBuffers.clear();
+            }
             this._ingestRemotePlayers(normalizedRoom.players);
             this._notifyRoomListeners(this.getRoomState());
         }, () => {
@@ -551,6 +570,7 @@ class MpMultiplayerSession {
             await rtdbMod.update(roomRef, { status: 'finished' });
         } catch (_) {}
 
+        const delayMs = this._rematchUsed ? MP_ROOM_CLOSE_DELAY_MS : MP_REMATCH_IDLE_CLOSE_MS;
         this._closeRoomTimer = setTimeout(() => {
             this._closeRoomTimer = null;
             if (!this._rtdb || this._roomCode !== code) return;
@@ -559,7 +579,7 @@ class MpMultiplayerSession {
                 const p = curMod.remove(curMod.ref(curDb, `rooms/${code}`));
                 if (p && typeof p.catch === 'function') p.catch(() => {});
             } catch (_) {}
-        }, MP_ROOM_CLOSE_DELAY_MS);
+        }, delayMs);
 
         return true;
     }
@@ -633,6 +653,8 @@ class MpMultiplayerSession {
         }
 
         const startAt = Date.now() + 3400;
+        this._raceMinTs = Date.now() - 1000;
+        this._lastSeenStartAt = startAt;
         const roomRef = rtdbMod.ref(db, `rooms/${this._roomCode}`);
         await mpWithTimeout(
             rtdbMod.update(roomRef, { status: 'racing', startAt }),
@@ -689,6 +711,8 @@ class MpMultiplayerSession {
         const { db, rtdbMod } = this._rtdb;
         const roomRef = rtdbMod.ref(db, `rooms/${this._roomCode}`);
         const startAt = Date.now() + 3400;
+        this._raceMinTs = Date.now() - 1000;
+        this._lastSeenStartAt = startAt;
         await mpWithTimeout(
             rtdbMod.update(roomRef, { status: 'racing', startAt }),
             MP_OP_TIMEOUT_MS,
@@ -752,22 +776,28 @@ class MpMultiplayerSession {
             const buf = this._remoteBuffers.get(id);
             if (!buf || buf.length === 0) {
                 const fallback = mpNormalizeRemotePlayer(players[id]);
+                const isStalePreRematch = Boolean(
+                    this._roomState.status === 'racing'
+                    && this._raceMinTs > 0
+                    && fallback.ts < this._raceMinTs
+                    && (fallback.finished || fallback.s > 25)
+                );
                 out[id] = {
                     id,
                     driverName: fallback.driverName,
                     carId: fallback.carId,
                     ready: fallback.ready,
-                    s: fallback.s,
-                    lat: fallback.lat,
-                    lateral: fallback.lat,
-                    spd: fallback.spd,
-                    speed: fallback.spd,
-                    yaw: fallback.yaw,
-                    nitro: fallback.nitro,
-                    nitroState: fallback.nitro,
-                    lap: fallback.lap,
-                    finished: fallback.finished,
-                    finishTime: fallback.finishTime,
+                    s: isStalePreRematch ? 0 : fallback.s,
+                    lat: isStalePreRematch ? 0 : fallback.lat,
+                    lateral: isStalePreRematch ? 0 : fallback.lat,
+                    spd: isStalePreRematch ? 0 : fallback.spd,
+                    speed: isStalePreRematch ? 0 : fallback.spd,
+                    yaw: isStalePreRematch ? 0 : fallback.yaw,
+                    nitro: isStalePreRematch ? 0 : fallback.nitro,
+                    nitroState: isStalePreRematch ? 0 : fallback.nitro,
+                    lap: isStalePreRematch ? 1 : fallback.lap,
+                    finished: isStalePreRematch ? false : fallback.finished,
+                    finishTime: isStalePreRematch ? 0 : fallback.finishTime,
                     ts: fallback.ts,
                     stale: false
                 };
