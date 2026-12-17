@@ -151,34 +151,71 @@ export function getCarCardThumbSvg(vehicle, className = 'car-thumb-svg') {
     </svg>`;
 }
 
-function uiBuildStagePillsHtml() {
+function uiBuildRaceStageCardsHtml() {
     const list = Array.isArray(SABAH_STAGES) && SABAH_STAGES.length
         ? SABAH_STAGES
         : [
-            { id: 'borneo_classic', shortName: 'BORNEO LOOP', name: 'BORNEO CLASSIC' },
-            { id: 'kundasang_hillclimb', shortName: 'KUNDASANG', name: 'KUNDASANG HILLCLIMB' },
-            { id: 'tongod_mud_trail', shortName: 'TONGOD MUD', name: 'TONGOD MUD TRAIL' }
+            { id: 'borneo_classic', shortName: 'CLASSIC', name: 'BORNEO CLASSIC LOOP', badge: '5.5 KM ALL-SURFACE', description: 'Kota Kinabalu coastal tarmac, Crocker scree gravel & 3 river fords.' },
+            { id: 'kundasang_hillclimb', shortName: 'KUNDASANG', name: 'KUNDASANG HIGHLAND CLIMB', badge: '4.8 KM HILLCLIMB', description: 'Tight Kinabalu switchbacks climbing 80 m above sea level.' },
+            { id: 'tongod_mud_trail', shortName: 'TONGOD MUD', name: 'TONGOD TIMBER MUD TRAIL', badge: '5.2 KM 4X4 MUD', description: 'Deep red laterite clay ruts, dense boulders & 4 river crossings.' }
         ];
     return list.map((s, i) => `
-        <button type="button" data-stage-id="${s.id}" title="${s.name || s.shortName}" class="a8-pill-btn ${i === 0 ? 'is-active' : ''}">
-            <span class="a8-unskew">${s.shortName || s.name}</span>
+        <button type="button" data-stage-id="${s.id}" aria-pressed="${i === 0 ? 'true' : 'false'}" class="rs-choice-card rs-choice-stage ${i === 0 ? 'is-active' : ''} p-2.5 sm:p-3 text-left flex flex-col justify-between gap-1.5">
+            <div class="flex items-center justify-between gap-1.5 w-full">
+                <span class="font-mono-tech text-[9px] font-extrabold text-[#ff4d00] tracking-wider uppercase">${s.badge || 'SABAH STAGE'}</span>
+                <span class="rs-selected-chip font-mono-tech text-[8px] font-black px-1.5 py-0.5 uppercase">${i === 0 ? 'SELECTED' : 'SELECT'}</span>
+            </div>
+            <div class="font-display italic text-xs sm:text-sm font-black text-white tracking-wide uppercase leading-tight">
+                ${s.name || s.shortName}
+            </div>
+            <p class="rs-card-desc font-mono-tech text-[9px] text-[#8b9bb4] leading-snug">
+                ${s.description || ''}
+            </p>
         </button>
     `).join('');
 }
 
-function uiBuildWeatherPillsHtml() {
+function uiBuildRaceWeatherCardsHtml() {
     const list = Array.isArray(WEATHER_PRESETS) && WEATHER_PRESETS.length
         ? WEATHER_PRESETS
         : [
-            { id: 'dusk', shortName: 'DUSK', name: 'GOLDEN DUSK' },
-            { id: 'morning_mist', shortName: 'MIST', name: 'MORNING MIST' },
-            { id: 'tropical_rain', shortName: 'RAIN', name: 'TROPICAL RAIN' }
+            { id: 'dusk', shortName: 'DUSK', name: 'BORNEO GOLDEN DUSK', gripMult: 1.0, rainEnabled: false },
+            { id: 'morning_mist', shortName: 'MIST', name: 'KINABALU MORNING MIST', gripMult: 0.94, rainEnabled: false },
+            { id: 'tropical_rain', shortName: 'RAIN', name: 'SABAH TROPICAL MONSOON', gripMult: 0.80, rainEnabled: true }
         ];
-    return list.map((w, i) => `
-        <button type="button" data-weather-id="${w.id}" title="${w.name || w.shortName}" class="a8-pill-btn a8-pill-cyan ${i === 0 ? 'is-active' : ''}">
-            <span class="a8-unskew">${w.shortName || w.name}</span>
+    return list.map((w, i) => {
+        const gripPct = Math.round((Number(w.gripMult) || 1.0) * 100);
+        const cond = w.rainEnabled ? 'MONSOON RAIN' : (w.id === 'morning_mist' ? 'COOL MIST' : 'CLEAR DUSK');
+        return `
+        <button type="button" data-weather-id="${w.id}" aria-pressed="${i === 0 ? 'true' : 'false'}" class="rs-choice-card rs-choice-weather ${i === 0 ? 'is-active' : ''} p-2.5 sm:p-3 text-left flex flex-col justify-between gap-1.5">
+            <div class="flex items-center justify-between gap-1.5 w-full">
+                <span class="font-mono-tech text-[9px] font-extrabold text-[#00e5ff] tracking-wider uppercase">${gripPct}% GRIP · ${cond}</span>
+                <span class="rs-selected-chip font-mono-tech text-[8px] font-black px-1.5 py-0.5 uppercase">${i === 0 ? 'SELECTED' : 'SELECT'}</span>
+            </div>
+            <div class="font-display italic text-xs sm:text-sm font-black text-white tracking-wide uppercase leading-tight">
+                ${w.name || w.shortName}
+            </div>
         </button>
-    `).join('');
+        `;
+    }).join('');
+}
+
+function uiBuildRaceLapsCardsHtml() {
+    const choices = [
+        { laps: 1, tag: 'SPRINT' },
+        { laps: 2, tag: 'SHORT' },
+        { laps: 3, tag: 'STANDARD' },
+        { laps: 5, tag: 'ENDURANCE' }
+    ];
+    return choices.map(c => {
+        const isDef = c.laps === 3;
+        return `
+        <button type="button" data-race-laps="${c.laps}" aria-pressed="${isDef ? 'true' : 'false'}" class="rs-choice-card rs-choice-laps ${isDef ? 'is-active' : ''} px-2.5 py-2 sm:py-2.5 text-center flex flex-col items-center justify-center gap-0.5">
+            <span class="font-display italic text-sm sm:text-base font-black text-white tracking-wider leading-none">${c.laps} ${c.laps === 1 ? 'LAP' : 'LAPS'}</span>
+            <span class="font-mono-tech text-[8px] sm:text-[9px] font-extrabold text-[#ffb300] tracking-widest uppercase">${c.tag}</span>
+        </button>
+        `;
+    }).join('');
 }
 
 function uiBuildGatePackPillsHtml() {
@@ -583,18 +620,12 @@ export function getUITemplate() {
                 </button>
             </div>
 
-            <!-- Compact Icon Toggles: Leaderboard, Laps, Auto-Gas, Audio Mute, Fullscreen, Settings -->
+            <!-- Compact Icon Toggles: Leaderboard, Auto-Gas, Audio Mute, Fullscreen, Settings -->
             <div class="garage-topbar-toggles flex items-center gap-1.5 order-2 sm:order-3">
                 <button id="toggle-leaderboard" title="Track Leaderboard" class="a8-btn px-2 sm:px-2.5 py-1.5 text-[10px] sm:text-[11px]">
                     <span class="a8-unskew">
                         <span class="text-[#ffb300]">${ICONS.trophy}</span>
                         <span class="hidden sm:inline font-mono-tech">RANKS</span>
-                    </span>
-                </button>
-                <button id="toggle-laps" title="Lap Count" class="a8-btn px-2 sm:px-2.5 py-1.5 text-[10px] sm:text-[11px]">
-                    <span class="a8-unskew">
-                        <span class="text-[#ffb300]">${ICONS.flag}</span>
-                        <span id="laps-label" class="font-mono-tech">3L</span>
                     </span>
                 </button>
                 <button id="toggle-auto" title="Auto-Gas" class="a8-btn is-active px-2 sm:px-2.5 py-1.5 text-[10px] sm:text-[11px]">
@@ -785,28 +816,36 @@ export function getUITemplate() {
             </div>
         </div>
 
-        <!-- BOTTOM STAGE/WEATHER SELECTOR + 22-CAR 2-TIER SELECTOR GRID -->
+        <!-- BOTTOM RACE SETTING LAUNCHER + 22-CAR 2-TIER SELECTOR GRID -->
         <div class="garage-selector-bar pointer-events-auto px-2 sm:px-4 pt-1.5 pb-2 flex flex-col gap-1.5">
-            <!-- Compact STAGE & WEATHER Selector Bar -->
-            <div id="garage-stage-weather-bar" class="flex flex-wrap items-center justify-between gap-1.5 px-1 sm:px-2">
-                <div class="flex items-center gap-1.5 min-w-0">
-                    <span class="flex items-center gap-1 font-display text-[9px] font-extrabold tracking-wider text-[#ff4d00] shrink-0">
-                        ${ICONS.map}
-                        <span>STAGE</span>
+            <!-- Bold, Unmistakable RACE SETTING Launcher Bar (Stage + Weather + Laps) -->
+            <div class="px-1 sm:px-2">
+                <button id="btn-open-race-setting" type="button" class="race-setting-launcher w-full flex flex-wrap items-center justify-between gap-2 px-3 sm:px-4 py-1.5 sm:py-2">
+                    <span class="flex items-center gap-2 shrink-0">
+                        <span class="w-1.5 h-5 bg-[#ff4d00] a8-skew inline-block shrink-0"></span>
+                        <span class="text-[#ffb300] shrink-0">${ICONS.flag}</span>
+                        <span class="font-display italic text-xs sm:text-sm font-black tracking-wider text-white uppercase">RACE SETTING</span>
                     </span>
-                    <div id="garage-stage-pills" class="flex items-center gap-1 flex-wrap">
-                        ${uiBuildStagePillsHtml()}
-                    </div>
-                </div>
-                <div class="flex items-center gap-1.5 min-w-0">
-                    <span class="flex items-center gap-1 font-display text-[9px] font-extrabold tracking-wider text-[#00e5ff] shrink-0">
-                        ${ICONS.weather}
-                        <span>WEATHER</span>
+
+                    <span class="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+                        <span class="rs-summary-chip rs-summary-stage">
+                            <span class="text-[8px] opacity-75">STAGE</span>
+                            <strong id="rs-summary-stage">CLASSIC</strong>
+                        </span>
+                        <span class="rs-summary-chip rs-summary-weather">
+                            <span class="text-[8px] opacity-75">WEATHER</span>
+                            <strong id="rs-summary-weather">DUSK</strong>
+                        </span>
+                        <span class="rs-summary-chip rs-summary-laps">
+                            <span class="text-[8px] opacity-75">LAPS</span>
+                            <strong id="rs-summary-laps">3 LAPS</strong>
+                        </span>
                     </span>
-                    <div id="garage-weather-pills" class="flex items-center gap-1 flex-wrap">
-                        ${uiBuildWeatherPillsHtml()}
-                    </div>
-                </div>
+
+                    <span class="rs-change-cta font-display italic text-[10px] sm:text-xs font-black tracking-wider text-[#ff4d00] uppercase shrink-0">
+                        CHANGE &#9656;
+                    </span>
+                </button>
             </div>
 
             <div class="flex items-center gap-2">
@@ -820,6 +859,78 @@ export function getUITemplate() {
 
                 <button id="btn-next-car" title="Next Vehicle" class="a8-btn w-8 sm:w-9 h-[162px] sm:h-[176px] shrink-0">
                     <span class="a8-unskew">${ICONS.chevRight}</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- =====================================================================
+         RACE SETTING MODAL OVERLAY (STAGE, WEATHER & LAPS)
+         ===================================================================== -->
+    <div id="race-setting-overlay" class="fixed inset-0 z-30 hidden items-center justify-center bg-[#0b0e14]/90 backdrop-blur-sm p-2 sm:p-4 pointer-events-auto">
+        <div id="race-setting-modal-card" class="a8-panel-solid border-t-2 border-t-[#ff4d00] max-w-3xl w-full max-h-[95dvh] overflow-y-auto lb-scroll p-3 sm:p-5 flex flex-col gap-3">
+            <!-- Header -->
+            <div class="flex items-center justify-between gap-2 shrink-0">
+                <div class="flex items-center gap-2 min-w-0">
+                    <span class="w-1.5 h-6 bg-[#ff4d00] a8-skew inline-block shrink-0"></span>
+                    <span class="text-[#ffb300] shrink-0">${ICONS.flag}</span>
+                    <div class="flex flex-col leading-tight">
+                        <h2 class="font-display italic text-base sm:text-xl font-black text-white tracking-wider uppercase">RACE SETTING</h2>
+                        <span class="font-mono-tech text-[9px] font-bold tracking-[0.16em] text-[#8b9bb4] uppercase">CHOOSE SABAH STAGE, WEATHER &amp; LAPS</span>
+                    </div>
+                </div>
+                <button id="btn-close-race-setting" type="button" title="Close Race Setting (Esc)" aria-label="Close Race Setting" class="a8-btn px-2.5 py-1.5 text-[10px]">
+                    <span class="a8-unskew">${ICONS.close}</span>
+                </button>
+            </div>
+
+            <div class="a8-hairline-h shrink-0"></div>
+
+            <!-- 1. STAGE CHOICE -->
+            <div class="flex flex-col gap-1.5">
+                <div class="flex items-center justify-between">
+                    <span class="flex items-center gap-1.5 font-display text-[11px] font-black tracking-[0.16em] text-[#ff4d00] uppercase">
+                        ${ICONS.map}<span>SABAH RALLY STAGE</span>
+                    </span>
+                    <span class="font-mono-tech text-[9px] text-[#8b9bb4] uppercase">3 CIRCUITS</span>
+                </div>
+                <div id="race-stage-grid" class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    ${uiBuildRaceStageCardsHtml()}
+                </div>
+            </div>
+
+            <!-- 2. WEATHER CHOICE -->
+            <div class="flex flex-col gap-1.5">
+                <div class="flex items-center justify-between">
+                    <span class="flex items-center gap-1.5 font-display text-[11px] font-black tracking-[0.16em] text-[#00e5ff] uppercase">
+                        ${ICONS.weather}<span>WEATHER &amp; GRIP</span>
+                    </span>
+                    <span class="font-mono-tech text-[9px] text-[#8b9bb4] uppercase">AFFECTS HANDLING</span>
+                </div>
+                <div id="race-weather-grid" class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    ${uiBuildRaceWeatherCardsHtml()}
+                </div>
+            </div>
+
+            <!-- 3. LAPS CHOICE -->
+            <div class="flex flex-col gap-1.5">
+                <div class="flex items-center justify-between">
+                    <span class="flex items-center gap-1.5 font-display text-[11px] font-black tracking-[0.16em] text-[#ffb300] uppercase">
+                        ${ICONS.flag}<span>RACE LENGTH (LAPS)</span>
+                    </span>
+                    <span class="font-mono-tech text-[9px] text-[#8b9bb4] uppercase">1 – 5 LAPS</span>
+                </div>
+                <div id="race-laps-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    ${uiBuildRaceLapsCardsHtml()}
+                </div>
+            </div>
+
+            <div class="a8-hairline-h shrink-0"></div>
+
+            <!-- Footer -->
+            <div class="flex items-center justify-end gap-2 shrink-0">
+                <button id="btn-race-setting-done" type="button" class="a8-btn-race w-full sm:w-auto sm:min-w-[210px] py-2.5 px-5 text-xs sm:text-sm">
+                    <span class="a8-unskew flex items-center justify-center gap-2"><span>APPLY &amp; CLOSE</span><span>&#9654;</span></span>
                 </button>
             </div>
         </div>

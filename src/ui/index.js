@@ -130,6 +130,7 @@ class BorneoUI {
         this._clearTouchHoldCallbacks = [];
         this._settings = { ...DEFAULT_SETTINGS };
         this._settingsOpen = false;
+        this._raceSettingOpen = false;
         this._selectedCarIndex = 0;
 
         this._selectedStageId = 'borneo_classic';
@@ -228,7 +229,10 @@ class BorneoUI {
             'toggle-leaderboard', 'leaderboard-panel', 'btn-close-leaderboard',
             'btn-refresh-leaderboard', 'btn-clear-leaderboard', 'driver-tag-input',
             'lb-lap-filters', 'lb-stage-filters', 'leaderboard-list', 'lb-count-badge', 'lb-sync-status',
-            'garage-stage-pills', 'garage-weather-pills', 'btn-open-multiplayer',
+            'btn-open-race-setting', 'rs-summary-stage', 'rs-summary-weather', 'rs-summary-laps',
+            'race-setting-overlay', 'race-setting-modal-card', 'btn-close-race-setting', 'btn-race-setting-done',
+            'race-stage-grid', 'race-weather-grid', 'race-laps-grid',
+            'btn-open-multiplayer',
             'btn-touch-toggle', 'touch-steer-zones', 'touch-zone-left', 'touch-zone-right',
             'hud-speed-cluster', 'desktop-key-hints', 'touch-brake',
             'touch-boost', 'touch-boost-bar', 'touch-boost-sub',
@@ -599,6 +603,10 @@ class BorneoUI {
                     e.preventDefault();
                     e.stopPropagation();
                     this.closeSettings();
+                } else if (this._raceSettingOpen) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    this.closeRaceSetting();
                 } else if (this._mpLobbyOpen) {
                     e.preventDefault();
                     e.stopPropagation();
@@ -666,10 +674,23 @@ class BorneoUI {
         onClick('btn-start-race', () => this.openOpponentLineup());
         onClick('btn-open-multiplayer', () => this.openMultiplayerLobby());
 
-        // Stage & Weather pills in Garage
-        const stagePills = this.els['garage-stage-pills'];
-        if (stagePills) {
-            stagePills.querySelectorAll('[data-stage-id]').forEach(btn => {
+        onClick('btn-open-race-setting', () => this.openRaceSetting());
+        onClick('btn-close-race-setting', () => this.closeRaceSetting());
+        onClick('btn-race-setting-done', () => this.closeRaceSetting());
+        const raceSettingOverlay = this.els['race-setting-overlay'];
+        if (raceSettingOverlay) {
+            raceSettingOverlay.addEventListener('click', e => {
+                if (e.target === raceSettingOverlay) {
+                    this.closeRaceSetting();
+                }
+            });
+            raceSettingOverlay.addEventListener('pointerdown', e => e.stopPropagation());
+        }
+
+        // Stage, Weather & Laps inside RACE SETTING modal
+        const stageGrid = this.els['race-stage-grid'];
+        if (stageGrid) {
+            stageGrid.querySelectorAll('[data-stage-id]').forEach(btn => {
                 btn.addEventListener('click', () => {
                     const sid = btn.dataset.stageId;
                     if (!sid) return;
@@ -678,14 +699,24 @@ class BorneoUI {
                 });
             });
         }
-        const weatherPills = this.els['garage-weather-pills'];
-        if (weatherPills) {
-            weatherPills.querySelectorAll('[data-weather-id]').forEach(btn => {
+        const weatherGrid = this.els['race-weather-grid'];
+        if (weatherGrid) {
+            weatherGrid.querySelectorAll('[data-weather-id]').forEach(btn => {
                 btn.addEventListener('click', () => {
                     const wid = btn.dataset.weatherId;
                     if (!wid) return;
                     this.setWeatherSelection(wid);
                     if (cb.onSelectWeather) cb.onSelectWeather(wid);
+                });
+            });
+        }
+        const lapsGrid = this.els['race-laps-grid'];
+        if (lapsGrid) {
+            lapsGrid.querySelectorAll('[data-race-laps]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const laps = Math.max(1, parseInt(btn.dataset.raceLaps, 10) || 3);
+                    this.setLapsLabel(laps);
+                    if (cb.onSelectLaps) cb.onSelectLaps(laps);
                 });
             });
         }
@@ -1231,14 +1262,48 @@ class BorneoUI {
         }
     }
 
+    isRaceSettingOpen() {
+        return Boolean(this._raceSettingOpen);
+    }
+
+    openRaceSetting() {
+        this.closeOpponentLineup();
+        this.closeMultiplayerLobby();
+        const overlay = this.els['race-setting-overlay'];
+        if (!overlay) return;
+        this._raceSettingOpen = true;
+        this.setStageSelection(this._selectedStageId);
+        this.setWeatherSelection(this._selectedWeatherId);
+        this.setLapsLabel(this._lastTotalLaps);
+        overlay.classList.remove('hidden');
+        overlay.classList.add('flex');
+        this.clearTouchInputs();
+    }
+
+    closeRaceSetting() {
+        const overlay = this.els['race-setting-overlay'];
+        this._raceSettingOpen = false;
+        if (overlay) {
+            overlay.classList.add('hidden');
+            overlay.classList.remove('flex');
+        }
+    }
+
     setStageSelection(stageId) {
         const resolved = (typeof stageId === 'string' && stageId.trim()) ? stageId.trim() : 'borneo_classic';
         this._selectedStageId = resolved;
-        const container = this.els['garage-stage-pills'];
+        const container = this.els['race-stage-grid'];
         if (container) {
             container.querySelectorAll('[data-stage-id]').forEach(btn => {
-                btn.classList.toggle('is-active', btn.dataset.stageId === resolved);
+                const active = btn.dataset.stageId === resolved;
+                btn.classList.toggle('is-active', active);
+                btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+                const chip = btn.querySelector('.rs-selected-chip');
+                if (chip) chip.textContent = active ? 'SELECTED' : 'SELECT';
             });
+        }
+        if (this.els['rs-summary-stage']) {
+            this.els['rs-summary-stage'].textContent = uiGetStageShortLabel(resolved);
         }
         if (this.els['mp-create-stage']) {
             this.els['mp-create-stage'].value = resolved;
@@ -1248,11 +1313,18 @@ class BorneoUI {
     setWeatherSelection(weatherId) {
         const resolved = (typeof weatherId === 'string' && weatherId.trim()) ? weatherId.trim() : 'dusk';
         this._selectedWeatherId = resolved;
-        const container = this.els['garage-weather-pills'];
+        const container = this.els['race-weather-grid'];
         if (container) {
             container.querySelectorAll('[data-weather-id]').forEach(btn => {
-                btn.classList.toggle('is-active', btn.dataset.weatherId === resolved);
+                const active = btn.dataset.weatherId === resolved;
+                btn.classList.toggle('is-active', active);
+                btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+                const chip = btn.querySelector('.rs-selected-chip');
+                if (chip) chip.textContent = active ? 'SELECTED' : 'SELECT';
             });
+        }
+        if (this.els['rs-summary-weather']) {
+            this.els['rs-summary-weather'].textContent = uiGetWeatherShortLabel(resolved);
         }
         if (this.els['mp-create-weather']) {
             this.els['mp-create-weather'].value = resolved;
@@ -1493,6 +1565,7 @@ class BorneoUI {
         }
         if (['COUNTDOWN', 'RACING', 'PAUSED', 'RESULTS'].includes(mode)) {
             this.closeMultiplayerLobby();
+            this.closeRaceSetting();
         }
         const show = (el, visible) => {
             if (!el) return;
@@ -2026,6 +2099,7 @@ class BorneoUI {
     }
 
     openOpponentLineup() {
+        this.closeRaceSetting();
         this.closeMultiplayerLobby();
         const overlay = this.els['opponent-overlay'];
         if (!overlay) return;
@@ -2269,6 +2343,7 @@ class BorneoUI {
     }
 
     openMultiplayerLobby() {
+        this.closeRaceSetting();
         this.closeOpponentLineup();
         const overlay = this.els['multiplayer-overlay'];
         if (!overlay) return;
@@ -2680,7 +2755,17 @@ class BorneoUI {
 
     setLapsLabel(totalLaps) {
         this._lastTotalLaps = Math.max(1, Number(totalLaps) || 3);
-        if (this.els['laps-label']) this.els['laps-label'].textContent = `${this._lastTotalLaps}L`;
+        const lapsGrid = this.els['race-laps-grid'];
+        if (lapsGrid) {
+            lapsGrid.querySelectorAll('[data-race-laps]').forEach(btn => {
+                const active = Number(btn.dataset.raceLaps) === this._lastTotalLaps;
+                btn.classList.toggle('is-active', active);
+                btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+            });
+        }
+        if (this.els['rs-summary-laps']) {
+            this.els['rs-summary-laps'].textContent = `${this._lastTotalLaps} ${this._lastTotalLaps === 1 ? 'LAP' : 'LAPS'}`;
+        }
     }
 
     _syncMissedGatesAccordion() {

@@ -1996,6 +1996,7 @@ function bootBorneoTrek() {
         }
         if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
         if (gameState === 'MENU' && !e.repeat) {
+            if (typeof ui.isRaceSettingOpen === 'function' && ui.isRaceSettingOpen()) return;
             if (typeof ui.isOpponentLineupOpen === 'function' && ui.isOpponentLineupOpen()) return;
             if (typeof ui.isMultiplayerLobbyOpen === 'function' && ui.isMultiplayerLobbyOpen()) return;
             if (e.code === 'ArrowLeft' || e.code === 'KeyA') { cycleGarageCar(-1); return; }
@@ -2034,6 +2035,10 @@ function bootBorneoTrek() {
         if (e.code === 'Escape' && !e.repeat) {
             if (typeof ui.isSettingsOpen === 'function' && ui.isSettingsOpen()) {
                 if (typeof ui.closeSettings === 'function') ui.closeSettings();
+                return;
+            }
+            if (typeof ui.isRaceSettingOpen === 'function' && ui.isRaceSettingOpen()) {
+                if (typeof ui.closeRaceSetting === 'function') ui.closeRaceSetting();
                 return;
             }
             if (typeof ui.isOpponentLineupOpen === 'function' && ui.isOpponentLineupOpen()) {
@@ -2129,6 +2134,13 @@ function bootBorneoTrek() {
         onSelectCategory: cat => {
             activeCategory = cat;
             refreshGarageUI();
+        },
+        onSelectLaps: laps => {
+            const nextLaps = Math.max(1, Math.min(20, Math.round(Number(laps) || 3)));
+            totalLaps = nextLaps;
+            const foundIdx = lapChoices.indexOf(nextLaps);
+            if (foundIdx >= 0) lapChoiceIdx = foundIdx;
+            ui.setLapsLabel(totalLaps);
         },
         onToggleLaps: () => {
             lapChoiceIdx = (lapChoiceIdx + 1) % lapChoices.length;
