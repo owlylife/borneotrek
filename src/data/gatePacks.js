@@ -1,5 +1,5 @@
 /* =====================================================================
-   EDUCATIONAL NITRO GATE QUESTION PACKS (MATH, ENGLISH, SCIENCE, OFF)
+   EDUCATIONAL NITRO GATE QUESTION PACKS (MATH, ENGLISH, SCIENCE, CUSTOM TEACHER)
    ===================================================================== */
 
 export const GATE_PACKS = [
@@ -30,8 +30,24 @@ export const GATE_PACKS = [
         shortLabel: 'SCIENCE',
         description: 'Forces, simple machines, light, heat, and planets on the trail.',
         isTextPack: true
+    },
+    {
+        id: 'custom_teacher',
+        label: 'CUSTOM TEACHER PACK',
+        shortLabel: 'CUSTOM',
+        description: 'Teacher-created 6–30 classroom questions with MP room sync.',
+        isTextPack: true
     }
 ];
+
+export const CUSTOM_PACK_ID = 'custom_teacher';
+export const CUSTOM_PACK_STORAGE_KEY = 'borneotrek_custom_teacher_pack_v3';
+export const CUSTOM_PACK_MIN_ITEMS = 6;
+export const CUSTOM_PACK_MAX_ITEMS = 30;
+export const CUSTOM_PACK_MAX_TITLE_LEN = 36;
+export const CUSTOM_PACK_MAX_PROMPT_LEN = 48;
+export const CUSTOM_PACK_MAX_OPT_LEN = 24;
+export const CUSTOM_PACK_MAX_BYTES = 24576;
 
 const GATE_VALID_IDS = new Set(GATE_PACKS.map(p => p.id));
 
@@ -212,10 +228,267 @@ function gateGenFromBank(bank) {
     };
 }
 
+let CUSTOM_PACK_remoteRoomPack = null;
+
+function CUSTOM_PACK_sanitizeStr(raw, maxLen) {
+    return String(raw || '')
+        .replace(/[\r\n\t]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, maxLen);
+}
+
+export function CUSTOM_PACK_getSampleStarter() {
+    return {
+        title: 'SABAH P5 MIXED QUIZ',
+        lines: [
+            'Capital of Sabah? | Kota Kinabalu | Sandakan',
+            'Highest peak in Malaysia? | Mount Kinabalu | Mount Tahan',
+            '7 × 8 = ? | 56 | 54',
+            '1 km = ? m | 1000 | 100',
+            'Force that pulls us down | Gravity | Friction',
+            'She ___ to school daily. | walks | walk',
+            'Gas humans breathe in | Oxygen | Carbon dioxide',
+            '36 ÷ 4 = ? | 9 | 8'
+        ].join('\n')
+    };
+}
+
+export function CUSTOM_PACK_synthesizeThirdOption(item, allItems = []) {
+    const ans = String(item && item.a !== undefined ? item.a : '');
+    const w1 = String(item && item.w1 !== undefined ? item.w1 : '');
+    if (item && item.w2) {
+        const w2 = CUSTOM_PACK_sanitizeStr(item.w2, CUSTOM_PACK_MAX_OPT_LEN);
+        if (w2 && w2 !== ans && w2 !== w1) return w2;
+    }
+
+    const ansNum = Number(ans);
+    const w1Num = Number(w1);
+    if (ans !== '' && w1 !== '' && Number.isFinite(ansNum) && Number.isFinite(w1Num)) {
+        const diffs = [1, -1, 2, -2, 3, -3, 5, 10, -5];
+        for (let i = 0; i < diffs.length; i++) {
+            const cand = String(ansNum + diffs[i]);
+            if (cand !== ans && cand !== w1 && cand.length <= CUSTOM_PACK_MAX_OPT_LEN) {
+                return cand;
+            }
+        }
+    }
+
+    const pool = [];
+    if (Array.isArray(allItems)) {
+        for (let i = 0; i < allItems.length; i++) {
+            const other = allItems[i];
+            if (!other) continue;
+            if (other.a && other.a !== ans && other.a !== w1) pool.push(other.a);
+            if (other.w1 && other.w1 !== ans && other.w1 !== w1) pool.push(other.w1);
+        }
+    }
+    if (pool.length > 0) {
+        return pool[gateRandInt(0, pool.length - 1)];
+    }
+    const fallbacks = ['None', 'Other', 'Skip'];
+    for (let i = 0; i < fallbacks.length; i++) {
+        if (fallbacks[i] !== ans && fallbacks[i] !== w1) return fallbacks[i];
+    }
+    return 'Other';
+}
+
+export function CUSTOM_PACK_normalizePackObject(raw) {
+    if (!raw || typeof raw !== 'object') {
+        return { ok: false, error: 'Pack must be a JSON object.' };
+    }
+    const title = CUSTOM_PACK_sanitizeStr(raw.title || 'CUSTOM LESSON', CUSTOM_PACK_MAX_TITLE_LEN) || 'CUSTOM LESSON';
+    const rawItems = Array.isArray(raw.items) ? raw.items : [];
+    const items = [];
+
+    for (let i = 0; i < rawItems.length && items.length < CUSTOM_PACK_MAX_ITEMS; i++) {
+        const it = rawItems[i];
+        if (!it || typeof it !== 'object') continue;
+        const q = CUSTOM_PACK_sanitizeStr(it.q !== undefined ? it.q : it.prompt, CUSTOM_PACK_MAX_PROMPT_LEN);
+        const a = CUSTOM_PACK_sanitizeStr(it.a !== undefined ? it.a : it.answer, CUSTOM_PACK_MAX_OPT_LEN);
+        const w1 = CUSTOM_PACK_sanitizeStr(it.w1 !== undefined ? it.w1 : it.wrong, CUSTOM_PACK_MAX_OPT_LEN);
+        const w2 = CUSTOM_PACK_sanitizeStr(it.w2 || '', CUSTOM_PACK_MAX_OPT_LEN);
+        if (!q || !a || !w1 || a.toLowerCase() === w1.toLowerCase()) continue;
+        const entry = { q, a, w1 };
+        if (w2 && w2.toLowerCase() !== a.toLowerCase() && w2.toLowerCase() !== w1.toLowerCase()) {
+            entry.w2 = w2;
+        }
+        items.push(entry);
+    }
+
+    if (items.length < CUSTOM_PACK_MIN_ITEMS) {
+        return { ok: false, error: `Requires ${CUSTOM_PACK_MIN_ITEMS}–${CUSTOM_PACK_MAX_ITEMS} valid questions (found ${items.length}).` };
+    }
+    const pack = { title, items };
+    const byteSize = JSON.stringify(pack).length;
+    if (byteSize > CUSTOM_PACK_MAX_BYTES) {
+        return { ok: false, error: `Pack exceeds ${Math.round(CUSTOM_PACK_MAX_BYTES / 1024)} KB room sync limit.` };
+    }
+    return { ok: true, pack, bytes: byteSize };
+}
+
+export function CUSTOM_PACK_parseLines(titleRaw, linesText) {
+    const title = CUSTOM_PACK_sanitizeStr(titleRaw || 'CUSTOM LESSON', CUSTOM_PACK_MAX_TITLE_LEN) || 'CUSTOM LESSON';
+    const rawLines = String(linesText || '').split(/\r?\n/);
+    const items = [];
+
+    for (let i = 0; i < rawLines.length; i++) {
+        const line = rawLines[i].trim();
+        if (!line || line.startsWith('#') || line.startsWith('//')) continue;
+        const parts = line.split('|').map(p => p.trim());
+        if (parts.length < 3) {
+            return { ok: false, error: `Line ${i + 1}: use "Question | Correct Answer | Wrong Option" format.` };
+        }
+        const q = CUSTOM_PACK_sanitizeStr(parts[0], CUSTOM_PACK_MAX_PROMPT_LEN);
+        const a = CUSTOM_PACK_sanitizeStr(parts[1], CUSTOM_PACK_MAX_OPT_LEN);
+        const w1 = CUSTOM_PACK_sanitizeStr(parts[2], CUSTOM_PACK_MAX_OPT_LEN);
+        const w2 = parts[3] ? CUSTOM_PACK_sanitizeStr(parts[3], CUSTOM_PACK_MAX_OPT_LEN) : '';
+        if (!q || !a || !w1) {
+            return { ok: false, error: `Line ${i + 1}: question, correct answer, and wrong option cannot be empty.` };
+        }
+        if (a.toLowerCase() === w1.toLowerCase()) {
+            return { ok: false, error: `Line ${i + 1}: wrong option must differ from correct answer.` };
+        }
+        const entry = { q, a, w1 };
+        if (w2 && w2.toLowerCase() !== a.toLowerCase() && w2.toLowerCase() !== w1.toLowerCase()) {
+            entry.w2 = w2;
+        }
+        items.push(entry);
+        if (items.length > CUSTOM_PACK_MAX_ITEMS) {
+            return { ok: false, error: `Maximum ${CUSTOM_PACK_MAX_ITEMS} questions allowed.` };
+        }
+    }
+
+    if (items.length < CUSTOM_PACK_MIN_ITEMS) {
+        return { ok: false, error: `Enter at least ${CUSTOM_PACK_MIN_ITEMS} questions (${items.length}/${CUSTOM_PACK_MIN_ITEMS}).` };
+    }
+
+    const pack = { title, items };
+    const bytes = JSON.stringify(pack).length;
+    if (bytes > CUSTOM_PACK_MAX_BYTES) {
+        return { ok: false, error: `Pack is ${bytes} bytes (max ${CUSTOM_PACK_MAX_BYTES} bytes for classroom Wi-Fi sync).` };
+    }
+    return { ok: true, pack, bytes };
+}
+
+export function CUSTOM_PACK_formatToLines(pack) {
+    if (!pack || !Array.isArray(pack.items)) return '';
+    return pack.items.map(it => (it.w2 ? `${it.q} | ${it.a} | ${it.w1} | ${it.w2}` : `${it.q} | ${it.a} | ${it.w1}`)).join('\n');
+}
+
+export function CUSTOM_PACK_exportJson(pack) {
+    const res = CUSTOM_PACK_normalizePackObject(pack);
+    if (!res.ok) return '';
+    return JSON.stringify({
+        v: 3,
+        type: 'borneotrek_custom_pack',
+        title: res.pack.title,
+        items: res.pack.items
+    }, null, 2);
+}
+
+export function CUSTOM_PACK_parseImportJson(rawInput) {
+    let obj = null;
+    if (rawInput && typeof rawInput === 'object') {
+        obj = rawInput;
+    } else {
+        const text = String(rawInput || '').trim();
+        if (!text) return { ok: false, error: 'Paste JSON or choose a .json file first.' };
+        try {
+            obj = JSON.parse(text);
+        } catch (_) {
+            return { ok: false, error: 'Invalid JSON syntax.' };
+        }
+    }
+    return CUSTOM_PACK_normalizePackObject(obj);
+}
+
+export function CUSTOM_PACK_getLocalPack() {
+    try {
+        if (typeof localStorage === 'undefined') return null;
+        const raw = localStorage.getItem(CUSTOM_PACK_STORAGE_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        const res = CUSTOM_PACK_normalizePackObject(parsed);
+        return res.ok ? res.pack : null;
+    } catch (_) {
+        return null;
+    }
+}
+
+export function CUSTOM_PACK_saveLocalPack(pack) {
+    const res = CUSTOM_PACK_normalizePackObject(pack);
+    if (!res.ok) return res;
+    try {
+        if (typeof localStorage !== 'undefined') {
+            localStorage.setItem(CUSTOM_PACK_STORAGE_KEY, JSON.stringify(res.pack));
+        }
+    } catch (_) {}
+    return res;
+}
+
+export function CUSTOM_PACK_clearLocalPack() {
+    try {
+        if (typeof localStorage !== 'undefined') {
+            localStorage.removeItem(CUSTOM_PACK_STORAGE_KEY);
+        }
+    } catch (_) {}
+}
+
+export function CUSTOM_PACK_hasValidPack() {
+    return Boolean(CUSTOM_PACK_getLocalPack());
+}
+
+export function CUSTOM_PACK_setRemoteRoomPack(rawPack) {
+    const res = CUSTOM_PACK_normalizePackObject(rawPack);
+    CUSTOM_PACK_remoteRoomPack = res.ok ? res.pack : null;
+    return CUSTOM_PACK_remoteRoomPack;
+}
+
+export function CUSTOM_PACK_clearRemoteRoomPack() {
+    CUSTOM_PACK_remoteRoomPack = null;
+}
+
+export function CUSTOM_PACK_getActivePackSummary() {
+    const active = CUSTOM_PACK_remoteRoomPack || CUSTOM_PACK_getLocalPack();
+    if (!active) return null;
+    return {
+        title: active.title,
+        count: active.items.length,
+        isRemote: Boolean(CUSTOM_PACK_remoteRoomPack)
+    };
+}
+
+export function CUSTOM_PACK_buildRoomPayload() {
+    const local = CUSTOM_PACK_getLocalPack();
+    if (!local) return null;
+    return {
+        title: local.title,
+        items: local.items.map(it => (it.w2 ? { q: it.q, a: it.a, w1: it.w1, w2: it.w2 } : { q: it.q, a: it.a, w1: it.w1 }))
+    };
+}
+
+function gateGenCustomPack() {
+    const pack = CUSTOM_PACK_remoteRoomPack || CUSTOM_PACK_getLocalPack();
+    if (!pack || !Array.isArray(pack.items) || pack.items.length < CUSTOM_PACK_MIN_ITEMS) {
+        return gateGenMathJunior();
+    }
+    const item = pack.items[gateRandInt(0, pack.items.length - 1)];
+    const w2 = CUSTOM_PACK_synthesizeThirdOption(item, pack.items);
+    return {
+        prompt: item.q,
+        answer: item.a,
+        options: gateShuffle([item.a, item.w1, w2]),
+        explanation: `${pack.title}: ${item.q} -> ${item.a}.`,
+        isTextPack: true
+    };
+}
+
 export function generateGateQuestion(packId = 'math_junior') {
     const id = normalizeGatePackId(packId);
     if (id === 'math_senior') return gateGenMathSenior();
     if (id === 'english_grammar') return gateGenFromBank(GATE_ENGLISH_BANK);
     if (id === 'science_y6') return gateGenFromBank(GATE_SCIENCE_BANK);
+    if (id === 'custom_teacher') return gateGenCustomPack();
     return gateGenMathJunior();
 }

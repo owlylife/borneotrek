@@ -1,0 +1,111 @@
+{
+  "rules": {
+    "rooms": {
+      "$roomCode": {
+        ".read": true,
+        ".write": "$roomCode.matches(/^[0-9]{6}$/)",
+        ".validate": "newData.hasChildren(['hostId', 'laps', 'status', 'startAt', 'stageId', 'weatherId', 'gatePackId'])",
+        "hostId": {
+          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40"
+        },
+        "laps": {
+          ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 20"
+        },
+        "status": {
+          ".validate": "newData.isString() && (newData.val() === 'lobby' || newData.val() === 'racing' || newData.val() === 'finished')"
+        },
+        "startAt": {
+          ".validate": "newData.isNumber()"
+        },
+        "spectatorHost": {
+          ".validate": "newData.isBoolean()"
+        },
+        "stageId": {
+          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40"
+        },
+        "weatherId": {
+          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40"
+        },
+        "gatePackId": {
+          ".validate": "newData.isString() && (newData.val() === 'math_junior' || newData.val() === 'math_senior' || newData.val() === 'english_grammar' || newData.val() === 'science_y6' || newData.val() === 'custom_teacher')"
+        },
+        "customPack": {
+          ".validate": "newData.hasChildren(['title', 'items'])",
+          "title": {
+            ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 36"
+          },
+          "items": {
+            "$itemIdx": {
+              ".validate": "$itemIdx.matches(/^[0-9]{1,2}$/) && newData.hasChildren(['q', 'a', 'w1'])",
+              "q": {
+                ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 48"
+              },
+              "a": {
+                ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 24"
+              },
+              "w1": {
+                ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 24"
+              },
+              "w2": {
+                ".validate": "newData.isString() && newData.val().length <= 24"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+        "players": {
+          "$playerId": {
+            ".validate": "$playerId.length > 0 && $playerId.length <= 40 && newData.hasChildren(['driverName', 'carId'])",
+            "driverName": {
+              ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 20"
+            },
+            "carId": {
+              ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40"
+            },
+            "ready": {
+              ".validate": "newData.isBoolean()"
+            },
+            "s": {
+              ".validate": "newData.isNumber() && newData.val() >= -50 && newData.val() <= 250000"
+            },
+            "lat": {
+              ".validate": "newData.isNumber() && newData.val() >= -60 && newData.val() <= 60"
+            },
+            "spd": {
+              ".validate": "newData.isNumber() && newData.val() >= -30 && newData.val() <= 160"
+            },
+            "yaw": {
+              ".validate": "newData.isNumber() && newData.val() >= -2 && newData.val() <= 2"
+            },
+            "nitro": {
+              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 2"
+            },
+            "lap": {
+              ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 21"
+            },
+            "finished": {
+              ".validate": "newData.isBoolean()"
+            },
+            "finishTime": {
+              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 36000"
+            },
+            "ts": {
+              ".validate": "newData.isNumber()"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    }
+  }
+}

@@ -30,11 +30,45 @@ const MP_MAX_PLAYERS = 6;
 const MP_DEFAULT_CAR_ID = 'toyota_hilux_rogue';
 const MP_DEFAULT_DRIVER_NAME = 'SABAH_RACER';
 const MP_CODE_RE = /^[0-9]{6}$/;
-const MP_VALID_GATE_PACKS = new Set(['math_junior', 'math_senior', 'english_grammar', 'science_y6']);
+const MP_VALID_GATE_PACKS = new Set(['math_junior', 'math_senior', 'english_grammar', 'science_y6', 'custom_teacher']);
+const MP_CUSTOM_PACK_CHANNEL = 'borneotrek_mp_custom_pack_v3';
 
 function mpSanitizeGatePack(raw) {
     const clean = mpSanitizeStr(raw, 'math_junior', 40);
     return MP_VALID_GATE_PACKS.has(clean) ? clean : 'math_junior';
+}
+
+function mpSanitizeCustomText(raw, maxLen) {
+    return String(raw || '')
+        .replace(/[\r\n\t]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, maxLen);
+}
+
+function mpSanitizeCustomPack(rawPack) {
+    if (!rawPack || typeof rawPack !== 'object') return null;
+    const title = mpSanitizeCustomText(rawPack.title || 'CUSTOM LESSON', 36) || 'CUSTOM LESSON';
+    const rawItems = Array.isArray(rawPack.items) ? rawPack.items : [];
+    const items = [];
+    for (let i = 0; i < rawItems.length && items.length < 30; i++) {
+        const it = rawItems[i];
+        if (!it || typeof it !== 'object') continue;
+        const q = mpSanitizeCustomText(it.q !== undefined ? it.q : it.prompt, 48);
+        const a = mpSanitizeCustomText(it.a !== undefined ? it.a : it.answer, 24);
+        const w1 = mpSanitizeCustomText(it.w1 !== undefined ? it.w1 : it.wrong, 24);
+        const w2 = mpSanitizeCustomText(it.w2 || '', 24);
+        if (!q || !a || !w1 || a.toLowerCase() === w1.toLowerCase()) continue;
+        const entry = { q, a, w1 };
+        if (w2 && w2.toLowerCase() !== a.toLowerCase() && w2.toLowerCase() !== w1.toLowerCase()) {
+            entry.w2 = w2;
+        }
+        items.push(entry);
+    }
+    if (items.length < 6) return null;
+    const pack = { title, items };
+    if (JSON.stringify(pack).length > 24576) return null;
+    return pack;
 }
 
 function mpClamp(val, min, max) {
@@ -163,6 +197,49 @@ class MpMultiplayerSession {
 
         this._lastBroadcastTs = 0;
         this._lastBroadcastFinished = false;
+
+        this._localCustomPacks = new Map();
+        this._rtdbLegacySchemaOnly = false;
+        this._bc = null;
+    }
+
+    _ensureBroadcastChannel() {
+        if (this._bc || typeof BroadcastChannel === 'undefined') return this._bc;
+        try {
+            const bc = new BroadcastChannel(MP_CUSTOM_PACK_CHANNEL);
+            bc.onmessage = ev => {
+                const msg = ev && ev.data;
+                if (!msg || typeof msg !== 'object') return;
+                const code = String(msg.code || '').trim();
+                if (!MP_CODE_RE.test(code)) return;
+                if (msg.type === 'custom_pack_sync') {
+                    const clean = mpSanitizeCustomPack(msg.customPack);
+                    if (!clean) return;
+                    this._localCustomPacks.set(code, clean);
+                    if (this._active && this._roomCode === code && this._roomState) {
+                        this._roomState.gatePackId = 'custom_teacher';
+                        this._roomState.customPack = clean;
+                        this._notifyRoomListeners(this.getRoomState());
+                    }
+                } else if (msg.type === 'custom_pack_req') {
+                    if (this._active && this._isHost && this._roomCode === code && this._localCustomPacks.has(code)) {
+                        try {
+                            bc.postMessage({
+                                type: 'custom_pack_sync',
+                                code,
+                                customPack: this._localCustomPacks.get(code)
+                            });
+                        } catch (_) {}
+                    }
+                } else if (msg.type === 'custom_pack_clear') {
+                    this._localCustomPacks.delete(code);
+                }
+            };
+            this._bc = bc;
+        } catch (_) {
+            this._bc = null;
+        }
+        return this._bc;
     }
 
     async _ensureRtdb() {
@@ -227,6 +304,49 @@ class MpMultiplayerSession {
         this._remoteBuffers.clear();
         this._lastBroadcastTs = 0;
         this._lastBroadcastFinished = false;
+
+        this._localCustomPacks = new Map();
+        this._rtdbLegacySchemaOnly = false;
+        this._bc = null;
+    }
+
+    _ensureBroadcastChannel() {
+        if (this._bc || typeof BroadcastChannel === 'undefined') return this._bc;
+        try {
+            const bc = new BroadcastChannel(MP_CUSTOM_PACK_CHANNEL);
+            bc.onmessage = ev => {
+                const msg = ev && ev.data;
+                if (!msg || typeof msg !== 'object') return;
+                const code = String(msg.code || '').trim();
+                if (!MP_CODE_RE.test(code)) return;
+                if (msg.type === 'custom_pack_sync') {
+                    const clean = mpSanitizeCustomPack(msg.customPack);
+                    if (!clean) return;
+                    this._localCustomPacks.set(code, clean);
+                    if (this._active && this._roomCode === code && this._roomState) {
+                        this._roomState.gatePackId = 'custom_teacher';
+                        this._roomState.customPack = clean;
+                        this._notifyRoomListeners(this.getRoomState());
+                    }
+                } else if (msg.type === 'custom_pack_req') {
+                    if (this._active && this._isHost && this._roomCode === code && this._localCustomPacks.has(code)) {
+                        try {
+                            bc.postMessage({
+                                type: 'custom_pack_sync',
+                                code,
+                                customPack: this._localCustomPacks.get(code)
+                            });
+                        } catch (_) {}
+                    }
+                } else if (msg.type === 'custom_pack_clear') {
+                    this._localCustomPacks.delete(code);
+                }
+            };
+            this._bc = bc;
+        } catch (_) {
+            this._bc = null;
+        }
+        return this._bc;
     }
 
     _notifyRoomListeners(state) {
@@ -312,6 +432,14 @@ class MpMultiplayerSession {
                 return;
             }
 
+            const rawPackId = mpSanitizeGatePack(val.gatePackId);
+            const rtdbCustomPack = rawPackId === 'custom_teacher' ? mpSanitizeCustomPack(val.customPack) : null;
+            const cachedPack = !rtdbCustomPack ? (this._localCustomPacks.get(code) || null) : null;
+            const cleanCustomPack = rtdbCustomPack || cachedPack;
+            const resolvedPackId = cleanCustomPack
+                ? 'custom_teacher'
+                : ((rawPackId === 'custom_teacher') ? 'math_junior' : rawPackId);
+
             const normalizedRoom = {
                 hostId: String(val.hostId || ''),
                 laps: mpClampInt(val.laps || 3, 1, 20),
@@ -320,7 +448,8 @@ class MpMultiplayerSession {
                 spectatorHost: Boolean(val.spectatorHost),
                 stageId: String(val.stageId || 'borneo_classic'),
                 weatherId: String(val.weatherId || 'dusk'),
-                gatePackId: mpSanitizeGatePack(val.gatePackId),
+                gatePackId: resolvedPackId,
+                customPack: cleanCustomPack,
                 players: (val.players && typeof val.players === 'object') ? { ...val.players } : {}
             };
 
@@ -346,7 +475,8 @@ class MpMultiplayerSession {
         spectatorHost = false,
         stageId = 'borneo_classic',
         weatherId = 'dusk',
-        gatePackId = 'math_junior'
+        gatePackId = 'math_junior',
+        customPack = null
     } = {}) {
         if (this._active) {
             await this.leaveRoom();
@@ -371,7 +501,10 @@ class MpMultiplayerSession {
         }
 
         const isSpecHost = Boolean(spectatorHost);
-        const roomData = {
+        const rawPackId = mpSanitizeGatePack(gatePackId);
+        const cleanCustomPack = rawPackId === 'custom_teacher' ? mpSanitizeCustomPack(customPack) : null;
+        const resolvedPackId = (rawPackId === 'custom_teacher' && !cleanCustomPack) ? 'math_junior' : rawPackId;
+        const baseRoomData = {
             hostId: this._playerId,
             laps: mpClampInt(laps || 3, 1, 20),
             status: 'lobby',
@@ -379,11 +512,36 @@ class MpMultiplayerSession {
             spectatorHost: isSpecHost,
             stageId: mpSanitizeStr(stageId, 'borneo_classic', 40),
             weatherId: mpSanitizeStr(weatherId, 'dusk', 40),
-            gatePackId: mpSanitizeGatePack(gatePackId)
+            gatePackId: (cleanCustomPack && this._rtdbLegacySchemaOnly) ? 'math_junior' : resolvedPackId
         };
+        const roomData = { ...baseRoomData };
+        if (cleanCustomPack && !this._rtdbLegacySchemaOnly) {
+            roomData.customPack = cleanCustomPack;
+        }
 
         const roomRef = rtdbMod.ref(db, `rooms/${code}`);
-        await mpWithTimeout(rtdbMod.set(roomRef, roomData), MP_OP_TIMEOUT_MS, 'Create room');
+        try {
+            await mpWithTimeout(rtdbMod.set(roomRef, roomData), MP_OP_TIMEOUT_MS, 'Create room');
+        } catch (err) {
+            const msg = String((err && (err.code || err.message)) || '');
+            if (cleanCustomPack && /permission_denied|permission denied/i.test(msg)) {
+                this._rtdbLegacySchemaOnly = true;
+                const fallbackRoomData = { ...baseRoomData, gatePackId: 'math_junior' };
+                await mpWithTimeout(rtdbMod.set(roomRef, fallbackRoomData), MP_OP_TIMEOUT_MS, 'Create room');
+            } else {
+                throw err;
+            }
+        }
+
+        if (cleanCustomPack) {
+            const bc = this._ensureBroadcastChannel();
+            this._localCustomPacks.set(code, cleanCustomPack);
+            if (bc) {
+                try {
+                    bc.postMessage({ type: 'custom_pack_sync', code, customPack: cleanCustomPack });
+                } catch (_) {}
+            }
+        }
 
         const roomDisc = rtdbMod.onDisconnect(roomRef);
         await roomDisc.remove().catch(() => {});
@@ -412,6 +570,8 @@ class MpMultiplayerSession {
         this._lastBroadcastFinished = false;
         this._roomState = {
             ...roomData,
+            gatePackId: resolvedPackId,
+            ...(cleanCustomPack ? { customPack: cleanCustomPack } : {}),
             players: playersMap
         };
 
@@ -472,6 +632,15 @@ class MpMultiplayerSession {
         this._rematchUsed = false;
         this._lastBroadcastTs = 0;
         this._lastBroadcastFinished = false;
+        const bc = this._ensureBroadcastChannel();
+        const joinPackId = mpSanitizeGatePack(roomVal.gatePackId);
+        const rtdbJoinCustomPack = joinPackId === 'custom_teacher' ? mpSanitizeCustomPack(roomVal.customPack) : null;
+        if (!rtdbJoinCustomPack && bc) {
+            try {
+                bc.postMessage({ type: 'custom_pack_req', code: cleanCode });
+            } catch (_) {}
+        }
+        const joinCustomPack = rtdbJoinCustomPack || this._localCustomPacks.get(cleanCode) || null;
         this._roomState = {
             hostId: String(roomVal.hostId || ''),
             laps: mpClampInt(roomVal.laps || 3, 1, 20),
@@ -480,7 +649,8 @@ class MpMultiplayerSession {
             spectatorHost: Boolean(roomVal.spectatorHost),
             stageId: String(roomVal.stageId || 'borneo_classic'),
             weatherId: String(roomVal.weatherId || 'dusk'),
-            gatePackId: mpSanitizeGatePack(roomVal.gatePackId),
+            gatePackId: joinCustomPack ? 'custom_teacher' : ((joinPackId === 'custom_teacher') ? 'math_junior' : joinPackId),
+            customPack: joinCustomPack,
             players: {
                 ...existingPlayers,
                 [this._playerId]: playerNode
@@ -509,6 +679,15 @@ class MpMultiplayerSession {
         const roomDisc = this._roomDisconnect;
 
         this._resetLocalState();
+
+        if (code) {
+            this._localCustomPacks.delete(code);
+            if (wasHost && this._bc) {
+                try {
+                    this._bc.postMessage({ type: 'custom_pack_clear', code });
+                } catch (_) {}
+            }
+        }
 
         if (!code || !rtdb) return;
 
@@ -566,6 +745,12 @@ class MpMultiplayerSession {
         const roomRef = rtdbMod.ref(db, `rooms/${code}`);
 
         if (immediate) {
+            this._localCustomPacks.delete(code);
+            if (this._bc) {
+                try {
+                    this._bc.postMessage({ type: 'custom_pack_clear', code });
+                } catch (_) {}
+            }
             try {
                 await rtdbMod.remove(roomRef);
             } catch (_) {}
@@ -579,6 +764,12 @@ class MpMultiplayerSession {
         const delayMs = this._rematchUsed ? MP_ROOM_CLOSE_DELAY_MS : MP_REMATCH_IDLE_CLOSE_MS;
         this._closeRoomTimer = setTimeout(() => {
             this._closeRoomTimer = null;
+            this._localCustomPacks.delete(code);
+            if (this._bc) {
+                try {
+                    this._bc.postMessage({ type: 'custom_pack_clear', code });
+                } catch (_) {}
+            }
             if (!this._rtdb || this._roomCode !== code) return;
             try {
                 const { db: curDb, rtdbMod: curMod } = this._rtdb;

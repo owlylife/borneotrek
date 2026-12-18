@@ -553,6 +553,9 @@ export class GHOST_Actor {
         this.labelSprite = null;
         this.visualQuat = new THREE.Quaternion();
         this.visualQuatInit = false;
+        this.halfW = 0.92;
+        this.halfL = 2.3;
+        this.halfWb = 1.4;
         this.state = { active: false, s: 0, totalDistance: 0, lateral: 0, finished: false, isImported: false };
     }
 
@@ -565,6 +568,9 @@ export class GHOST_Actor {
         this.visualQuatInit = false;
 
         const spec = VEHICLE_CATALOG.find(v => v.id === ghostData.carId) || VEHICLE_CATALOG[0];
+        this.halfW = ((spec && spec.dimensionsMm && spec.dimensionsMm.width) ? spec.dimensionsMm.width / 1000 : 1.85) * 0.5;
+        this.halfL = ((spec && spec.dimensionsMm && spec.dimensionsMm.length) ? spec.dimensionsMm.length / 1000 : 4.6) * 0.5;
+        this.halfWb = ((spec && spec.dimensionsMm && spec.dimensionsMm.wheelbase) ? spec.dimensionsMm.wheelbase / 1000 : 2.8) * 0.5;
         const visual = createMalaysianVehicleMesh(spec, false);
         const isTeacher = Boolean(ghostData.isImported);
 
@@ -681,13 +687,40 @@ export class GHOST_Actor {
 
         const safeDt = Number.isFinite(dt) ? Math.max(0, dt) : 0.016;
         const f = track.getFrameAt(pose.wrappedS);
-        const surfOff = track.getSurfaceOffsetY(pose.lat);
-        const worldPos = f.pos.clone()
-            .addScaledVector(f.right, pose.lat)
-            .addScaledVector(f.up, (Number.isFinite(surfOff) ? surfOff : 0) + 0.04);
+        const halfWb = this.halfWb || 1.4;
+        const halfW = this.halfW || 0.92;
+        const halfL = this.halfL || 2.3;
 
-        const leftAxis = f.right.clone().negate();
-        const basis = new THREE.Matrix4().makeBasis(leftAxis, f.up, f.tangent);
+        const pFL = track.toWorld(pose.wrappedS + halfWb, pose.lat - halfW, 0);
+        const pFR = track.toWorld(pose.wrappedS + halfWb, pose.lat + halfW, 0);
+        const pRL = track.toWorld(pose.wrappedS - halfWb, pose.lat - halfW, 0);
+        const pRR = track.toWorld(pose.wrappedS - halfWb, pose.lat + halfW, 0);
+        const pCenter = track.toWorld(pose.wrappedS, pose.lat, 0);
+        const pNose = track.toWorld(pose.wrappedS + halfL, pose.lat, 0);
+        const pTail = track.toWorld(pose.wrappedS - halfL, pose.lat, 0);
+
+        const pFront = pFL.clone().add(pFR).multiplyScalar(0.5);
+        const pRear = pRL.clone().add(pRR).multiplyScalar(0.5);
+        const pLeft = pFL.clone().add(pRL).multiplyScalar(0.5);
+        const pRight = pFR.clone().add(pRR).multiplyScalar(0.5);
+
+        const axleTangent = new THREE.Vector3().subVectors(pFront, pRear);
+        if (axleTangent.lengthSq() < 1e-6) axleTangent.copy(f.tangent);
+        axleTangent.normalize();
+
+        const rightAxis = new THREE.Vector3().subVectors(pRight, pLeft);
+        if (rightAxis.lengthSq() < 1e-6) rightAxis.copy(f.right);
+        rightAxis.normalize();
+
+        const upAxis = new THREE.Vector3().crossVectors(rightAxis, axleTangent);
+        if (upAxis.lengthSq() < 1e-6) upAxis.copy(f.up);
+        upAxis.normalize();
+
+        const leftAxis = new THREE.Vector3().crossVectors(upAxis, axleTangent);
+        if (leftAxis.lengthSq() < 1e-6) leftAxis.copy(rightAxis).negate();
+        leftAxis.normalize();
+
+        const basis = new THREE.Matrix4().makeBasis(leftAxis, upAxis, axleTangent);
         const targetQuat = new THREE.Quaternion().setFromRotationMatrix(basis);
         if (!this.visualQuatInit || safeDt <= 0) {
             this.visualQuat.copy(targetQuat);
@@ -695,6 +728,24 @@ export class GHOST_Actor {
         } else {
             this.visualQuat.slerp(targetQuat, Math.min(1, safeDt * 18));
         }
+
+        const offFL = new THREE.Vector3(halfW, 0, halfWb).applyQuaternion(this.visualQuat);
+        const offFR = new THREE.Vector3(-halfW, 0, halfWb).applyQuaternion(this.visualQuat);
+        const offRL = new THREE.Vector3(halfW, 0, -halfWb).applyQuaternion(this.visualQuat);
+        const offRR = new THREE.Vector3(-halfW, 0, -halfWb).applyQuaternion(this.visualQuat);
+        const offNose = new THREE.Vector3(0, 0.15, halfL).applyQuaternion(this.visualQuat);
+        const offTail = new THREE.Vector3(0, 0.15, -halfL).applyQuaternion(this.visualQuat);
+        const maxCornerFloor = Math.max(
+            pFL.y - offFL.y,
+            pFR.y - offFR.y,
+            pRL.y - offRL.y,
+            pRR.y - offRR.y,
+            pNose.y - offNose.y,
+            pTail.y - offTail.y
+        );
+        const floorY = Math.max(pCenter.y, (pFront.y + pRear.y) * 0.5, maxCornerFloor);
+        const worldPos = pCenter.clone();
+        worldPos.y = (Number.isFinite(floorY) ? floorY : pCenter.y) + 0.018;
 
         this.visual.root.position.copy(worldPos);
         this.visual.root.quaternion.copy(this.visualQuat);

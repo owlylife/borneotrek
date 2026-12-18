@@ -11,6 +11,7 @@
 ```text
 /home/russeljunior/.gemini/antigravity/scratch/borneotrek/
 ├── build.py                # ES module graph verifier, block-comment checker & bundler -> dist/bundle.js
+├── database.rules.json     # Firebase RTDB v3.0 security rules for 6-digit rooms & customPack sync
 ├── index.html              # Entry HTML loading Tailwind, Three.js r128, Google Fonts, main.css & src/main.js
 ├── package.json            # Project metadata ("build": "python3 build.py")
 ├── PROJECT.md              # Project overview & handoff reference
@@ -77,3 +78,8 @@
 - **Ghost Replay & "Beat the Teacher" (`src/physics/ghost.js`)**: ~150 ms `{ t, s, lat, yaw }` telemetry, `localStorage` Personal Best per `(stageId, laps)`, `OFF | MY BEST | TEACHER` toggle with inline Export/Import JSON/code, and translucent cyan/amber holographic 3D ghost vehicle with `GHOST` sprite.
 - **Shockwave 3x Overdrive & `SCHOLAR` Badge (`src/physics/racer.js`, `src/world/track.js`, `src/ui/leaderboard.js`)**: 3+ consecutive correct gates trigger a 3s `SHOCKWAVE 3X!` overdrive (magenta/amber flames, FOV widen, pothole/mud slowdown immunity), and 100% gate accuracy awards `SCHOLAR` persisted as `scholar: true`.
 - **Bottom-Left 2D Minimap & Split Deltas (`src/ui/index.js`, `src/main.js`)**: Spline-sampled (`getTrackPointAt`) minimap with start/finish tick, gate markers, and Player/Rivals/Ghost dots, plus ~2.2s `tabular-nums` split-time deltas at gates and lap sectors.
+
+### 8. Version 3.0 Phase 3 — Sabah Cup, Custom Teacher Packs, Track-Edge Blending & Steep Kundasang
+- **Sabah Rally Championship (`src/main.js`, `src/ui/`)**: `SABAH CUP (3-STAGE)` chains `Borneo Classic` (Dusk), `Kundasang Hillclimb` (Morning Mist), and `Tongod Mud Trail` (Tropical Monsoon) with a persistent 6-driver points table (`10, 8, 6, 4, 2, 1` + `+1` `SCHOLAR` bonus), flat Metro `#service-park-overlay` hull repair using gate-accuracy credits, and `#cup-podium-overlay`.
+- **Custom Teacher Question Pack (`src/data/gatePacks.js`, `src/net/multiplayer.js`, `src/ui/`)**: `#custom-pack-overlay` modal (`Pack Title`, `6–30` `Question | Correct Answer | Wrong Option` lines, JSON Import/Export/File upload, `localStorage` `custom_teacher` with `math_junior` fallback) + Firebase RTDB `customPack` room metadata sync and auto-cleanup on room close.
+- **Track-Edge Blending, 180 m Kundasang & Sky Panorama (`src/world/track.js`, `src/world/textures.js`, `src/physics/`)**: Feathered left/right seam strips and outer fog-blended skirts (`EDGE_BLEND_*`), 180 m `kundasang_hillclimb` switchbacks with 2-pass spline smoothing, grounded gate pillars/wings/props, 4-wheel + nose/tail overhang grounding for cars/ghosts, camera-centered `2048x512` weather sky panorama (`SKY_PANO_*`), and borderless mobile touch steering zones.

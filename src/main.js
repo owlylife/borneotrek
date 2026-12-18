@@ -1,6 +1,12 @@
 import { VEHICLE_CATALOG, srgb } from './data/catalog.js';
 import { SABAH_STAGES, WEATHER_PRESETS, getStageById, getWeatherById } from './data/stages.js';
-import { GATE_PACKS, normalizeGatePackId } from './data/gatePacks.js';
+import {
+    GATE_PACKS,
+    normalizeGatePackId,
+    CUSTOM_PACK_setRemoteRoomPack,
+    CUSTOM_PACK_clearRemoteRoomPack,
+    CUSTOM_PACK_buildRoomPayload
+} from './data/gatePacks.js';
 import { multiplayerSession } from './net/multiplayer.js';
 import { audio } from './audio/index.js';
 import { setMaxTextureAnisotropy } from './world/textures.js';
@@ -458,6 +464,276 @@ function bootBorneoTrek() {
     let lapGateMarkers = [];
     let lastTrackedLap = 1;
     let nextSectorIdx = 1;
+
+    const CUP_SCHEDULE = [
+        { stageNum: 1, stageId: 'borneo_classic', weatherId: 'dusk' },
+        { stageNum: 2, stageId: 'kundasang_hillclimb', weatherId: 'morning_mist' },
+        { stageNum: 3, stageId: 'tongod_mud_trail', weatherId: 'tropical_rain' }
+    ];
+    const CUP_POINTS_BY_RANK = [10, 8, 6, 4, 2, 1];
+    const CUP_SCHOLAR_BONUS_PTS = 1;
+    const CUP_REPAIR_HP_PER_CREDIT = 15;
+
+    let cupState = {
+        active: false,
+        stageIdx: 0,
+        lapsPerStage: 3,
+        hullHp: 100,
+        stageStartHp: 100,
+        repairCredits: 0,
+        lastEarnedCredits: 0,
+        lastStageSummary: null,
+        entrants: []
+    };
+
+    function getSortedCupStandings() {
+        return cupState.entrants.slice().sort((a, b) => {
+            if (b.totalPoints !== a.totalPoints) return b.totalPoints - a.totalPoints;
+            if (b.scholarCount !== a.scholarCount) return b.scholarCount - a.scholarCount;
+            if (a.bestRank !== b.bestRank) return a.bestRank - b.bestRank;
+            return a.totalTimeSec - b.totalTimeSec;
+        });
+    }
+
+    function buildCupPayload() {
+        const nextIdx = cupState.stageIdx + 1;
+        return {
+            stageIdx: cupState.stageIdx,
+            hullHp: cupState.hullHp,
+            repairCredits: cupState.repairCredits,
+            lastStageSummary: cupState.lastStageSummary,
+            nextStage: nextIdx < CUP_SCHEDULE.length ? CUP_SCHEDULE[nextIdx] : null,
+            standings: getSortedCupStandings()
+        };
+    }
+
+    function launchCurrentCupStage() {
+        const leg = CUP_SCHEDULE[cupState.stageIdx] || CUP_SCHEDULE[0];
+        if (multiplayerSession.isActive()) {
+            unbindMpRoomUpdates();
+            multiplayerSession.leaveRoom().catch(() => {});
+        }
+        CUSTOM_PACK_clearRemoteRoomPack();
+        isSpectatorMode = false;
+        lastMpStartAt = 0;
+        if (typeof ui.setMultiplayerActive === 'function') ui.setMultiplayerActive(false);
+        if (typeof ui.setSpectatorMode === 'function') ui.setSpectatorMode(false);
+        if (typeof ui.closeServicePark === 'function') ui.closeServicePark();
+        if (typeof ui.closeCupPodium === 'function') ui.closeCupPodium();
+
+        totalLaps = Math.max(1, Number(cupState.lapsPerStage) || 3);
+        if (typeof ui.setLapsLabel === 'function') ui.setLapsLabel(totalLaps);
+
+        loadStage(leg.stageId, leg.weatherId, { skipRebuildRacers: true });
+        audio.init();
+        applyAllSettings(activeSettings);
+        tryLockLandscape();
+        clearRaceTimers();
+        resetAllInputs();
+        pausedBySettings = false;
+        preSettingsState = null;
+        gameState = 'COUNTDOWN';
+
+        const botEntries = cupState.entrants
+            .filter(e => !e.isPlayer)
+            .map(e => ({ spec: e.spec, rivalName: e.driverTag }));
+        currentBotEntries = resolveBotEntriesList(botEntries);
+        rebuildRacers(currentBotEntries);
+        if (playerRacer) {
+            playerRacer.health = Math.max(10, Math.min(100, Number(cupState.hullHp) || 100));
+            cupState.stageStartHp = playerRacer.health;
+        }
+        resetPickups();
+        mathGates.reset();
+        if (typeof mathGates.setGatePack === 'function') {
+            mathGates.setGatePack(currentGatePackId);
+        }
+        ui.clearBanners();
+        raceTime = 0;
+        lapGateMarkers = [];
+        lastTrackedLap = 1;
+        nextSectorIdx = 1;
+        if (playerRacer) {
+            ghostRecorder.start({
+                stageId: currentStageId,
+                laps: totalLaps,
+                carId: playerRacer.spec.id,
+                driverTag: leaderboardStore.getDriverTag()
+            });
+        }
+        const activeCupGhost = GHOST_store.getActiveGhost(currentStageId, totalLaps);
+        if (activeCupGhost) {
+            ghostActor.mountGhost(scene, activeCupGhost);
+            ghostActor.update(0, 0, track, true);
+        } else {
+            ghostActor.dispose(scene);
+        }
+        countdownTimer = COUNTDOWN_DURATION;
+        lastCountNum = 4;
+        gameCanvas.style.cursor = 'default';
+        ui.setScreen('COUNTDOWN');
+    }
+
+    function startSabahCup(selectedBotEntries = null) {
+        const playerSpec = VEHICLE_CATALOG[selectedCarIndex] || VEHICLE_CATALOG[0];
+        const botEntries = (Array.isArray(selectedBotEntries) && selectedBotEntries.length === 5)
+            ? resolveBotEntriesList(selectedBotEntries)
+            : resolveBotEntriesList(buildBalancedAutoBotSpecs(selectedCarIndex));
+        currentBotEntries = botEntries;
+
+        const playerTag = leaderboardStore.getDriverTag();
+        const entrants = [
+            {
+                id: 'cup_player',
+                isPlayer: true,
+                driverTag: playerTag,
+                spec: playerSpec,
+                stagePoints: [null, null, null],
+                stageRanks: [null, null, null],
+                totalPoints: 0,
+                scholarCount: 0,
+                bestRank: 6,
+                totalTimeSec: 0
+            },
+            ...botEntries.map((b, idx) => ({
+                id: `cup_bot_${idx}`,
+                isPlayer: false,
+                driverTag: b.rivalName || `RIVAL_${idx + 1}`,
+                spec: b.spec,
+                stagePoints: [null, null, null],
+                stageRanks: [null, null, null],
+                totalPoints: 0,
+                scholarCount: 0,
+                bestRank: 6,
+                totalTimeSec: 0
+            }))
+        ];
+
+        cupState = {
+            active: true,
+            stageIdx: 0,
+            lapsPerStage: totalLaps,
+            hullHp: 100,
+            stageStartHp: 100,
+            repairCredits: 0,
+            lastEarnedCredits: 0,
+            lastStageSummary: null,
+            entrants
+        };
+        launchCurrentCupStage();
+    }
+
+    function finalizeCupStage(playerFailed = false) {
+        const sIdx = cupState.stageIdx;
+        const ranked = getSortedRacers();
+        if (playerFailed && playerRacer) {
+            const idx = ranked.indexOf(playerRacer);
+            if (idx >= 0) {
+                ranked.splice(idx, 1);
+                ranked.push(playerRacer);
+            }
+        }
+
+        const botEntrants = cupState.entrants.filter(e => !e.isPlayer);
+        const usedEntrants = new Set();
+        let playerRank = 6;
+        let playerPointsEarned = 0;
+        let scholarEarned = false;
+
+        ranked.forEach((r, rankIdx) => {
+            const pts = CUP_POINTS_BY_RANK[rankIdx] || 1;
+            const rankNum = rankIdx + 1;
+            let entrant = null;
+            if (r.isPlayer) {
+                entrant = cupState.entrants.find(e => e.isPlayer);
+                playerRank = rankNum;
+            } else {
+                entrant = botEntrants.find(e => !usedEntrants.has(e) && e.driverTag === r.rivalName)
+                    || botEntrants.find(e => !usedEntrants.has(e));
+                if (entrant) usedEntrants.add(entrant);
+            }
+            if (!entrant) return;
+
+            let bonus = 0;
+            if (r.isPlayer && !playerFailed && r.finished && !r.wrecked && r.perfectGates) {
+                bonus = CUP_SCHOLAR_BONUS_PTS;
+                scholarEarned = true;
+                entrant.scholarCount++;
+            }
+            const earned = pts + bonus;
+            if (r.isPlayer) playerPointsEarned = earned;
+
+            entrant.stagePoints[sIdx] = earned;
+            entrant.stageRanks[sIdx] = rankNum;
+            entrant.totalPoints += earned;
+            entrant.bestRank = Math.min(entrant.bestRank, rankNum);
+            const stageDur = (r.finished && Number.isFinite(r.finishTime) && r.finishTime > 0)
+                ? r.finishTime
+                : Math.max(raceTime, 10) + rankIdx * 2.5;
+            entrant.totalTimeSec += stageDur;
+        });
+
+        const mathCorrect = playerRacer ? (Number(playerRacer.mathCorrect) || 0) : 0;
+        const mathWrong = playerRacer ? (Number(playerRacer.mathWrong) || 0) : 0;
+        const mathTotal = mathCorrect + mathWrong;
+        const accPct = mathTotal > 0 ? Math.round((mathCorrect / mathTotal) * 100) : 100;
+        const earnedCredits = Math.max(1, mathCorrect) + (mathTotal > 0 && accPct >= 80 ? 2 : 0) + (scholarEarned ? 2 : 0);
+
+        cupState.repairCredits += earnedCredits;
+        cupState.lastEarnedCredits = earnedCredits;
+        cupState.hullHp = playerFailed
+            ? 25
+            : Math.max(1, Math.min(100, Math.round(playerRacer ? playerRacer.health : 100)));
+
+        const leg = CUP_SCHEDULE[sIdx] || CUP_SCHEDULE[0];
+        const stCfg = getStageById(leg.stageId);
+        cupState.lastStageSummary = {
+            stageNum: leg.stageNum,
+            stageId: leg.stageId,
+            stageName: stCfg ? stCfg.shortName : leg.stageId,
+            playerRank,
+            playerPointsEarned,
+            scholarEarned,
+            earnedCredits,
+            mathCorrect,
+            mathTotal,
+            accPct
+        };
+
+        if (resultsModalTimer) clearTimeout(resultsModalTimer);
+        resultsModalTimer = setTimeout(() => {
+            resultsModalTimer = null;
+            if (sIdx < CUP_SCHEDULE.length - 1) {
+                ui.showServicePark(buildCupPayload());
+            } else {
+                cupState.active = false;
+                ui.showCupPodium(buildCupPayload());
+            }
+        }, 850);
+    }
+
+    function repairCupHull(mode = 'step') {
+        if (!cupState.active || cupState.repairCredits <= 0 || cupState.hullHp >= 100) return;
+        if (mode === 'max') {
+            const needed = Math.ceil((100 - cupState.hullHp) / CUP_REPAIR_HP_PER_CREDIT);
+            const spend = Math.min(cupState.repairCredits, Math.max(1, needed));
+            cupState.repairCredits -= spend;
+            cupState.hullHp = Math.min(100, cupState.hullHp + spend * CUP_REPAIR_HP_PER_CREDIT);
+        } else {
+            cupState.repairCredits -= 1;
+            cupState.hullHp = Math.min(100, cupState.hullHp + CUP_REPAIR_HP_PER_CREDIT);
+        }
+        audio.playPickup();
+        ui.showServicePark(buildCupPayload());
+    }
+
+    function advanceCupNextStage() {
+        if (!cupState.active) return;
+        if (cupState.stageIdx < CUP_SCHEDULE.length - 1) {
+            cupState.stageIdx++;
+            launchCurrentCupStage();
+        }
+    }
 
     function syncGhostUIFromStore() {
         if (typeof ui.syncGhostUI !== 'function') return;
@@ -1061,6 +1337,9 @@ function bootBorneoTrek() {
             if (!roomState) {
                 unbindMpRoomUpdates();
                 lastMpStartAt = 0;
+                if (gameState === 'MENU') {
+                    CUSTOM_PACK_clearRemoteRoomPack();
+                }
                 if (typeof ui.setMultiplayerActive === 'function') {
                     ui.setMultiplayerActive(false);
                 }
@@ -1080,6 +1359,11 @@ function bootBorneoTrek() {
                 if (typeof ui.setLapsLabel === 'function') ui.setLapsLabel(totalLaps);
             }
             if (roomState.gatePackId) {
+                if (roomState.gatePackId === 'custom_teacher' && roomState.customPack) {
+                    CUSTOM_PACK_setRemoteRoomPack(roomState.customPack);
+                } else {
+                    CUSTOM_PACK_clearRemoteRoomPack();
+                }
                 const nextPack = normalizeGatePackId(roomState.gatePackId);
                 if (nextPack !== currentGatePackId) {
                     currentGatePackId = nextPack;
@@ -1120,6 +1404,11 @@ function bootBorneoTrek() {
         if (!roomState) return;
         if ((roomState.stageId && roomState.stageId !== currentStageId) || (roomState.weatherId && roomState.weatherId !== currentWeatherId)) {
             loadStage(roomState.stageId || currentStageId, roomState.weatherId || currentWeatherId, { skipRebuildRacers: true });
+        }
+        if (roomState.gatePackId === 'custom_teacher' && roomState.customPack) {
+            CUSTOM_PACK_setRemoteRoomPack(roomState.customPack);
+        } else {
+            CUSTOM_PACK_clearRemoteRoomPack();
         }
         currentGatePackId = normalizeGatePackId(roomState.gatePackId || currentGatePackId);
         if (typeof mathGates.setGatePack === 'function') mathGates.setGatePack(currentGatePackId);
@@ -1225,6 +1514,13 @@ function bootBorneoTrek() {
     }
 
     function startRace(selectedBotEntries = null) {
+        if (cupState.active && !selectedBotEntries) {
+            cupState.hullHp = cupState.stageStartHp;
+            launchCurrentCupStage();
+            return;
+        }
+        cupState.active = false;
+        CUSTOM_PACK_clearRemoteRoomPack();
         if (multiplayerSession.isActive()) {
             unbindMpRoomUpdates();
             multiplayerSession.leaveRoom().catch(() => {});
@@ -1316,6 +1612,10 @@ function bootBorneoTrek() {
         lastMpStartAt = 0;
         spectatorFinishLeaderTime = null;
         lastSpectatorAudioSpecId = null;
+        cupState.active = false;
+        CUSTOM_PACK_clearRemoteRoomPack();
+        if (typeof ui.closeServicePark === 'function') ui.closeServicePark();
+        if (typeof ui.closeCupPodium === 'function') ui.closeCupPodium();
 
         if (multiplayerSession.isActive()) {
             unbindMpRoomUpdates();
@@ -1430,6 +1730,11 @@ function bootBorneoTrek() {
             }
         }
 
+        if (cupState.active) {
+            finalizeCupStage(false);
+            return;
+        }
+
         ui.populateEndStats({
             subtitle: 'BORNEOTREK STAGE COMPLETE',
             title: `${ordinalRank(getPlayerRank())}!`,
@@ -1469,6 +1774,10 @@ function bootBorneoTrek() {
                 }
             }
         }
+        if (cupState.active) {
+            finalizeCupStage(true);
+            return;
+        }
         ui.populateEndStats({
             subtitle: 'CAR HEALTH REACHED 0%',
             title: 'ENGINE WRECKED!',
@@ -1507,6 +1816,10 @@ function bootBorneoTrek() {
                     multiplayerSession.closeRoomAfterRace(false);
                 }
             }
+        }
+        if (cupState.active) {
+            finalizeCupStage(true);
+            return;
         }
         ui.populateEndStats({
             subtitle: 'TANK EMPTY — COLLECT FUEL BOTTLES!',
@@ -1597,7 +1910,9 @@ function bootBorneoTrek() {
             camLookSmooth.lerpVectors(orbitLook, chaseLook, blend);
 
             camera.position.copy(camPosSmooth);
-            const minCamY = carWorld.y + 1.25;
+            const cdBack = track.getFrameAt(targetRacer.s - 7);
+            const cdFwd = track.getFrameAt(targetRacer.s + 7);
+            const minCamY = Math.max(carWorld.y, cdBack.pos.y, cdFwd.pos.y) + 1.25;
             if (camera.position.y < minCamY) camera.position.y = minCamY;
             camera.up.lerp(f.up, Math.min(1, dt * 8));
             camera.lookAt(camLookSmooth);
@@ -1666,7 +1981,15 @@ function bootBorneoTrek() {
 
         camera.position.copy(camPosSmooth);
         const camTrackFrame = track.getFrameAt(targetRacer.s - backDist);
-        const minCamY = Math.max(camTrackFrame.pos.y, carWorld.y) + (effCamMode === 2 ? 1.3 : 1.7);
+        const midTrackFrame = track.getFrameAt(targetRacer.s - backDist * 0.5);
+        const farBackFrame = track.getFrameAt(targetRacer.s - backDist * 1.25);
+        const minCamY = Math.max(
+            camTrackFrame.pos.y,
+            midTrackFrame.pos.y,
+            (farBackFrame.pos.y + camTrackFrame.pos.y) * 0.5,
+            carWorld.y - 0.35
+        ) + (effCamMode === 2 ? 1.35 : 1.95);
+        if (camPosSmooth.y < minCamY) camPosSmooth.y = minCamY;
         if (camera.position.y < minCamY) camera.position.y = minCamY;
         if (!isSpectatorMode && (camShake > 0.005 || targetRacer.nitroState === 2)) {
             const mag = camShake * 0.42 + (targetRacer.nitroState === 2 ? 0.06 : 0);
@@ -1844,7 +2167,8 @@ function bootBorneoTrek() {
                     raceTime,
                     playerRank: getPlayerRank(),
                     ghostState: !multiplayerSession.isActive() ? ghostActor.getState() : null,
-                    gateMarkers: previewMarkers
+                    gateMarkers: previewMarkers,
+                    cupStageNum: cupState.active ? (cupState.stageIdx + 1) : 0
                 });
             }
         } else if (gameState === 'RACING' || gameState === 'FINISHED' || ((gameState === 'PAUSED' || gameState === 'WRECKED') && multiplayerSession.isActive())) {
@@ -1971,7 +2295,8 @@ function bootBorneoTrek() {
                     raceTime,
                     playerRank: getPlayerRank(),
                     ghostState: !mpActive ? ghostActor.getState() : null,
-                    gateMarkers: activeMarkers
+                    gateMarkers: activeMarkers,
+                    cupStageNum: cupState.active ? (cupState.stageIdx + 1) : 0
                 });
             }
 
@@ -2376,6 +2701,10 @@ function bootBorneoTrek() {
         },
         onToggleAutoGas: toggleAutoGas,
         onStartRace: botEntries => startRace(botEntries),
+        onStartSabahCup: botEntries => startSabahCup(botEntries),
+        onReplaySabahCup: () => startSabahCup(currentBotEntries),
+        onCupRepair: mode => repairCupHull(mode),
+        onCupNextStage: () => advanceCupNextStage(),
         onCreateMpRoom: async (opts = {}) => {
             try {
                 audio.init();
@@ -2397,6 +2726,12 @@ function bootBorneoTrek() {
                 }
 
                 lastMpStartAt = 0;
+                const customPayload = currentGatePackId === 'custom_teacher' ? CUSTOM_PACK_buildRoomPayload() : null;
+                if (currentGatePackId === 'custom_teacher' && !customPayload) {
+                    currentGatePackId = 'math_junior';
+                    if (typeof mathGates.setGatePack === 'function') mathGates.setGatePack(currentGatePackId);
+                    if (typeof ui.setGatePackSelection === 'function') ui.setGatePackSelection(currentGatePackId);
+                }
                 const { code, roomState } = await multiplayerSession.createRoom({
                     driverName: opts.driverName || 'RACER',
                     carId: car.id,
@@ -2404,7 +2739,8 @@ function bootBorneoTrek() {
                     spectatorHost: Boolean(opts.spectatorHost),
                     stageId: currentStageId,
                     weatherId: currentWeatherId,
-                    gatePackId: currentGatePackId
+                    gatePackId: currentGatePackId,
+                    customPack: customPayload
                 });
                 bindMpRoomUpdates();
                 if (typeof ui.updateMultiplayerLobby === 'function') {
@@ -2441,6 +2777,11 @@ function bootBorneoTrek() {
                         ui.setLapsLabel(totalLaps);
                     }
                     if (roomState.gatePackId) {
+                        if (roomState.gatePackId === 'custom_teacher' && roomState.customPack) {
+                            CUSTOM_PACK_setRemoteRoomPack(roomState.customPack);
+                        } else {
+                            CUSTOM_PACK_clearRemoteRoomPack();
+                        }
                         const nextPack = normalizeGatePackId(roomState.gatePackId);
                         if (nextPack !== currentGatePackId) {
                             currentGatePackId = nextPack;
@@ -2474,6 +2815,7 @@ function bootBorneoTrek() {
             unbindMpRoomUpdates();
             lastMpStartAt = 0;
             isSpectatorMode = false;
+            CUSTOM_PACK_clearRemoteRoomPack();
             if (multiplayerSession.isActive() && multiplayerSession.isHost()) {
                 await multiplayerSession.closeRoomAfterRace(true).catch(() => {});
             }

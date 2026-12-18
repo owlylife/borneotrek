@@ -42,7 +42,9 @@ export const ICONS = {
     weather: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>`,
     history: `<svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>`,
     ghost: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M9 10h.01"/><path d="M15 10h.01"/><path d="M12 2a8 8 0 0 0-8 8v12l3-3 2.5 2.5L12 19l2.5 2.5L17 19l3 3V10a8 8 0 0 0-8-8z"/></svg>`,
-    scholar: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>`
+    scholar: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>`,
+    wrench: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>`,
+    edit: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>`
 };
 
 function changelogEscHtml(str) {
@@ -256,7 +258,7 @@ function uiBuildRaceStageCardsHtml() {
         ? SABAH_STAGES
         : [
             { id: 'borneo_classic', shortName: 'CLASSIC', name: 'BORNEO CLASSIC LOOP', badge: '5.5 KM ALL-SURFACE', description: 'Kota Kinabalu coastal tarmac, Crocker scree gravel & 3 river fords.' },
-            { id: 'kundasang_hillclimb', shortName: 'KUNDASANG', name: 'KUNDASANG HIGHLAND CLIMB', badge: '4.8 KM HILLCLIMB', description: 'Tight Kinabalu switchbacks climbing 80 m above sea level.' },
+            { id: 'kundasang_hillclimb', shortName: 'KUNDASANG', name: 'KUNDASANG HIGHLAND CLIMB', badge: '4.8 KM · 180M CLIMB', description: 'Steep Kinabalu highland switchbacks climbing 180 m above the valley with 18% gradients & 1 mountain stream.' },
             { id: 'tongod_mud_trail', shortName: 'TONGOD MUD', name: 'TONGOD TIMBER MUD TRAIL', badge: '5.2 KM 4X4 MUD', description: 'Deep red laterite clay ruts, dense boulders & 4 river crossings.' }
         ];
     return list.map((s, i) => `
@@ -425,7 +427,10 @@ export function getUITemplate() {
                     </div>
                     <div class="h-7 w-px bg-white/15"></div>
                     <div class="flex flex-col leading-tight">
-                        <span id="hud-lap" class="font-display text-xs sm:text-sm font-bold text-white tracking-wide uppercase">LAP 1/3</span>
+                        <div class="flex items-center gap-1.5">
+                            <span id="hud-lap" class="font-display text-xs sm:text-sm font-bold text-white tracking-wide uppercase">LAP 1/3</span>
+                            <span id="hud-cup-badge" class="hidden bg-[#f59e0b]/25 text-[#fbbf24] px-1.5 py-0.5 font-mono-tech text-[9px] font-extrabold uppercase">CUP S1/3</span>
+                        </div>
                         <span id="hud-time" class="font-mono-tech text-xs sm:text-sm font-semibold text-[#22d3ee]">00:00.00</span>
                     </div>
                 </div>
@@ -898,7 +903,7 @@ export function getUITemplate() {
                     </div>
                 </div>
 
-                <!-- Primary RACE + Multiplayer Action Buttons -->
+                <!-- Primary RACE + Multiplayer + Sabah Cup Action Buttons -->
                 <div class="grid grid-cols-2 gap-2 mt-0.5">
                     <button id="btn-start-race" class="a8-btn-race py-2 sm:py-2.5 text-sm sm:text-base">
                         <span class="flex items-center justify-center gap-1.5">
@@ -913,6 +918,12 @@ export function getUITemplate() {
                         </span>
                     </button>
                 </div>
+                <button id="btn-start-sabah-cup" type="button" class="ui3-btn-cup py-1.5 sm:py-2 text-xs sm:text-sm">
+                    <span class="flex items-center justify-center gap-1.5">
+                        ${ICONS.trophy}
+                        <span>SABAH CUP (3-STAGE)</span>
+                    </span>
+                </button>
             </div>
         </div>
 
@@ -1035,13 +1046,18 @@ export function getUITemplate() {
 
             <!-- 4. MANDATORY GATE PACK CHOICE -->
             <div class="flex flex-col gap-1.5">
-                <div class="flex items-center justify-between">
+                <div class="flex flex-wrap items-center justify-between gap-2">
                     <span class="flex items-center gap-1.5 text-xs font-semibold text-emerald-400">
                         ${ICONS.math}<span>Classroom gate pack</span>
                     </span>
-                    <span class="text-[11px] text-slate-400">Mandatory educational gates</span>
+                    <div class="flex items-center gap-2">
+                        <span id="rs-custom-pack-status" class="font-mono-tech text-[10px] text-slate-400">No custom pack</span>
+                        <button id="btn-open-custom-pack-rs" type="button" class="a8-btn px-2 py-1 text-[11px] text-[#22d3ee]">
+                            <span class="a8-unskew flex items-center gap-1">${ICONS.edit}<span>Edit Custom Pack</span></span>
+                        </button>
+                    </div>
                 </div>
-                <div id="race-gatepack-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <div id="race-gatepack-grid" class="grid grid-cols-2 sm:grid-cols-5 gap-2">
                     ${uiBuildRaceGatePackCardsHtml()}
                 </div>
             </div>
@@ -1107,7 +1123,8 @@ export function getUITemplate() {
             <div class="opp-header flex flex-wrap items-center justify-between gap-2 shrink-0">
                 <div class="flex items-center gap-2.5 flex-wrap min-w-0">
                     <div class="flex items-center gap-2 shrink-0">
-                        <h2 class="font-display italic text-lg sm:text-xl font-black text-white tracking-wide uppercase">STARTING GRID</h2>
+                        <h2 id="opp-modal-title" class="font-display italic text-lg sm:text-xl font-black text-white tracking-wide uppercase">STARTING GRID</h2>
+                        <span id="opp-cup-badge" class="hidden bg-[#f59e0b]/20 text-[#fbbf24] px-2 py-0.5 font-mono-tech text-[10px] font-bold uppercase">3-STAGE CHAMPIONSHIP</span>
                     </div>
 
                     <div class="opp-driver-wrap flex items-center gap-1.5 py-0.5">
@@ -1224,6 +1241,13 @@ export function getUITemplate() {
                             </select>
                         </label>
                     </div>
+
+                    <button id="btn-open-custom-pack-mp" type="button" class="a8-btn w-full justify-between px-3 py-1.5 text-xs text-[#22d3ee]">
+                        <span class="a8-unskew flex items-center justify-between w-full gap-2">
+                            <span class="flex items-center gap-1.5">${ICONS.edit}<span>Custom Pack Builder</span></span>
+                            <span id="mp-custom-pack-badge" class="font-mono-tech text-[10px] font-bold text-slate-400">NOT SET</span>
+                        </span>
+                    </button>
 
                     <button id="btn-mp-create" type="button" class="a8-btn-race py-2.5 text-sm mt-auto">
                         <span class="flex items-center justify-center gap-2"><span>CREATE ROOM</span><span>&#9654;</span></span>
@@ -1606,6 +1630,218 @@ export function getUITemplate() {
 
             <div id="changelog-body" class="flex-1 min-h-0 overflow-y-auto overflow-x-hidden lb-scroll pr-1 flex flex-col gap-3">
                 ${changelogRenderReleasesHtml('all')}
+            </div>
+        </div>
+    </div>
+
+    <!-- =====================================================================
+         CUSTOM TEACHER QUESTION PACK BUILDER (#custom-pack-overlay)
+         ===================================================================== -->
+    <div id="custom-pack-overlay" class="fixed inset-0 z-40 hidden items-center justify-center bg-[#0b0f17]/84 backdrop-blur-md p-2 sm:p-4 pointer-events-auto" role="dialog" aria-modal="true" aria-labelledby="custom-pack-title">
+        <div id="custom-pack-modal-card" class="a8-panel-solid max-w-2xl w-full max-h-[94dvh] flex flex-col gap-2.5 p-3.5 sm:p-5 overflow-y-auto lb-scroll">
+            <div class="flex items-center justify-between gap-2 shrink-0">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <span class="text-[#22d3ee] shrink-0">${ICONS.edit}</span>
+                    <div class="flex flex-col leading-tight min-w-0">
+                        <div class="flex items-center gap-2">
+                            <h2 id="custom-pack-title" class="font-display italic text-lg sm:text-xl font-black text-white tracking-wide uppercase truncate">CUSTOM TEACHER PACK</h2>
+                            <span id="custom-pack-count-badge" class="font-mono-tech text-[10px] font-bold px-2 py-0.5 bg-[#06b6d4]/18 text-[#22d3ee] shrink-0">0 / 30</span>
+                        </div>
+                        <span class="text-[11px] text-slate-400">6–30 questions · Format: Question | Correct Answer | Wrong Option</span>
+                    </div>
+                </div>
+                <button id="btn-close-custom-pack" type="button" title="Close Custom Pack Builder (Esc)" aria-label="Close Custom Pack Builder" class="a8-btn px-2.5 py-1.5 text-xs shrink-0">
+                    <span class="a8-unskew">${ICONS.close}</span>
+                </button>
+            </div>
+
+            <div class="a8-hairline-h shrink-0"></div>
+
+            <div class="flex flex-col gap-1 shrink-0">
+                <label for="custom-pack-title-input" class="text-[11px] font-semibold text-[#fb923c]">Pack Title</label>
+                <input id="custom-pack-title-input" type="text" maxlength="36" autocomplete="off" spellcheck="false" placeholder="e.g. YEAR 5 SABAH SCIENCE" class="a8-lb-input w-full px-2.5 py-1.5 text-xs sm:text-sm" />
+            </div>
+
+            <div class="flex flex-col gap-1 flex-1 min-h-0">
+                <div class="flex items-center justify-between gap-2">
+                    <label for="custom-pack-lines-input" class="text-[11px] font-semibold text-[#22d3ee]">Questions (one per line)</label>
+                    <span class="font-mono-tech text-[10px] text-slate-400">Concise text for fast classroom Wi-Fi sync</span>
+                </div>
+                <textarea id="custom-pack-lines-input" rows="8" spellcheck="false" placeholder="Capital of Sabah? | Kota Kinabalu | Sandakan&#10;7 × 8 = ? | 56 | 54&#10;Force pulling us down | Gravity | Friction" class="ui3-metro-textarea w-full flex-1 min-h-[150px] p-2.5 text-xs leading-relaxed"></textarea>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-1.5 shrink-0">
+                <div class="flex flex-wrap items-center gap-1.5">
+                    <button id="btn-custom-pack-sample" type="button" class="a8-btn px-2.5 py-1.5 text-xs text-[#fbbf24]">
+                        <span class="a8-unskew">Load Sample</span>
+                    </button>
+                    <button id="btn-custom-pack-export" type="button" class="a8-btn px-2.5 py-1.5 text-xs text-[#22d3ee]">
+                        <span class="a8-unskew">Export JSON</span>
+                    </button>
+                    <button id="btn-custom-pack-import-toggle" type="button" class="a8-btn px-2.5 py-1.5 text-xs">
+                        <span class="a8-unskew">Import JSON</span>
+                    </button>
+                    <button id="btn-custom-pack-file" type="button" class="a8-btn px-2.5 py-1.5 text-xs">
+                        <span class="a8-unskew">File .JSON</span>
+                    </button>
+                    <input id="custom-pack-file-input" type="file" accept=".json,application/json" class="hidden" />
+                </div>
+                <button id="btn-custom-pack-clear" type="button" class="a8-btn px-2.5 py-1.5 text-xs text-rose-300">
+                    <span class="a8-unskew">Clear</span>
+                </button>
+            </div>
+
+            <div id="custom-pack-json-bar" class="hidden flex-col gap-1.5 shrink-0">
+                <div class="flex items-center gap-1.5">
+                    <input id="custom-pack-json-input" type="text" autocomplete="off" spellcheck="false" placeholder="Paste custom pack JSON here..." class="a8-lb-input flex-1 min-w-0 px-2.5 py-1.5 text-xs" />
+                    <button id="btn-custom-pack-json-apply" type="button" class="a8-btn-submit w-auto px-3.5 py-1.5 text-xs shrink-0">
+                        <span>LOAD</span>
+                    </button>
+                    <button id="btn-custom-pack-json-copy" type="button" class="a8-btn px-2.5 py-1.5 text-xs text-[#22d3ee] shrink-0">
+                        <span class="a8-unskew">Copy</span>
+                    </button>
+                </div>
+            </div>
+
+            <div id="custom-pack-feedback" class="hidden font-mono-tech text-[11px] text-[#22d3ee] shrink-0"></div>
+
+            <div class="a8-hairline-h shrink-0"></div>
+
+            <div class="flex items-center justify-end gap-2 shrink-0">
+                <button id="btn-custom-pack-cancel" type="button" class="a8-btn-secondary px-4 py-2 text-xs">
+                    <span>Cancel</span>
+                </button>
+                <button id="btn-custom-pack-save" type="button" class="a8-btn-race w-auto min-w-[210px] px-5 py-2 text-sm">
+                    <span class="flex items-center justify-center gap-2"><span>SAVE &amp; USE CUSTOM PACK</span><span>&#9654;</span></span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- =====================================================================
+         SABAH CUP SERVICE PARK OVERLAY (#service-park-overlay)
+         ===================================================================== -->
+    <div id="service-park-overlay" class="fixed inset-0 z-30 hidden items-center justify-center bg-[#0b0f17]/84 backdrop-blur-md p-2 sm:p-4 pointer-events-auto" role="dialog" aria-modal="true">
+        <div id="service-park-modal-card" class="a8-panel-solid max-w-4xl w-full max-h-[94dvh] flex flex-col gap-3 p-3.5 sm:p-5 overflow-y-auto lb-scroll">
+            <div class="flex flex-wrap items-center justify-between gap-2 shrink-0">
+                <div class="flex flex-col gap-0.5 min-w-0">
+                    <div class="flex items-center gap-2">
+                        <span class="text-[#fb923c]">${ICONS.wrench}</span>
+                        <h2 class="font-display italic text-lg sm:text-2xl font-black text-white tracking-wide uppercase">SABAH CUP · SERVICE PARK</h2>
+                        <span id="sp-scholar-bonus" class="hidden ui3-scholar-pill">SCHOLAR +1 PT</span>
+                    </div>
+                    <span id="sp-stage-subtitle" class="text-xs text-[#22d3ee] font-semibold">STAGE 1/3 COMPLETE · BORNEO CLASSIC</span>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                    <span id="sp-credits-badge" class="bg-[#06b6d4]/20 text-[#22d3ee] px-3 py-1 font-mono-tech text-xs font-extrabold">0 CR AVAILABLE</span>
+                </div>
+            </div>
+
+            <div class="a8-hairline-h shrink-0"></div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-4 sm:gap-0 min-h-0 flex-1">
+                <!-- LEFT: 6-Driver Championship Points Table -->
+                <div class="sm:col-span-7 sm:pr-4 flex flex-col gap-2 min-w-0">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="font-display italic text-sm font-extrabold tracking-wide text-white uppercase">CHAMPIONSHIP STANDINGS</span>
+                        <span class="font-mono-tech text-[10px] text-slate-400">10-8-6-4-2-1 + 1 SCHOLAR</span>
+                    </div>
+                    <div class="cup-table-grid px-2 py-1 text-[10px] font-semibold text-slate-400 border-b border-white/[0.08]">
+                        <span>POS</span>
+                        <span>DRIVER</span>
+                        <span class="text-right">S1</span>
+                        <span class="text-right">S2</span>
+                        <span class="text-right">S3</span>
+                        <span class="text-right text-[#fbbf24]">PTS</span>
+                    </div>
+                    <div id="sp-standings-list" class="flex flex-col gap-1 overflow-y-auto lb-scroll max-h-[240px]"></div>
+                </div>
+
+                <!-- RIGHT: Hull Integrity, Gate-Accuracy Credits & Repair Action -->
+                <div class="sm:col-span-5 sm:pl-4 sm:border-l sm:border-white/[0.08] pt-3 sm:pt-0 border-t sm:border-t-0 border-white/[0.08] flex flex-col justify-between gap-3">
+                    <div class="flex flex-col gap-2.5">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-semibold text-emerald-400 flex items-center gap-1.5">${ICONS.shield}<span>Vehicle Hull HP</span></span>
+                            <span id="sp-hull-pct" class="font-mono-tech text-base font-extrabold text-white">100%</span>
+                        </div>
+                        <div class="a8-bar-track a8-bar-track-lg">
+                            <div id="sp-hull-bar" class="a8-bar-fill a8-fill-green" style="width:100%;"></div>
+                        </div>
+                        <p id="sp-gate-note" class="text-[11px] text-slate-300 leading-snug">
+                            Earned +0 repair credits from classroom gate accuracy.
+                        </p>
+
+                        <div class="grid grid-cols-2 gap-2">
+                            <button id="btn-cup-repair-step" type="button" class="a8-btn py-2 px-2 text-xs text-emerald-300">
+                                <span class="a8-unskew">+15% HP (1 CR)</span>
+                            </button>
+                            <button id="btn-cup-repair-max" type="button" class="a8-btn py-2 px-2 text-xs text-[#22d3ee]">
+                                <span class="a8-unskew">MAX REPAIR</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="flex flex-col gap-2 pt-2 border-t border-white/[0.08]">
+                        <div class="flex flex-col leading-tight">
+                            <span class="text-[10px] font-semibold text-[#fb923c] uppercase">Next Stage</span>
+                            <span id="sp-next-stage-label" class="font-display italic text-base font-extrabold text-white uppercase">STAGE 2/3 · KUNDASANG · MIST</span>
+                        </div>
+                        <button id="btn-cup-next-stage" type="button" class="a8-btn-race py-2.5 text-sm">
+                            <span class="flex items-center justify-center gap-2"><span>LAUNCH NEXT STAGE</span><span>&#9654;</span></span>
+                        </button>
+                        <button id="btn-cup-abandon" type="button" class="a8-btn-secondary py-1.5 text-xs text-slate-300">
+                            <span>Exit Cup to Garage</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- =====================================================================
+         SABAH CUP PODIUM & FINAL STANDINGS OVERLAY (#cup-podium-overlay)
+         ===================================================================== -->
+    <div id="cup-podium-overlay" class="fixed inset-0 z-30 hidden items-center justify-center bg-[#0b0f17]/86 backdrop-blur-md p-2 sm:p-4 pointer-events-auto" role="dialog" aria-modal="true">
+        <div id="cup-podium-modal-card" class="a8-panel-solid max-w-3xl w-full max-h-[94dvh] flex flex-col gap-3 p-4 sm:p-5 overflow-y-auto lb-scroll">
+            <div class="flex flex-wrap items-start justify-between gap-2 shrink-0">
+                <div class="flex flex-col gap-0.5 min-w-0">
+                    <span class="text-[11px] font-semibold tracking-wider text-[#22d3ee] uppercase">Sabah Rally Championship · 3 Stages Complete</span>
+                    <h2 id="cup-podium-headline" class="font-display italic text-2xl sm:text-3xl font-black text-[#f97316] tracking-wide uppercase leading-none">
+                        SABAH CUP CHAMPION!
+                    </h2>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                    <span id="cup-podium-pts-pill" class="bg-[#f59e0b]/20 text-[#fbbf24] px-3 py-1 font-mono-tech text-xs font-extrabold">0 PTS</span>
+                </div>
+            </div>
+
+            <div class="a8-hairline-h shrink-0"></div>
+
+            <!-- Flat Metro Top-3 Podium Strip -->
+            <div id="cup-podium-top3" class="grid grid-cols-3 gap-2 shrink-0"></div>
+
+            <!-- Complete 6-Driver Final Championship Table -->
+            <div class="flex flex-col gap-1.5 min-h-0">
+                <div class="cup-table-grid px-2 py-1 text-[10px] font-semibold text-slate-400 border-b border-white/[0.08]">
+                    <span>POS</span>
+                    <span>DRIVER</span>
+                    <span class="text-right">S1</span>
+                    <span class="text-right">S2</span>
+                    <span class="text-right">S3</span>
+                    <span class="text-right text-[#fbbf24]">PTS</span>
+                </div>
+                <div id="cup-podium-standings" class="flex flex-col gap-1 max-h-[210px] overflow-y-auto lb-scroll"></div>
+            </div>
+
+            <div class="a8-hairline-h shrink-0"></div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 shrink-0">
+                <button id="btn-cup-replay" type="button" class="a8-btn-race py-2.5 text-sm">
+                    <span class="flex items-center justify-center gap-2">${ICONS.trophy}<span>REPLAY SABAH CUP</span><span>&#9654;</span></span>
+                </button>
+                <button id="btn-cup-garage" type="button" class="a8-btn-secondary py-2.5 text-xs sm:text-sm">
+                    <span>Return to Garage</span>
+                </button>
             </div>
         </div>
     </div>

@@ -34,27 +34,27 @@ const STAGE_CLASSIC_CONTROL_PTS = [
 ];
 
 const STAGE_KUNDASANG_CONTROL_PTS = [
-    [   0,  4.0, -220], // [0] Start / Finish Straight (smooth C1 seam t = 0/1)
-    [   0,  4.5,   20], // [1] Tamparuli Valley Straight
-    [  70,  6.5,  235], // [2] Foothill Sweep
-    [ 250,  2.2,  355], // [3] Stream Approach
-    [ 445,  2.0,  320], // [4] Kundasang Shallow Stream Crossing
-    [ 625,  4.0,  230], // [5] Stream Exit
-    [ 765, 22.0,  350], // [6] Switchback Climb #1 Entry
-    [ 955, 40.0,  230], // [7] Switchback Hairpin #1
-    [ 815, 56.0,   15], // [8] Switchback Hairpin #2
-    [1020, 70.0, -140], // [9] Switchback Hairpin #3
-    [ 870, 79.5, -335], // [10] Kundasang Highland Crest (79.5m)
-    [1055, 80.5, -525], // [11] Kinabalu Ridge Summit (80.5m)
-    [ 875, 68.0, -715], // [12] Ridge Hairpin West
-    [ 660, 52.0, -595], // [13] Mesilau Descent Curve
-    [ 470, 38.0, -765], // [14] Switchback Descent #1
-    [ 255, 24.0, -655], // [15] Switchback Descent #2
-    [  45, 14.0, -805], // [16] Terrace Sweep
-    [-180,  8.0, -700], // [17] Valley Return Bend
-    [-230,  5.5, -510], // [18] Fast Return Chicane
-    [ -95,  4.6, -490], // [19] Final Corner
-    [   0,  4.1, -410]  // [20] Final Straight into Start/Finish
+    [   0,   4.0, -220], // [0] Start / Finish Straight (smooth C1 seam t = 0/1)
+    [   0,   4.6,   20], // [1] Tamparuli Valley Straight
+    [  70,   7.2,  235], // [2] Foothill Sweep
+    [ 250,   2.4,  355], // [3] Stream Approach
+    [ 445,   2.0,  320], // [4] Kundasang Shallow Stream Crossing
+    [ 625,   5.5,  230], // [5] Stream Exit -> Highland Base
+    [ 765,  38.0,  350], // [6] Switchback Climb #1 (~17.5% grade)
+    [ 955,  76.0,  230], // [7] Switchback Hairpin #1 (~16.8% grade)
+    [ 815, 116.0,   15], // [8] Switchback Hairpin #2 (~15.6% grade)
+    [1020, 152.0, -140], // [9] Switchback Hairpin #3 (~14.0% grade)
+    [ 870, 173.5, -335], // [10] Kundasang Highland Crest (173.5m)
+    [1055, 180.0, -525], // [11] Kinabalu Ridge Summit (180.0m)
+    [ 875, 158.0, -715], // [12] Ridge Hairpin West (smooth summit roll-off)
+    [ 660, 118.0, -595], // [13] Mesilau Steep Descent (~-16.2% grade)
+    [ 470,  78.0, -765], // [14] Switchback Descent #1 (~-15.7% grade)
+    [ 255,  42.0, -655], // [15] Switchback Descent #2 (~-14.9% grade)
+    [  45,  18.5, -805], // [16] Terrace Sweep (~-9.1% ease-out)
+    [-180,   8.8, -700], // [17] Valley Return Bend
+    [-230,   5.6, -510], // [18] Fast Return Chicane
+    [ -95,   4.6, -490], // [19] Final Corner
+    [   0,   4.1, -410]  // [20] Final Straight into Start/Finish
 ];
 
 const STAGE_KUNDASANG_ZONES = [
@@ -135,8 +135,8 @@ export const SABAH_STAGES = [
         id: 'kundasang_hillclimb',
         name: 'KUNDASANG HIGHLAND CLIMB',
         shortName: 'KUNDASANG',
-        badge: '4.8 KM HILLCLIMB',
-        description: 'Tight Kinabalu switchbacks climbing 80 m above sea level with 1 shallow highland stream.',
+        badge: '4.8 KM · 180M CLIMB',
+        description: 'Steep Kinabalu highland switchbacks climbing 180 m above the valley with 18% gradients & 1 mountain stream.',
         riverLevelY: 1.5,
         potholeDensity: 0.25,
         rockDensity: 1.05,
@@ -165,12 +165,12 @@ export const WEATHER_PRESETS = [
         name: 'BORNEO GOLDEN DUSK',
         shortName: 'DUSK',
         gripMult: 1.0,
-        fogColor: 0x211638,
+        fogColor: 0x2a1b3d,
         fogDensity: 0.00225,
-        skyTop: '#070a24',
-        skyMid: '#581c57',
+        skyTop: '#0b1336',
+        skyMid: '#4c1d57',
         skyHorizon: '#f97316',
-        skyBottom: '#0f172a',
+        skyBottom: '#2a1b3d',
         hemiSky: 0xa78bfa,
         hemiGround: 0x166534,
         hemiIntensity: 0.95,
@@ -187,10 +187,10 @@ export const WEATHER_PRESETS = [
         gripMult: 0.94,
         fogColor: 0x7c93a6,
         fogDensity: 0.0038,
-        skyTop: '#1e3a5f',
-        skyMid: '#64748b',
-        skyHorizon: '#fde68a',
-        skyBottom: '#334155',
+        skyTop: '#23456b',
+        skyMid: '#64839f',
+        skyHorizon: '#e2e8f0',
+        skyBottom: '#7c93a6',
         hemiSky: 0xcbd5e1,
         hemiGround: 0x1e3a2f,
         hemiIntensity: 1.05,
@@ -207,10 +207,10 @@ export const WEATHER_PRESETS = [
         gripMult: 0.80,
         fogColor: 0x1e293b,
         fogDensity: 0.0032,
-        skyTop: '#0b1120',
-        skyMid: '#1e293b',
+        skyTop: '#0d1526',
+        skyMid: '#223044',
         skyHorizon: '#475569',
-        skyBottom: '#0f172a',
+        skyBottom: '#1e293b',
         hemiSky: 0x64748b,
         hemiGround: 0x14261c,
         hemiIntensity: 0.78,

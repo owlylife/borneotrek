@@ -3,15 +3,23 @@ export const CHANGELOG_RELEASES = [
     {
         version: '3.0',
         tag: 'VERSION 3.0',
-        date: '2026-12-17',
-        title: 'SIMPLISTIC METRO UI, GHOST TIME TRIAL & SHOCKWAVE OVERDRIVE',
+        date: '2026-12-18',
+        title: 'METRO UI, GHOST TRIAL, SABAH CUP, CUSTOM PACKS & STEEPER KUNDASANG',
         badge: 'LATEST',
         accent: '#f97316',
-        summary: 'Phase 1 flat 0px Metro motorsport UI overhaul plus Phase 2 Ghost Replay ("Beat the Teacher"), 3x+ Gate Streak Shockwave Overdrive, 100% Scholar Badge, Bottom-Left 2D Spline Minimap, and Sector Split-Time Deltas.',
+        summary: 'Complete Version 3.0 release: Phase 1 flat 0px Metro motorsport UI, Phase 2 Ghost Replay, 3x+ Shockwave Overdrive, Scholar Badge & 2D Minimap Splits, and Phase 3 Sabah Cup (3-Stage) Championship + Service Park, Custom Teacher Question Pack (with MP RTDB sync), Feathered Track-Edge Blending, 180m Kundasang Hillclimb with Anti-Floating Guardrails, and Sky Panorama Cleanup.',
         sections: [
             {
                 kind: 'Added',
                 items: [
+                    {
+                        lead: 'Sabah Rally Championship Mode (3-Stage Cup + Service Park) (Phase 3)',
+                        text: 'Added SABAH CUP (3-STAGE) from the Garage chaining Borneo Classic (Dusk), Kundasang Hillclimb (Morning Mist), and Tongod Mud Trail (Tropical Monsoon) with a persistent 6-driver Championship Points Table (10-8-6-4-2-1 + 1 SCHOLAR bonus), a flat Metro Service Park between stages to spend gate-accuracy repair credits on Hull HP, and a Sabah Cup Podium & Final Standings screen.'
+                    },
+                    {
+                        lead: 'Custom Teacher Question Pack Builder & MP RTDB Sync (Phase 3)',
+                        text: 'Added #custom-pack-overlay accessible from Race Setup and Multiplayer Host Lobby supporting Pack Title, 6–30 questions in Question | Correct Answer | Wrong Option format, JSON Import/Export/File upload, localStorage persistence as custom_teacher (safe fallback to math_junior), and automatic Firebase RTDB room sync & cleanup.'
+                    },
                     {
                         lead: 'Ghost Replay & "Beat the Teacher" Time Trial (Phase 2)',
                         text: 'Recorded { t, s, lat, yaw } telemetry every ~150 ms in single-player, saved Local Personal Best ghosts per (stageId, laps) in localStorage, added OFF | MY BEST | TEACHER toggles with inline Export/Import Ghost JSON/code sharing, and rendered a translucent cyan/amber holographic 3D ghost vehicle with a GHOST label.'
@@ -25,20 +33,12 @@ export const CHANGELOG_RELEASES = [
                         text: 'Upgraded the bottom-left 2D track minimap using getTrackPointAt (start/finish tick, gate markers, Player/Rivals/Ghost moving dots) and added a ~2.2s tabular-nums split-time delta flash (-0.84s / +0.62s) when crossing classroom gates and lap sectors.'
                     },
                     {
-                        lead: 'Flat 0px Metro Design System & Typography',
+                        lead: 'Flat 0px Metro Design System & Typography (Phase 1)',
                         text: 'Replaced rounded/bordered cards with sharp 0px Metro geometry, typography-driven hierarchy (bold italic Barlow Condensed display + tabular-nums Inter UI), subtle obsidian scrims, Rally Amber-Orange (#f97316 -> #ea580c) primary CTAs, and Nitro Cyan (#06b6d4) telemetry accents.'
                     },
                     {
-                        lead: 'Single-Row Vehicle Strip & Collapsed Leaderboard Drawer',
-                        text: 'Redesigned the Garage with a single-row scroll-snapping horizontal vehicle strip (◀/▶ navigation arrows), slim flat Event Setup strip, borderless right telemetry scrim, and an unclipped left Leaderboard drawer collapsed by default.'
-                    },
-                    {
-                        lead: 'SVG Stage Silhouettes & Atmospheric Weather Tiles',
-                        text: 'Added normalized inline SVG track-layout silhouettes on all 3 Sabah stage tiles, atmospheric gradient tints on weather tiles, clean 1/2/3/5 lap tiles, and 4 mandatory gate pack tiles without redundant select chips.'
-                    },
-                    {
-                        lead: 'Starting Grid P2–P6 Switcher & Radial SVG Speedometer',
-                        text: 'Upgraded Bot Draft to a full-width Starting Grid (P2–P6) with non-clipping ◀ [Car Short Name] ▶ vehicle switchers, and added an inline SVG radial RPM/Speed arc with digital KM/H readout and 4-second auto-fading driving hints.'
+                        lead: 'Single-Row Vehicle Strip, SVG Stage Silhouettes & Radial Speedo (Phase 1)',
+                        text: 'Redesigned the Garage with a single-row scroll-snapping horizontal vehicle strip, collapsed Leaderboard drawer, inline SVG stage silhouettes, weather-tinted tiles, full-width Starting Grid P2–P6 switchers, and an inline SVG radial RPM/Speed arc.'
                     }
                 ]
             },
@@ -46,12 +46,16 @@ export const CHANGELOG_RELEASES = [
                 kind: 'Improved',
                 items: [
                     {
-                        lead: 'Uncluttered In-Race HUD & Pause Utilities',
-                        text: 'Moved Audio, Fullscreen, Touch Controls, Reset Car, and Settings into the Pause modal so the top-right HUD keeps only Camera (C) and Pause (II), alongside a borderless top-left position/lap/timer readout and slim flat Nitro/HP/Fuel bars.'
+                        lead: 'Smooth Left & Right Track-Edge Blending (Phase 3)',
+                        text: 'Added feathered left/right road-to-shoulder seam strips and outer mountain skirts with alphaMap feathering, vertex-color fog blending, and safe valley-floor clearance across all 3 stages and weather presets.'
                     },
                     {
-                        lead: 'Unboxed Settings & 2-Column Multiplayer Lobby',
-                        text: 'Removed nested box-inside-box frames across Settings (thin 3px rectangular-thumb sliders) and Multiplayer Lobby (clean 2-column Create Room / Join Room layout with subtle vertical divider).'
+                        lead: 'Steeper 180 m Kundasang Hillclimb Profile (Phase 3)',
+                        text: 'Raised Kundasang Highland Climb to a 180 m summit with 14%–18% switchback gradients and 2-pass symmetric vertical spline smoothing across crests and valleys.'
+                    },
+                    {
+                        lead: 'Uncluttered In-Race HUD, Settings & 2-Column MP Lobby (Phase 1)',
+                        text: 'Moved Audio, Fullscreen, Touch Controls, Reset Car, and Settings into Pause, removed nested box-inside-box frames across Settings and Multiplayer Lobby, and kept top-right HUD minimal.'
                     }
                 ]
             },
@@ -59,8 +63,16 @@ export const CHANGELOG_RELEASES = [
                 kind: 'Fixed',
                 items: [
                     {
-                        lead: 'Dropdown Clipping & Desktop/Mobile Landscape Overflow',
-                        text: 'Eliminated Starting Grid dropdown truncation ("DRAFT - [") via full-width car switchers and tuned responsive rules for zero clipping or overflow at both 1280x720 desktop and 844x390 mobile landscape.'
+                        lead: 'Sky Panorama Cleanup & Mobile Touch Split Line Removal (Phase 3)',
+                        text: 'Eliminated the far-plane-clipped black sky circle with a camera-centered 2048x512 panoramic sky dome featuring weather-tailored sky gradients, subtle clouds, and distant mountain silhouettes, and removed the faint center divider line between left/right mobile touch steering zones.'
+                    },
+                    {
+                        lead: 'Anti-Floating Gates & Anti-Clipping Slope Guardrails (Phase 3)',
+                        text: 'Extended gate pillars/plinths and exterior wing stanchions into steep embankments, conformed lane approach strips to curved crests, grounded cars/AI/ghosts with 4-wheel + nose/tail overhang sampling, aligned pickups to road normals, and protected chase camera clearance on steep switchbacks.'
+                    },
+                    {
+                        lead: 'Dropdown Clipping & Desktop/Mobile Landscape Overflow (Phase 1)',
+                        text: 'Eliminated Starting Grid dropdown truncation via full-width car switchers and tuned responsive rules for zero clipping or overflow at both 1280x720 desktop and 844x390 mobile landscape.'
                     }
                 ]
             }

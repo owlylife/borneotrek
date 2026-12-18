@@ -1,6 +1,20 @@
 import { TRACK_SAMPLES, VEHICLE_CATALOG } from '../data/catalog.js';
 import { SABAH_STAGES, WEATHER_PRESETS, getStageById, getWeatherById } from '../data/stages.js';
-import { GATE_PACKS, normalizeGatePackId } from '../data/gatePacks.js';
+import {
+    GATE_PACKS,
+    normalizeGatePackId,
+    CUSTOM_PACK_ID,
+    CUSTOM_PACK_MAX_ITEMS,
+    CUSTOM_PACK_getSampleStarter,
+    CUSTOM_PACK_parseLines,
+    CUSTOM_PACK_formatToLines,
+    CUSTOM_PACK_exportJson,
+    CUSTOM_PACK_parseImportJson,
+    CUSTOM_PACK_getLocalPack,
+    CUSTOM_PACK_saveLocalPack,
+    CUSTOM_PACK_clearLocalPack,
+    CUSTOM_PACK_getActivePackSummary
+} from '../data/gatePacks.js';
 import { generateSmartBotLineup } from '../data/matchmaker.js';
 import { ICONS, getUITemplate, getCarCardThumbSvg, uiHexToRgba, changelogRenderReleasesHtml } from './templates.js';
 import { leaderboardStore, createCurrentRaceMockupRivals, sanitizeDriverTag } from './leaderboard.js';
@@ -103,6 +117,7 @@ function uiGetGatePackShortLabel(packId) {
     if (cleanId === 'math_senior') return 'MATH SR';
     if (cleanId === 'english_grammar') return 'ENGLISH';
     if (cleanId === 'science_y6') return 'SCIENCE';
+    if (cleanId === 'custom_teacher') return 'CUSTOM';
     return 'MATH JR';
 }
 
@@ -143,6 +158,10 @@ class BorneoUI {
         this._settingsOpen = false;
         this._raceSettingOpen = false;
         this._changelogOpen = false;
+        this._customPackOpen = false;
+        this._cupModeLaunch = false;
+        this._serviceParkOpen = false;
+        this._cupPodiumOpen = false;
         this._changelogFilter = 'all';
         this._selectedCarIndex = 0;
 
@@ -281,7 +300,26 @@ class BorneoUI {
             'spectator-hud', 'spec-stage-label', 'spec-lap-time', 'spec-standings-tower',
             'spec-room-badge', 'spec-room-code', 'spec-cam-bar',
             'app-version-badge', 'changelog-overlay', 'changelog-modal-card',
-            'btn-close-changelog', 'changelog-tabs', 'changelog-body'
+            'btn-close-changelog', 'changelog-tabs', 'changelog-body',
+            'btn-start-sabah-cup', 'hud-cup-badge',
+            'opp-modal-title', 'opp-cup-badge',
+            'rs-custom-pack-status', 'btn-open-custom-pack-rs',
+            'btn-open-custom-pack-mp', 'mp-custom-pack-badge',
+            'custom-pack-overlay', 'custom-pack-modal-card', 'custom-pack-count-badge',
+            'btn-close-custom-pack', 'custom-pack-title-input', 'custom-pack-lines-input',
+            'btn-custom-pack-sample', 'btn-custom-pack-export', 'btn-custom-pack-import-toggle',
+            'btn-custom-pack-file', 'custom-pack-file-input', 'btn-custom-pack-clear',
+            'custom-pack-json-bar', 'custom-pack-json-input', 'btn-custom-pack-json-apply',
+            'btn-custom-pack-json-copy', 'custom-pack-feedback',
+            'btn-custom-pack-cancel', 'btn-custom-pack-save',
+            'service-park-overlay', 'service-park-modal-card', 'sp-scholar-bonus',
+            'sp-stage-subtitle', 'sp-credits-badge', 'sp-standings-list',
+            'sp-hull-pct', 'sp-hull-bar', 'sp-gate-note',
+            'btn-cup-repair-step', 'btn-cup-repair-max', 'sp-next-stage-label',
+            'btn-cup-next-stage', 'btn-cup-abandon',
+            'cup-podium-overlay', 'cup-podium-modal-card', 'cup-podium-headline',
+            'cup-podium-pts-pill', 'cup-podium-top3', 'cup-podium-standings',
+            'btn-cup-replay', 'btn-cup-garage'
         ];
         ids.forEach(id => {
             this.els[id] = document.getElementById(id);
@@ -315,6 +353,7 @@ class BorneoUI {
         this.setStageSelection(this._selectedStageId);
         this.setWeatherSelection(this._selectedWeatherId);
         this.setGatePackSelection(this._selectedGatePackId);
+        this._refreshCustomPackStatusBadges();
         this.setSpectatorMode(false);
         this.setFullscreenState(this.isFullscreenActive());
         this._emitSettingsChange();
@@ -627,7 +666,11 @@ class BorneoUI {
         });
         window.addEventListener('keydown', e => {
             if (e.code === 'Escape' && !e.repeat) {
-                if (this._changelogOpen) {
+                if (this._customPackOpen) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    this.closeCustomPackModal();
+                } else if (this._changelogOpen) {
                     e.preventDefault();
                     e.stopPropagation();
                     this.closeChangelog();
@@ -746,8 +789,173 @@ class BorneoUI {
         onClick('toggle-auto', () => cb.onToggleAutoGas && cb.onToggleAutoGas());
         onClick('hud-auto-btn', () => cb.onToggleAutoGas && cb.onToggleAutoGas());
         onClick('toggle-sound-garage', () => cb.onToggleSound && cb.onToggleSound());
-        onClick('btn-start-race', () => this.openOpponentLineup());
+        onClick('btn-start-race', () => this.openOpponentLineup({ cupMode: false }));
+        onClick('btn-start-sabah-cup', () => this.openOpponentLineup({ cupMode: true }));
         onClick('btn-open-multiplayer', () => this.openMultiplayerLobby());
+
+        onClick('btn-open-custom-pack-rs', () => this.openCustomPackModal());
+        onClick('btn-open-custom-pack-mp', () => this.openCustomPackModal());
+        onClick('btn-close-custom-pack', () => this.closeCustomPackModal());
+        onClick('btn-custom-pack-cancel', () => this.closeCustomPackModal());
+        const cpOverlay = this.els['custom-pack-overlay'];
+        if (cpOverlay) {
+            cpOverlay.addEventListener('click', e => {
+                if (e.target === cpOverlay) this.closeCustomPackModal();
+            });
+            cpOverlay.addEventListener('pointerdown', e => e.stopPropagation());
+        }
+        const setCpFeedback = (msg, isError = false) => {
+            const fb = this.els['custom-pack-feedback'];
+            if (!fb) return;
+            if (!msg) {
+                fb.classList.add('hidden');
+                fb.textContent = '';
+                return;
+            }
+            fb.textContent = msg;
+            fb.classList.remove('hidden', 'text-rose-400', 'text-emerald-400', 'text-[#22d3ee]');
+            fb.classList.add(isError ? 'text-rose-400' : 'text-emerald-400');
+        };
+        const updateCpLineBadge = () => {
+            const ta = this.els['custom-pack-lines-input'];
+            const badge = this.els['custom-pack-count-badge'];
+            if (!ta || !badge) return;
+            const lines = String(ta.value || '').split(/\r?\n/).filter(l => {
+                const t = l.trim();
+                return t && !t.startsWith('#') && !t.startsWith('//');
+            });
+            badge.textContent = `${lines.length} / ${CUSTOM_PACK_MAX_ITEMS}`;
+        };
+        ['custom-pack-title-input', 'custom-pack-lines-input', 'custom-pack-json-input'].forEach(id => {
+            const el = this.els[id];
+            if (!el) return;
+            el.addEventListener('keydown', e => e.stopPropagation());
+            el.addEventListener('keyup', e => e.stopPropagation());
+            el.addEventListener('pointerdown', e => e.stopPropagation());
+        });
+        if (this.els['custom-pack-lines-input']) {
+            this.els['custom-pack-lines-input'].addEventListener('input', updateCpLineBadge);
+        }
+        onClick('btn-custom-pack-sample', () => {
+            const sample = CUSTOM_PACK_getSampleStarter();
+            if (this.els['custom-pack-title-input']) this.els['custom-pack-title-input'].value = sample.title;
+            if (this.els['custom-pack-lines-input']) this.els['custom-pack-lines-input'].value = sample.lines;
+            updateCpLineBadge();
+            setCpFeedback('Loaded 8 sample questions. Edit or click Save & Use Custom Pack.', false);
+        });
+        onClick('btn-custom-pack-clear', () => {
+            if (this.els['custom-pack-title-input']) this.els['custom-pack-title-input'].value = '';
+            if (this.els['custom-pack-lines-input']) this.els['custom-pack-lines-input'].value = '';
+            if (this.els['custom-pack-json-input']) this.els['custom-pack-json-input'].value = '';
+            CUSTOM_PACK_clearLocalPack();
+            updateCpLineBadge();
+            this._refreshCustomPackStatusBadges();
+            setCpFeedback('Cleared custom pack.', false);
+        });
+        onClick('btn-custom-pack-import-toggle', () => {
+            const bar = this.els['custom-pack-json-bar'];
+            if (!bar) return;
+            const willOpen = bar.classList.contains('hidden');
+            bar.classList.toggle('hidden', !willOpen);
+            bar.classList.toggle('flex', willOpen);
+            if (willOpen && this.els['custom-pack-json-input']) {
+                this.els['custom-pack-json-input'].focus();
+            }
+        });
+        onClick('btn-custom-pack-export', () => {
+            const title = this.els['custom-pack-title-input'] ? this.els['custom-pack-title-input'].value : '';
+            const lines = this.els['custom-pack-lines-input'] ? this.els['custom-pack-lines-input'].value : '';
+            const parsed = CUSTOM_PACK_parseLines(title, lines);
+            let packToExport = parsed.ok ? parsed.pack : CUSTOM_PACK_getLocalPack();
+            if (!packToExport) {
+                setCpFeedback(parsed.error || 'Enter 6–30 valid questions first to export JSON.', true);
+                return;
+            }
+            const json = CUSTOM_PACK_exportJson(packToExport);
+            const bar = this.els['custom-pack-json-bar'];
+            if (bar) {
+                bar.classList.remove('hidden');
+                bar.classList.add('flex');
+            }
+            if (this.els['custom-pack-json-input']) {
+                this.els['custom-pack-json-input'].value = json;
+                this.els['custom-pack-json-input'].select();
+            }
+            setCpFeedback(`Exported ${packToExport.items.length} questions as JSON (${json.length} bytes). Click Copy to share.`, false);
+        });
+        onClick('btn-custom-pack-json-copy', () => {
+            const inp = this.els['custom-pack-json-input'];
+            const txt = inp ? String(inp.value || '').trim() : '';
+            if (!txt) {
+                setCpFeedback('Nothing to copy yet. Export JSON first.', true);
+                return;
+            }
+            if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+                navigator.clipboard.writeText(txt).then(() => setCpFeedback('JSON copied to clipboard!', false)).catch(() => {
+                    this._fallbackCopyText(txt);
+                    setCpFeedback('JSON copied!', false);
+                });
+            } else {
+                this._fallbackCopyText(txt);
+                setCpFeedback('JSON copied!', false);
+            }
+        });
+        const applyImportedCustomJson = rawJson => {
+            const res = CUSTOM_PACK_parseImportJson(rawJson);
+            if (!res.ok) {
+                setCpFeedback(res.error || 'Invalid custom pack JSON.', true);
+                return;
+            }
+            if (this.els['custom-pack-title-input']) this.els['custom-pack-title-input'].value = res.pack.title;
+            if (this.els['custom-pack-lines-input']) this.els['custom-pack-lines-input'].value = CUSTOM_PACK_formatToLines(res.pack);
+            updateCpLineBadge();
+            setCpFeedback(`Imported "${res.pack.title}" (${res.pack.items.length} questions). Click Save & Use Custom Pack.`, false);
+        };
+        onClick('btn-custom-pack-json-apply', () => {
+            const inp = this.els['custom-pack-json-input'];
+            applyImportedCustomJson(inp ? inp.value : '');
+        });
+        onClick('btn-custom-pack-file', () => {
+            if (this.els['custom-pack-file-input']) {
+                this.els['custom-pack-file-input'].value = '';
+                this.els['custom-pack-file-input'].click();
+            }
+        });
+        if (this.els['custom-pack-file-input']) {
+            this.els['custom-pack-file-input'].addEventListener('change', e => {
+                const file = e.target && e.target.files ? e.target.files[0] : null;
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = () => applyImportedCustomJson(reader.result);
+                reader.onerror = () => setCpFeedback('Failed to read JSON file.', true);
+                reader.readAsText(file);
+            });
+        }
+        onClick('btn-custom-pack-save', () => {
+            const title = this.els['custom-pack-title-input'] ? this.els['custom-pack-title-input'].value : '';
+            const lines = this.els['custom-pack-lines-input'] ? this.els['custom-pack-lines-input'].value : '';
+            const parsed = CUSTOM_PACK_parseLines(title, lines);
+            if (!parsed.ok) {
+                setCpFeedback(parsed.error, true);
+                return;
+            }
+            const saved = CUSTOM_PACK_saveLocalPack(parsed.pack);
+            if (!saved.ok) {
+                setCpFeedback(saved.error || 'Failed to save custom pack.', true);
+                return;
+            }
+            this._refreshCustomPackStatusBadges();
+            this.setGatePackSelection(CUSTOM_PACK_ID);
+            if (cb.onSelectGatePack) cb.onSelectGatePack(CUSTOM_PACK_ID);
+            this.closeCustomPackModal();
+        });
+
+        onClick('btn-cup-repair-step', () => cb.onCupRepair && cb.onCupRepair('step'));
+        onClick('btn-cup-repair-max', () => cb.onCupRepair && cb.onCupRepair('max'));
+        onClick('btn-cup-next-stage', () => cb.onCupNextStage && cb.onCupNextStage());
+        onClick('btn-cup-abandon', () => cb.onReturnGarage && cb.onReturnGarage());
+        onClick('btn-cup-replay', () => cb.onReplaySabahCup && cb.onReplaySabahCup());
+        onClick('btn-cup-garage', () => cb.onReturnGarage && cb.onReturnGarage());
 
         onClick('btn-open-race-setting', () => this.openRaceSetting());
         onClick('btn-close-race-setting', () => this.closeRaceSetting());
@@ -958,8 +1166,10 @@ class BorneoUI {
                 this._syncDriverInputs(committed, 'opp-driver-input');
             }
             const botEntries = this.getResolvedBotEntries();
+            const isCup = Boolean(this._cupModeLaunch);
             this.closeOpponentLineup();
-            if (cb.onStartRace) cb.onStartRace(botEntries);
+            if (isCup && cb.onStartSabahCup) cb.onStartSabahCup(botEntries);
+            else if (cb.onStartRace) cb.onStartRace(botEntries);
         });
         const oppOverlay = this.els['opponent-overlay'];
         if (oppOverlay) {
@@ -1519,6 +1729,7 @@ class BorneoUI {
     openRaceSetting() {
         this.closeOpponentLineup();
         this.closeMultiplayerLobby();
+        this._refreshCustomPackStatusBadges();
         const overlay = this.els['race-setting-overlay'];
         if (!overlay) return;
         this._raceSettingOpen = true;
@@ -1832,6 +2043,7 @@ class BorneoUI {
             this.closeMultiplayerLobby();
             this.closeRaceSetting();
             this.closeChangelog();
+            this.closeCustomPackModal();
         }
         const show = (el, visible) => {
             if (!el) return;
@@ -1842,6 +2054,8 @@ class BorneoUI {
         show(this.els['hud-layer'], mode === 'COUNTDOWN' || mode === 'RACING' || mode === 'PAUSED' || mode === 'FINISHED' || mode === 'WRECKED');
         show(this.els['pause-overlay'], mode === 'PAUSED');
         show(this.els['finish-overlay'], mode === 'RESULTS');
+        if (mode !== 'SERVICE_PARK') show(this.els['service-park-overlay'], false);
+        if (mode !== 'CUP_PODIUM') show(this.els['cup-podium-overlay'], false);
         if (this.els['hud-layer']) {
             this.els['hud-layer'].classList.toggle('hud-driving-active', mode === 'COUNTDOWN' || mode === 'RACING');
         }
@@ -2440,9 +2654,24 @@ class BorneoUI {
         return Boolean(this._opponentLineupOpen);
     }
 
-    openOpponentLineup() {
+    openOpponentLineup(opts = {}) {
         this.closeRaceSetting();
         this.closeMultiplayerLobby();
+        this._cupModeLaunch = Boolean(opts && opts.cupMode);
+        if (this.els['opp-modal-title']) {
+            this.els['opp-modal-title'].textContent = this._cupModeLaunch ? 'SABAH CUP GRID' : 'STARTING GRID';
+        }
+        if (this.els['opp-cup-badge']) {
+            this.els['opp-cup-badge'].classList.toggle('hidden', !this._cupModeLaunch);
+        }
+        const startBtn = this.els['btn-opponents-start'];
+        if (startBtn) {
+            const inner = startBtn.firstElementChild;
+            const html = this._cupModeLaunch
+                ? '<span>START SABAH CUP</span><span class="text-xs leading-none">&#9654;</span>'
+                : '<span>START RACE</span><span class="text-xs leading-none">&#9654;</span>';
+            if (inner) inner.innerHTML = html;
+        }
         const overlay = this.els['opponent-overlay'];
         if (!overlay) return;
         this._opponentLineupOpen = true;
@@ -2647,6 +2876,7 @@ class BorneoUI {
     openMultiplayerLobby() {
         this.closeRaceSetting();
         this.closeOpponentLineup();
+        this._refreshCustomPackStatusBadges();
         const overlay = this.els['multiplayer-overlay'];
         if (!overlay) return;
         this._mpLobbyOpen = true;
@@ -2700,6 +2930,7 @@ class BorneoUI {
         const active = Boolean(room && (!lobbyState || lobbyState.active !== false) && (rawCode || room.hostId));
         if (!active) {
             this._mpRoomCode = '';
+            this._refreshCustomPackStatusBadges();
             setupView.classList.remove('hidden');
             setupView.classList.add('grid');
             roomView.classList.add('hidden');
@@ -2720,14 +2951,17 @@ class BorneoUI {
 
         const metaEl = this.els['mp-room-meta'];
         if (metaEl) {
+            const gateLabel = (room.gatePackId === 'custom_teacher' && room.customPack && room.customPack.title)
+                ? `CUSTOM · ${room.customPack.title}${Array.isArray(room.customPack.items) ? ` (${room.customPack.items.length}Q)` : ''}`
+                : uiGetGatePackShortLabel(room.gatePackId);
             const pills = [
-                `<span class="bg-white/5 border border-white/15 px-1.5 py-0.5">${escapeUIHtml(uiGetStageShortLabel(room.stageId))}</span>`,
-                `<span class="bg-white/5 border border-white/15 px-1.5 py-0.5">${escapeUIHtml(uiGetWeatherShortLabel(room.weatherId))}</span>`,
-                `<span class="bg-white/5 border border-white/15 px-1.5 py-0.5 text-[#00e5ff]">${escapeUIHtml(uiGetGatePackShortLabel(room.gatePackId))}</span>`,
-                `<span class="bg-white/5 border border-white/15 px-1.5 py-0.5 text-[#ffb300]">${Number(room.laps) || 3}L</span>`
+                `<span class="bg-white/[0.07] px-2 py-0.5">${escapeUIHtml(uiGetStageShortLabel(room.stageId))}</span>`,
+                `<span class="bg-white/[0.07] px-2 py-0.5">${escapeUIHtml(uiGetWeatherShortLabel(room.weatherId))}</span>`,
+                `<span class="bg-white/[0.07] px-2 py-0.5 text-[#00e5ff]">${escapeUIHtml(gateLabel)}</span>`,
+                `<span class="bg-white/[0.07] px-2 py-0.5 text-[#ffb300]">${Number(room.laps) || 3}L</span>`
             ];
             if (room.spectatorHost) {
-                pills.push('<span class="bg-[#ff4d00]/20 border border-[#ff4d00]/60 text-[#ff4d00] px-1.5 py-0.5">PROJECTOR TV HOST</span>');
+                pills.push('<span class="bg-[#ff4d00]/20 text-[#ff4d00] px-2 py-0.5">PROJECTOR TV HOST</span>');
             }
             metaEl.innerHTML = pills.join('');
         }
@@ -2763,9 +2997,9 @@ class BorneoUI {
                         <div class="flex items-center justify-between gap-1">
                             <span class="font-mono-tech text-[9px] font-extrabold text-[#00e5ff]">P${i + 1} · LIVE</span>
                             <div class="flex items-center gap-1">
-                                ${isSlotHost ? '<span class="font-mono-tech text-[8px] font-black px-1 py-0.5 bg-[#ff4d00]/20 border border-[#ff4d00]/55 text-[#ff4d00]">HOST</span>' : ''}
+                                ${isSlotHost ? '<span class="font-mono-tech text-[8px] font-black px-1 py-0.5 bg-[#ff4d00]/20 text-[#ff4d00]">HOST</span>' : ''}
                                 ${isYou ? '<span class="font-mono-tech text-[8px] font-black px-1 py-0.5 bg-[#ffb300] text-[#0b0e14]">YOU</span>' : ''}
-                                <span class="font-mono-tech text-[8px] font-black px-1 py-0.5 ${isReady ? 'bg-emerald-500/20 border border-emerald-400/50 text-emerald-300' : 'bg-white/5 border border-white/15 text-[#8b9bb4]'}">${isReady ? 'READY' : 'WAIT'}</span>
+                                <span class="font-mono-tech text-[8px] font-black px-1 py-0.5 ${isReady ? 'bg-emerald-500/20 text-emerald-300' : 'bg-white/[0.07] text-[#8b9bb4]'}">${isReady ? 'READY' : 'WAIT'}</span>
                             </div>
                         </div>
                         <div class="font-mono-tech text-xs font-extrabold text-white truncate">${escapeUIHtml(p.driverName || 'RACER')}</div>
@@ -2780,7 +3014,7 @@ class BorneoUI {
                     slot.innerHTML = `
                         <div class="flex items-center justify-between gap-1">
                             <span class="font-mono-tech text-[9px] font-bold text-[#8b9bb4]">SLOT ${i + 1}</span>
-                            <span class="font-mono-tech text-[8px] font-extrabold px-1 py-0.5 bg-white/5 border border-white/15 text-slate-300">AI BOT</span>
+                            <span class="font-mono-tech text-[8px] font-extrabold px-1 py-0.5 bg-white/[0.07] text-slate-300">AI BOT</span>
                         </div>
                         <div class="font-mono-tech text-[10px] font-bold text-[#8b9bb4]">OPEN SLOT</div>
                         <div class="font-mono-tech text-[8px] text-slate-400">AUTO-FILLED AT START</div>
@@ -2984,6 +3218,199 @@ class BorneoUI {
 
     isChangelogOpen() {
         return Boolean(this._changelogOpen);
+    }
+
+    isCustomPackOpen() {
+        return Boolean(this._customPackOpen);
+    }
+
+    _refreshCustomPackStatusBadges() {
+        const sum = CUSTOM_PACK_getActivePackSummary();
+        const text = sum ? `${sum.title} (${sum.count}Q)` : 'No custom pack';
+        if (this.els['rs-custom-pack-status']) {
+            this.els['rs-custom-pack-status'].textContent = text;
+            this.els['rs-custom-pack-status'].classList.toggle('text-emerald-300', Boolean(sum));
+            this.els['rs-custom-pack-status'].classList.toggle('text-slate-400', !sum);
+        }
+        if (this.els['mp-custom-pack-badge']) {
+            this.els['mp-custom-pack-badge'].textContent = sum ? `${sum.count}Q READY` : 'NOT SET';
+            this.els['mp-custom-pack-badge'].classList.toggle('text-emerald-300', Boolean(sum));
+            this.els['mp-custom-pack-badge'].classList.toggle('text-slate-400', !sum);
+        }
+    }
+
+    openCustomPackModal() {
+        const overlay = this.els['custom-pack-overlay'];
+        if (!overlay) return;
+        this._customPackOpen = true;
+        const existing = CUSTOM_PACK_getLocalPack();
+        const starter = CUSTOM_PACK_getSampleStarter();
+        if (this.els['custom-pack-title-input']) {
+            this.els['custom-pack-title-input'].value = existing ? existing.title : starter.title;
+        }
+        if (this.els['custom-pack-lines-input']) {
+            this.els['custom-pack-lines-input'].value = existing ? CUSTOM_PACK_formatToLines(existing) : starter.lines;
+        }
+        if (this.els['custom-pack-count-badge'] && this.els['custom-pack-lines-input']) {
+            const count = String(this.els['custom-pack-lines-input'].value || '').split(/\r?\n/).filter(l => l.trim() && !l.trim().startsWith('#') && !l.trim().startsWith('//')).length;
+            this.els['custom-pack-count-badge'].textContent = `${count} / ${CUSTOM_PACK_MAX_ITEMS}`;
+        }
+        if (this.els['custom-pack-json-bar']) {
+            this.els['custom-pack-json-bar'].classList.add('hidden');
+            this.els['custom-pack-json-bar'].classList.remove('flex');
+        }
+        if (this.els['custom-pack-feedback']) {
+            this.els['custom-pack-feedback'].classList.add('hidden');
+            this.els['custom-pack-feedback'].textContent = '';
+        }
+        overlay.classList.remove('hidden');
+        overlay.classList.add('flex');
+        this.clearTouchInputs();
+    }
+
+    closeCustomPackModal() {
+        const overlay = this.els['custom-pack-overlay'];
+        this._customPackOpen = false;
+        if (overlay) {
+            overlay.classList.add('hidden');
+            overlay.classList.remove('flex');
+        }
+    }
+
+    _renderCupStandingsRows(container, standings) {
+        if (!container) return;
+        const list = Array.isArray(standings) ? standings : [];
+        const frag = document.createDocumentFragment();
+        list.forEach((row, idx) => {
+            const rank = idx + 1;
+            const rankClass = rank === 1 ? 'lb-rank-1' : (rank === 2 ? 'lb-rank-2' : (rank === 3 ? 'lb-rank-3' : 'lb-rank-n'));
+            const el = document.createElement('div');
+            el.className = `cup-table-grid ${row.isPlayer ? 'finish-lb-row-you' : 'finish-lb-row'} px-2 py-1.5 text-[11px]`;
+            const s1 = row.stagePoints && row.stagePoints[0] !== null ? row.stagePoints[0] : '-';
+            const s2 = row.stagePoints && row.stagePoints[1] !== null ? row.stagePoints[1] : '-';
+            const s3 = row.stagePoints && row.stagePoints[2] !== null ? row.stagePoints[2] : '-';
+            el.innerHTML = `
+                <div class="flex items-center">
+                    <span class="lb-rank-badge ${rankClass} px-1.5 py-0.5 text-[10px] leading-none">#${rank}</span>
+                </div>
+                <div class="flex items-center gap-1.5 min-w-0">
+                    <span class="w-2 h-2 shrink-0" style="background:${escapeUIHtml((row.spec && row.spec.colorHex) || '#06b6d4')};"></span>
+                    <span class="font-mono-tech font-bold ${row.isPlayer ? 'text-[#ffd54f]' : 'text-white'} truncate">${escapeUIHtml(row.driverTag)}</span>
+                    ${row.isPlayer ? '<span class="badge-you shrink-0">YOU</span>' : ''}
+                    ${row.scholarCount > 0 ? '<span class="ui3-scholar-pill shrink-0">SCHOLAR</span>' : ''}
+                </div>
+                <span class="text-right font-mono-tech text-slate-300">${s1}</span>
+                <span class="text-right font-mono-tech text-slate-300">${s2}</span>
+                <span class="text-right font-mono-tech text-slate-300">${s3}</span>
+                <span class="text-right font-mono-tech font-extrabold text-[#fbbf24]">${row.totalPoints}</span>
+            `;
+            frag.appendChild(el);
+        });
+        container.innerHTML = '';
+        container.appendChild(frag);
+    }
+
+    showServicePark(cupData) {
+        const overlay = this.els['service-park-overlay'];
+        if (!overlay || !cupData) return;
+        this._serviceParkOpen = true;
+        this._cupPodiumOpen = false;
+        const summary = cupData.lastStageSummary || {};
+        if (this.els['sp-stage-subtitle']) {
+            this.els['sp-stage-subtitle'].textContent = `STAGE ${summary.stageNum || 1}/3 COMPLETE · ${summary.stageName || 'BORNEO CLASSIC'} · P${summary.playerRank || 1} (+${summary.playerPointsEarned || 0} PTS)`;
+        }
+        if (this.els['sp-scholar-bonus']) {
+            this.els['sp-scholar-bonus'].classList.toggle('hidden', !summary.scholarEarned);
+        }
+        if (this.els['sp-credits-badge']) {
+            this.els['sp-credits-badge'].textContent = `${cupData.repairCredits || 0} CR AVAILABLE`;
+        }
+        const hull = Math.max(0, Math.min(100, Math.round(cupData.hullHp || 100)));
+        if (this.els['sp-hull-pct']) {
+            this.els['sp-hull-pct'].textContent = `${hull}%`;
+        }
+        this._setBarFill(this.els['sp-hull-bar'], hull, hull <= 35 ? 'a8-fill-danger' : 'a8-fill-green');
+        if (this.els['sp-gate-note']) {
+            this.els['sp-gate-note'].textContent = `Earned +${summary.earnedCredits || 0} repair credits from ${summary.mathCorrect || 0}/${summary.mathTotal || 0} gates (${summary.accPct || 100}%).`;
+        }
+        const canRepair = (cupData.repairCredits || 0) > 0 && hull < 100;
+        if (this.els['btn-cup-repair-step']) {
+            this.els['btn-cup-repair-step'].disabled = !canRepair;
+            this.els['btn-cup-repair-step'].classList.toggle('opacity-50', !canRepair);
+        }
+        if (this.els['btn-cup-repair-max']) {
+            this.els['btn-cup-repair-max'].disabled = !canRepair;
+            this.els['btn-cup-repair-max'].classList.toggle('opacity-50', !canRepair);
+        }
+        if (this.els['sp-next-stage-label'] && cupData.nextStage) {
+            this.els['sp-next-stage-label'].textContent = `STAGE ${cupData.nextStage.stageNum}/3 · ${uiGetStageShortLabel(cupData.nextStage.stageId)} · ${uiGetWeatherShortLabel(cupData.nextStage.weatherId)}`;
+        }
+        this._renderCupStandingsRows(this.els['sp-standings-list'], cupData.standings);
+        overlay.classList.remove('hidden');
+        overlay.classList.add('flex');
+    }
+
+    closeServicePark() {
+        const overlay = this.els['service-park-overlay'];
+        this._serviceParkOpen = false;
+        if (overlay) {
+            overlay.classList.add('hidden');
+            overlay.classList.remove('flex');
+        }
+    }
+
+    showCupPodium(cupData) {
+        const overlay = this.els['cup-podium-overlay'];
+        if (!overlay || !cupData) return;
+        this.closeServicePark();
+        this._cupPodiumOpen = true;
+        const standings = Array.isArray(cupData.standings) ? cupData.standings : [];
+        const playerIdx = standings.findIndex(r => r.isPlayer);
+        const playerRank = playerIdx >= 0 ? playerIdx + 1 : 1;
+        const playerRow = playerIdx >= 0 ? standings[playerIdx] : standings[0];
+
+        if (this.els['cup-podium-headline']) {
+            this.els['cup-podium-headline'].textContent = playerRank === 1
+                ? 'SABAH CUP CHAMPION!'
+                : `${ordinalRank(playerRank)} OVERALL!`;
+        }
+        if (this.els['cup-podium-pts-pill'] && playerRow) {
+            this.els['cup-podium-pts-pill'].textContent = `${playerRow.totalPoints} PTS${playerRow.scholarCount > 0 ? ` · ${playerRow.scholarCount}× SCHOLAR` : ''}`;
+        }
+
+        const top3El = this.els['cup-podium-top3'];
+        if (top3El) {
+            const podiumOrder = [
+                { idx: 1, label: '2ND', cls: 'is-second' },
+                { idx: 0, label: '1ST CHAMPION', cls: 'is-first' },
+                { idx: 2, label: '3RD', cls: 'is-third' }
+            ];
+            top3El.innerHTML = podiumOrder.map(slot => {
+                const r = standings[slot.idx];
+                if (!r) return '<div></div>';
+                return `
+                    <div class="cup-podium-tile ${slot.cls} p-2.5 flex flex-col items-center text-center gap-1">
+                        <span class="font-display italic text-xs font-black tracking-wider text-white uppercase">${slot.label}</span>
+                        ${getCarCardThumbSvg(r.spec || VEHICLE_CATALOG[0])}
+                        <span class="font-mono-tech text-xs font-extrabold ${r.isPlayer ? 'text-[#fbbf24]' : 'text-white'} truncate w-full">${escapeUIHtml(r.driverTag)}</span>
+                        <span class="font-mono-tech text-[11px] font-bold text-[#22d3ee]">${r.totalPoints} PTS</span>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        this._renderCupStandingsRows(this.els['cup-podium-standings'], standings);
+        overlay.classList.remove('hidden');
+        overlay.classList.add('flex');
+    }
+
+    closeCupPodium() {
+        const overlay = this.els['cup-podium-overlay'];
+        this._cupPodiumOpen = false;
+        if (overlay) {
+            overlay.classList.add('hidden');
+            overlay.classList.remove('flex');
+        }
     }
 
     openChangelog() {
@@ -3611,7 +4038,14 @@ class BorneoUI {
         listEl.appendChild(frag);
     }
 
-    updateHUD({ playerRacer, racers, track, totalLaps, raceTime, playerRank, ghostState = null, gateMarkers = null }) {
+    updateHUD({ playerRacer, racers, track, totalLaps, raceTime, playerRank, ghostState = null, gateMarkers = null, cupStageNum = 0 }) {
+        if (this.els['hud-cup-badge']) {
+            const inCup = Number(cupStageNum) >= 1;
+            this.els['hud-cup-badge'].classList.toggle('hidden', !inCup);
+            if (inCup) {
+                this.els['hud-cup-badge'].textContent = `CUP S${cupStageNum}/3`;
+            }
+        }
         if (track && Number.isFinite(track.length) && track.length > 0) {
             this._lastTrackLength = track.length;
         }

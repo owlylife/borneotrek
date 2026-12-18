@@ -16,7 +16,9 @@ import {
     createMathSignTexture,
     createBannerTexture,
     createFuelBottleMesh,
-    createRepairGearMesh
+    createRepairGearMesh,
+    EDGE_BLEND_createVergeSeamTexture,
+    EDGE_BLEND_createOuterFeatherAlphaTexture
 } from './textures.js';
 import { audio } from '../audio/index.js';
 import { ui } from '../ui/index.js';
@@ -49,6 +51,7 @@ export class TrackSystem {
 
         // Sample positions and smoothly level river crossings so water sits cleanly flat
         const rawPts = [];
+        const riverBlendArr = [];
         const riverLevelY = (resolvedStage && Number.isFinite(resolvedStage.riverLevelY)) ? resolvedStage.riverLevelY : 0.8;
         for (let i = 0; i < TRACK_SAMPLES; i++) {
             const u = i / TRACK_SAMPLES;
@@ -71,7 +74,29 @@ export class TrackSystem {
 
             p.y = THREE.MathUtils.lerp(Math.max(2.0, p.y), riverLevelY, riverBlend);
             rawPts.push(p);
+            riverBlendArr.push(riverBlend);
+        }
 
+        // 2 passes of symmetric 5-tap vertical smoothing kernel (keeps river fords dead-flat)
+        const yWork = new Array(TRACK_SAMPLES);
+        for (let pass = 0; pass < 2; pass++) {
+            for (let i = 0; i < TRACK_SAMPLES; i++) {
+                const yM2 = rawPts[(i - 2 + TRACK_SAMPLES) % TRACK_SAMPLES].y;
+                const yM1 = rawPts[(i - 1 + TRACK_SAMPLES) % TRACK_SAMPLES].y;
+                const y0  = rawPts[i].y;
+                const yP1 = rawPts[(i + 1) % TRACK_SAMPLES].y;
+                const yP2 = rawPts[(i + 2) % TRACK_SAMPLES].y;
+                const smoothedY = (yM2 + 4 * yM1 + 6 * y0 + 4 * yP1 + yP2) / 16;
+                const weight = Math.max(0, 1 - riverBlendArr[i]);
+                yWork[i] = THREE.MathUtils.lerp(y0, smoothedY, weight);
+            }
+            for (let i = 0; i < TRACK_SAMPLES; i++) {
+                rawPts[i].y = yWork[i];
+            }
+        }
+
+        for (let i = 0; i < TRACK_SAMPLES; i++) {
+            const p = rawPts[i];
             if (p.x < this.minX) this.minX = p.x;
             if (p.x > this.maxX) this.maxX = p.x;
             if (p.z < this.minZ) this.minZ = p.z;
@@ -178,6 +203,168 @@ export class TrackSystem {
 
 
 /* =====================================================================
+   5. CAMERA-CENTERED WEATHER SKY PANORAMA (ZERO FAR-PLANE CLIPPING)
+   ===================================================================== */
+function SKY_PANO_hexFromInt(hexInt, fallback = '#2a1b3d') {
+    if (typeof hexInt !== 'number' || !Number.isFinite(hexInt)) return fallback;
+    return `#${Math.max(0, Math.min(0xffffff, Math.floor(hexInt))).toString(16).padStart(6, '0')}`;
+}
+
+function SKY_PANO_buildWeatherSkyTexture(weatherCfg) {
+    const W = 2048;
+    const H = 512;
+    const horizonY = 256;
+    const c = document.createElement('canvas');
+    c.width = W;
+    c.height = H;
+    const ctx = c.getContext('2d');
+
+    const weatherId = (weatherCfg && weatherCfg.id) || 'dusk';
+    const skyTop = (weatherCfg && weatherCfg.skyTop) || '#0b1336';
+    const skyMid = (weatherCfg && weatherCfg.skyMid) || '#4c1d57';
+    const skyHorizon = (weatherCfg && weatherCfg.skyHorizon) || '#f97316';
+    const fogHex = SKY_PANO_hexFromInt(weatherCfg && weatherCfg.fogColor, '#2a1b3d');
+
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, H);
+    skyGrad.addColorStop(0.00, skyTop);
+    skyGrad.addColorStop(0.26, skyMid);
+    skyGrad.addColorStop(0.45, skyHorizon);
+    skyGrad.addColorStop(0.51, fogHex);
+    skyGrad.addColorStop(1.00, fogHex);
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(0, 0, W, H);
+
+    // 1. Weather-tailored upper sky (stars, sun glow, subtle cloud wisps)
+    if (weatherId === 'dusk') {
+        for (let i = 0; i < 300; i++) {
+            const sx = ((i * 397 + 73) % W);
+            const sy = 8 + ((i * 179 + 29) % 126);
+            const alpha = (1 - sy / 140) * (0.35 + (i % 5) * 0.13);
+            ctx.fillStyle = `rgba(255, 250, 235, ${alpha.toFixed(2)})`;
+            const sz = (i % 7 === 0) ? 2.1 : 1.2;
+            ctx.fillRect(sx, sy, sz, sz);
+        }
+        const sunX = 1480;
+        const sunY = 216;
+        const sunGlow = ctx.createRadialGradient(sunX, sunY, 8, sunX, sunY, 175);
+        sunGlow.addColorStop(0.00, 'rgba(255, 245, 220, 0.92)');
+        sunGlow.addColorStop(0.22, 'rgba(251, 191, 36, 0.55)');
+        sunGlow.addColorStop(0.55, 'rgba(249, 115, 22, 0.22)');
+        sunGlow.addColorStop(1.00, 'rgba(249, 115, 22, 0)');
+        ctx.fillStyle = sunGlow;
+        ctx.fillRect(sunX - 180, sunY - 180, 360, 360);
+
+        for (let i = 0; i < 16; i++) {
+            const cx = (i * 137 + 90) % W;
+            const cy = 132 + (i % 5) * 20;
+            const rw = 110 + (i % 4) * 55;
+            const rh = 12 + (i % 3) * 6;
+            const cg = ctx.createRadialGradient(cx, cy, 2, cx, cy, rw);
+            cg.addColorStop(0, 'rgba(251, 146, 60, 0.18)');
+            cg.addColorStop(0.6, 'rgba(139, 92, 246, 0.08)');
+            cg.addColorStop(1, 'rgba(139, 92, 246, 0)');
+            ctx.fillStyle = cg;
+            ctx.beginPath();
+            ctx.ellipse(cx, cy, rw, rh, 0, 0, Math.PI * 2);
+            ctx.fill();
+        }
+    } else if (weatherId === 'morning_mist') {
+        const sunX = 1380;
+        const sunY = 212;
+        const mistSun = ctx.createRadialGradient(sunX, sunY, 10, sunX, sunY, 165);
+        mistSun.addColorStop(0.00, 'rgba(255, 251, 235, 0.78)');
+        mistSun.addColorStop(0.35, 'rgba(253, 230, 138, 0.32)');
+        mistSun.addColorStop(1.00, 'rgba(226, 232, 240, 0)');
+        ctx.fillStyle = mistSun;
+        ctx.fillRect(sunX - 170, sunY - 170, 340, 340);
+
+        for (let i = 0; i < 18; i++) {
+            const cx = (i * 127 + 40) % W;
+            const cy = 144 + (i % 6) * 16;
+            const rw = 135 + (i % 4) * 60;
+            const rh = 14 + (i % 3) * 7;
+            const cg = ctx.createRadialGradient(cx, cy, 4, cx, cy, rw);
+            cg.addColorStop(0, 'rgba(241, 245, 249, 0.24)');
+            cg.addColorStop(1, 'rgba(226, 232, 240, 0)');
+            ctx.fillStyle = cg;
+            ctx.beginPath();
+            ctx.ellipse(cx, cy, rw, rh, 0, 0, Math.PI * 2);
+            ctx.fill();
+        }
+    } else {
+        for (let i = 0; i < 24; i++) {
+            const cx = (i * 97 + 30) % W;
+            const cy = 92 + (i % 7) * 20;
+            const rw = 140 + (i % 4) * 65;
+            const rh = 18 + (i % 3) * 8;
+            const cg = ctx.createRadialGradient(cx, cy, 4, cx, cy, rw);
+            cg.addColorStop(0, 'rgba(100, 116, 139, 0.24)');
+            cg.addColorStop(0.6, 'rgba(51, 65, 85, 0.14)');
+            cg.addColorStop(1, 'rgba(30, 41, 59, 0)');
+            ctx.fillStyle = cg;
+            ctx.beginPath();
+            ctx.ellipse(cx, cy, rw, rh, 0, 0, Math.PI * 2);
+            ctx.fill();
+        }
+    }
+
+    // 2. Minimal distant mountain ridges (seamless x=0..W wrap-around, Kinabalu summit silhouette)
+    const ridgeFarColor = weatherId === 'morning_mist'
+        ? '#688299'
+        : (weatherId === 'tropical_rain' ? '#263449' : '#392354');
+    const ridgeNearColor = weatherId === 'morning_mist'
+        ? '#587288'
+        : (weatherId === 'tropical_rain' ? '#1e293b' : '#2d1c42');
+
+    const drawMountainLayer = (amp1, amp2, baseH, color, hasKinabalu) => {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(0, horizonY + 12);
+        const steps = 256;
+        for (let s = 0; s <= steps; s++) {
+            const u = s / steps;
+            const th = u * Math.PI * 2;
+            let h = baseH
+                + Math.sin(th * 3 + 0.6) * amp1
+                + Math.cos(th * 7 - 1.1) * amp2
+                + Math.sin(th * 13 + 2.2) * (amp2 * 0.45);
+            if (hasKinabalu) {
+                const dPeak = Math.abs(u - 0.64);
+                const kDist = Math.min(dPeak, 1 - dPeak);
+                if (kDist < 0.08) {
+                    const kt = 1 - kDist / 0.08;
+                    const jagged = 1 - Math.abs(Math.sin(kDist * 140)) * 0.12;
+                    h += kt * kt * 34 * jagged;
+                }
+            }
+            const x = u * W;
+            const y = horizonY - Math.max(4, h);
+            ctx.lineTo(x, y);
+        }
+        ctx.lineTo(W, horizonY + 12);
+        ctx.closePath();
+        ctx.fill();
+    };
+
+    drawMountainLayer(11, 6, 22, ridgeFarColor, true);
+    drawMountainLayer(7, 4, 13, ridgeNearColor, false);
+
+    // Smooth atmospheric mist fade at ridge base into exact fogColor
+    const baseMist = ctx.createLinearGradient(0, horizonY - 12, 0, horizonY + 10);
+    baseMist.addColorStop(0, 'rgba(0,0,0,0)');
+    baseMist.addColorStop(1, fogHex);
+    ctx.fillStyle = baseMist;
+    ctx.fillRect(0, horizonY - 12, W, 24);
+
+    const tex = finalizeTex(c, false, 4);
+    if (tex) {
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.ClampToEdgeWrapping;
+    }
+    return tex;
+}
+
+/* =====================================================================
    6. BORNEO OFF-ROAD WORLD BUILDER (MULTI-SURFACE, RIVERS, POTHOLES, JUNGLE)
    ===================================================================== */
 export function buildBorneoWorld(scene, track, stageConfig = null, weatherConfig = null) {
@@ -248,65 +435,34 @@ export function buildBorneoWorld(scene, track, stageConfig = null, weatherConfig
     };
     applyWeatherToLights(scene, {});
 
-    // A. WEATHER-DRIVEN BORNEO SKY DOME + TWILIGHT STARS
-    const skyCanvas = document.createElement('canvas');
-    skyCanvas.width = 512; skyCanvas.height = 512;
-    const sctx = skyCanvas.getContext('2d');
-    const skyGrad = sctx.createLinearGradient(0, 0, 0, 512);
-    const skyTop = (weatherCfg && weatherCfg.skyTop) || '#070a24';
-    const skyMid = (weatherCfg && weatherCfg.skyMid) || '#581c57';
-    const skyHorizon = (weatherCfg && weatherCfg.skyHorizon) || '#f97316';
-    const skyBottom = (weatherCfg && weatherCfg.skyBottom) || '#2d1e42';
-    skyGrad.addColorStop(0.00, skyTop);
-    skyGrad.addColorStop(0.36, skyMid);
-    skyGrad.addColorStop(0.76, skyHorizon);
-    skyGrad.addColorStop(0.90, skyBottom);
-    skyGrad.addColorStop(1.00, '#0f172a');
-    sctx.fillStyle = skyGrad;
-    sctx.fillRect(0, 0, 512, 512);
-
-    // Crisp evening stars in upper twilight sky (clear dusk only)
-    if (!weatherCfg || (!weatherCfg.rainEnabled && weatherCfg.id === 'dusk')) {
-        for (let i = 0; i < 240; i++) {
-            const sx = Math.random() * 512;
-            const sy = Math.random() * 210;
-            const alpha = (1 - sy / 210) * (0.4 + Math.random() * 0.6);
-            sctx.fillStyle = `rgba(255, 250, 235, ${alpha.toFixed(2)})`;
-            const sz = Math.random() > 0.85 ? 2.2 : 1.2;
-            sctx.fillRect(sx, sy, sz, sz);
-        }
-    }
-
     const trackCenterX = (track.minX + track.maxX) * 0.5;
     const trackCenterZ = (track.minZ + track.maxZ) * 0.5;
-    const trackMaxSpan = Math.max(track.maxX - track.minX, track.maxZ - track.minZ);
 
-    const skyTex = finalizeTex(skyCanvas, false, 4);
+    // A. CAMERA-CENTERED WEATHER-DRIVEN BORNEO SKY PANORAMA (ZERO FAR-PLANE CLIPPING)
+    const skyTex = SKY_PANO_buildWeatherSkyTexture(weatherCfg);
     const skyDome = new THREE.Mesh(
-        new THREE.SphereGeometry(2600, 32, 20),
-        new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false })
+        new THREE.SphereGeometry(900, 48, 24),
+        new THREE.MeshBasicMaterial({
+            map: skyTex,
+            side: THREE.BackSide,
+            fog: false,
+            transparent: false,
+            depthTest: false,
+            depthWrite: false
+        })
     );
+    skyDome.renderOrder = -1000;
+    skyDome.frustumCulled = false;
     skyDome.position.set(trackCenterX, 0, trackCenterZ);
+    skyDome.onBeforeRender = function(_renderer, _scene, cam) {
+        if (cam && cam.position) {
+            this.position.copy(cam.position);
+            this.updateMatrixWorld(true);
+        }
+    };
     world.add(skyDome);
 
-    // Low Glowing Borneo Sun + Halo (hidden under storm clouds in tropical rain)
-    const sunGroup = new THREE.Group();
-    sunGroup.position.set(trackCenterX + 780, 175, trackCenterZ - 1650);
-    sunGroup.lookAt(trackCenterX, 0, trackCenterZ);
-    const sunCore = new THREE.Mesh(
-        new THREE.CircleGeometry(135, 36),
-        new THREE.MeshBasicMaterial({ color: srgb((weatherCfg && weatherCfg.sunColor) || 0xffedd5), fog: false })
-    );
-    const sunHalo = new THREE.Mesh(
-        new THREE.CircleGeometry(280, 36),
-        new THREE.MeshBasicMaterial({ color: srgb((weatherCfg && weatherCfg.skyHorizon) || 0xf97316), transparent: true, opacity: 0.34, blending: THREE.AdditiveBlending, fog: false, depthWrite: false })
-    );
-    sunHalo.position.z = -5;
-    sunGroup.add(sunHalo, sunCore);
-    sunGroup.visible = !(weatherCfg && weatherCfg.rainEnabled);
-    world.add(sunGroup);
-
-    // B. VIVID BORNEO RAINFOREST VALLEY GROUND + TWILIGHT MOUNT KINABALU SILHOUETTES
+    // B. VIVID BORNEO RAINFOREST VALLEY GROUND
     const grassTex = createGrassTexture();
     grassTex.repeat.set(110, 110);
     const valleyFloor = new THREE.Mesh(
@@ -314,21 +470,9 @@ export function buildBorneoWorld(scene, track, stageConfig = null, weatherConfig
         new THREE.MeshStandardMaterial({ map: grassTex, color: srgb(0x1f6b32), roughness: 0.92, metalness: 0.02 })
     );
     valleyFloor.rotation.x = -Math.PI / 2;
-    valleyFloor.position.set(trackCenterX, -4.5, trackCenterZ);
+    valleyFloor.position.set(trackCenterX, -5.2, trackCenterZ);
     valleyFloor.receiveShadow = true;
     world.add(valleyFloor);
-
-    // Ring of dramatic twilight Mount Kinabalu peaks around the valley
-    const mtnMat = new THREE.MeshStandardMaterial({ color: srgb(0x1e2545), roughness: 0.90, flatShading: true });
-    for (let i = 0; i < 24; i++) {
-        const ang = (i / 24) * Math.PI * 2;
-        const dist = trackMaxSpan * 0.65 + 480 + (i % 3) * 180;
-        const h = 230 + (i === 18 ? 360 : ((i * 73) % 210));
-        const r = 210 + ((i * 47) % 150);
-        const mtn = new THREE.Mesh(new THREE.ConeGeometry(r, h, 9), mtnMat);
-        mtn.position.set(trackCenterX + Math.cos(ang) * dist, h * 0.44 - 20, trackCenterZ + Math.sin(ang) * dist);
-        world.add(mtn);
-    }
 
     // C. PRE-GENERATE 3D POTHOLE COORDINATES SO ASPHALT MESH CARVES LITERAL SUNKEN CAVITIES!
     const potholeDensity = (stageCfg && Number.isFinite(stageCfg.potholeDensity)) ? stageCfg.potholeDensity : 1.0;
@@ -542,25 +686,174 @@ export function buildBorneoWorld(scene, track, stageConfig = null, weatherConfig
     }
     const outerSkirtDrop = Math.max(48.0, Math.ceil(maxTrackY + 12));
 
-    // Continuous gently sloped 5.2m rally shoulder + outer mountain embankment skirts (grounded even at 80m summits!)
-    const mountainSlopeMat = new THREE.MeshStandardMaterial({ map: vergeTex, color: srgb(0x166534), roughness: 0.94, side: THREE.DoubleSide });
+    // Continuous gently sloped 5.2m rally shoulder + 5.2..16m inner embankment
+    const stageId = (stageCfg && stageCfg.id) || 'borneo_classic';
+    const seamTex = EDGE_BLEND_createVergeSeamTexture(stageId);
+    const outerFeatherAlphaTex = EDGE_BLEND_createOuterFeatherAlphaTexture();
+    const vergeBlendMat = new THREE.MeshStandardMaterial({
+        map: seamTex,
+        transparent: true,
+        depthWrite: false,
+        roughness: 0.92,
+        metalness: 0.02,
+        side: THREE.DoubleSide,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -2
+    });
+    const outerSkirtBlendMat = new THREE.MeshStandardMaterial({
+        map: vergeTex,
+        alphaMap: outerFeatherAlphaTex,
+        vertexColors: true,
+        transparent: true,
+        depthWrite: false,
+        roughness: 0.95,
+        metalness: 0.01,
+        side: THREE.DoubleSide
+    });
+
     buildSectionRibbon(0, TRACK_SAMPLES, -HALF_ROAD - 5.2, -HALF_ROAD, -0.38, 0.0, 1.2, 0.24, grassVergeMat);
     buildSectionRibbon(0, TRACK_SAMPLES, HALF_ROAD, HALF_ROAD + 5.2, 0.0, -0.38, 1.2, 0.24, grassVergeMat);
-    buildSectionRibbon(0, TRACK_SAMPLES, -HALF_ROAD - 16, -HALF_ROAD - 5.2, -5.5, -0.38, 2.0, 0.20, grassVergeMat);
-    buildSectionRibbon(0, TRACK_SAMPLES, HALF_ROAD + 5.2, HALF_ROAD + 16, -0.38, -5.5, 2.0, 0.20, grassVergeMat);
-    buildSectionRibbon(0, TRACK_SAMPLES, -HALF_ROAD - 56, -HALF_ROAD - 16, -outerSkirtDrop, -5.5, 4.0, 0.16, mountainSlopeMat);
-    buildSectionRibbon(0, TRACK_SAMPLES, HALF_ROAD + 16, HALF_ROAD + 56, -5.5, -outerSkirtDrop, 4.0, 0.16, mountainSlopeMat);
-    buildSectionRibbon(0, TRACK_SAMPLES, -HALF_ROAD - 1.2, -HALF_ROAD, -0.082, 0.005, 1, 0.22, embankmentMat);
-    buildSectionRibbon(0, TRACK_SAMPLES, HALF_ROAD, HALF_ROAD + 1.2, 0.005, -0.082, 1, 0.22, embankmentMat);
+    buildSectionRibbon(0, TRACK_SAMPLES, -HALF_ROAD - 16, -HALF_ROAD - 5.2, -5.1, -0.38, 2.0, 0.20, grassVergeMat);
+    buildSectionRibbon(0, TRACK_SAMPLES, HALF_ROAD + 5.2, HALF_ROAD + 16, -0.38, -5.1, 2.0, 0.20, grassVergeMat);
 
-    // Exact lateral terrain elevation offset matching the shoulder & mountain slope ribbons above
+    // Exact lateral terrain elevation offset matching the shoulder & embankment ribbons above
     const getVergeDropAt = absLat => {
         if (absLat <= HALF_ROAD) return 0;
         const off = absLat - HALF_ROAD;
         if (off <= 5.2) return -(off / 5.2) * 0.38;
-        if (off <= 16.0) return -0.38 - ((off - 5.2) / 10.8) * (5.5 - 0.38);
-        return -5.5 - (Math.min(off - 16.0, 40.0) / 40.0) * (outerSkirtDrop - 5.5);
+        if (off <= 16.0) return -0.38 - ((off - 5.2) / 10.8) * (5.1 - 0.38);
+        return -5.1 - (Math.min(off - 16.0, 62.0) / 62.0) * (outerSkirtDrop - 5.1);
     };
+
+    // Smooth feathered left & right road-to-shoulder seam strips (4 lateral cols, dips below river beds)
+    const EDGE_BLEND_buildSeamRibbons = side => {
+        const cols = 4;
+        const positions = new Float32Array((TRACK_SAMPLES + 1) * (cols + 1) * 3);
+        const uvs = new Float32Array((TRACK_SAMPLES + 1) * (cols + 1) * 2);
+        const indices = [];
+        for (let k = 0; k <= TRACK_SAMPLES; k++) {
+            const idx = k % TRACK_SAMPLES;
+            const f = track.frames[idx];
+            const isRiver = f.surface && f.surface.type === 'river';
+            for (let c = 0; c <= cols; c++) {
+                const uFrac = c / cols;
+                const latDist = HALF_ROAD - 0.6 + uFrac * 4.0;
+                const dropY = getVergeDropAt(latDist) + (isRiver ? -0.45 : 0.018);
+                const wp = f.pos.clone()
+                    .addScaledVector(f.right, side * latDist)
+                    .addScaledVector(f.up, dropY);
+                const vi = k * (cols + 1) + c;
+                positions[vi * 3] = wp.x;
+                positions[vi * 3 + 1] = wp.y;
+                positions[vi * 3 + 2] = wp.z;
+                uvs[vi * 2] = uFrac;
+                uvs[vi * 2 + 1] = k * 0.22;
+            }
+            if (k < TRACK_SAMPLES) {
+                const r0 = k * (cols + 1);
+                const r1 = (k + 1) * (cols + 1);
+                for (let c = 0; c < cols; c++) {
+                    const a = r0 + c, b = a + 1, d0 = r1 + c, d1 = d0 + 1;
+                    if (side > 0) indices.push(a, b, d0, b, d1, d0);
+                    else indices.push(a, d0, b, b, d0, d1);
+                }
+            }
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+        geo.setIndex(indices);
+        geo.computeVertexNormals();
+        const mesh = new THREE.Mesh(geo, vergeBlendMat);
+        mesh.renderOrder = 1;
+        mesh.receiveShadow = false;
+        world.add(mesh);
+    };
+
+    // Outer feathered mountain skirts projecting horizontally outward with fog-matched vertex colors
+    const EDGE_BLEND_buildOuterFeatheredSkirts = side => {
+        const cols = 6;
+        const innerColor = srgb(0x22c55e);
+        const midColor = stageId === 'tongod_mud_trail'
+            ? srgb(0x25632d)
+            : (stageId === 'kundasang_hillclimb' ? srgb(0x1c6b3d) : srgb(0x1f6b32));
+        const fogCol = srgb((weatherCfg && weatherCfg.fogColor !== undefined) ? weatherCfg.fogColor : 0x2a1b3d);
+        const fogBlendWeight = (weatherCfg && weatherCfg.id === 'morning_mist')
+            ? 0.62
+            : ((weatherCfg && weatherCfg.id === 'tropical_rain') ? 0.56 : 0.48);
+        const outerColor = midColor.clone().lerp(fogCol, fogBlendWeight);
+
+        const positions = new Float32Array((TRACK_SAMPLES + 1) * (cols + 1) * 3);
+        const uvs = new Float32Array((TRACK_SAMPLES + 1) * (cols + 1) * 2);
+        const colors = new Float32Array((TRACK_SAMPLES + 1) * (cols + 1) * 3);
+        const indices = [];
+        const horizRight = new THREE.Vector3();
+        const tmpCol = new THREE.Color();
+
+        for (let k = 0; k <= TRACK_SAMPLES; k++) {
+            const idx = k % TRACK_SAMPLES;
+            const f = track.frames[idx];
+            const anchorLat = HALF_ROAD + 16.0;
+            const pInner = f.pos.clone()
+                .addScaledVector(f.right, side * anchorLat)
+                .addScaledVector(f.up, getVergeDropAt(anchorLat));
+
+            horizRight.set(f.right.x, 0, f.right.z);
+            if (horizRight.lengthSq() < 1e-6) horizRight.set(1, 0, 0);
+            else horizRight.normalize();
+
+            const targetOuterY = Math.max(-5.02, pInner.y - Math.max(54.0, pInner.y * 0.65));
+            for (let c = 0; c <= cols; c++) {
+                const u = c / cols;
+                const smoothU = u * u * (3 - 2 * u);
+                const latOut = u * 62.4;
+                const wx = pInner.x + horizRight.x * (side * latOut);
+                const wz = pInner.z + horizRight.z * (side * latOut);
+                const wy = THREE.MathUtils.lerp(pInner.y, targetOuterY, smoothU);
+
+                const vi = k * (cols + 1) + c;
+                positions[vi * 3] = wx;
+                positions[vi * 3 + 1] = wy;
+                positions[vi * 3 + 2] = wz;
+                uvs[vi * 2] = u;
+                uvs[vi * 2 + 1] = k * 0.16;
+
+                if (u < 0.45) {
+                    tmpCol.copy(innerColor).lerp(midColor, u / 0.45);
+                } else {
+                    tmpCol.copy(midColor).lerp(outerColor, (u - 0.45) / 0.55);
+                }
+                colors[vi * 3] = tmpCol.r;
+                colors[vi * 3 + 1] = tmpCol.g;
+                colors[vi * 3 + 2] = tmpCol.b;
+            }
+            if (k < TRACK_SAMPLES) {
+                const r0 = k * (cols + 1);
+                const r1 = (k + 1) * (cols + 1);
+                for (let c = 0; c < cols; c++) {
+                    const a = r0 + c, b = a + 1, d0 = r1 + c, d1 = d0 + 1;
+                    if (side > 0) indices.push(a, b, d0, b, d1, d0);
+                    else indices.push(a, d0, b, b, d0, d1);
+                }
+            }
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+        geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+        geo.setIndex(indices);
+        geo.computeVertexNormals();
+        const mesh = new THREE.Mesh(geo, outerSkirtBlendMat);
+        mesh.renderOrder = -2;
+        mesh.receiveShadow = true;
+        world.add(mesh);
+    };
+
+    EDGE_BLEND_buildSeamRibbons(-1);
+    EDGE_BLEND_buildSeamRibbons(1);
+    EDGE_BLEND_buildOuterFeatheredSkirts(-1);
+    EDGE_BLEND_buildOuterFeatheredSkirts(1);
 
     // Solid obstacle registry + 2D spatial hash grid
     const obstacles = [];
@@ -602,7 +895,12 @@ export function buildBorneoWorld(scene, track, stageConfig = null, weatherConfig
 
     const finishLine = new THREE.Mesh(
         new THREE.PlaneGeometry(ROAD_WIDTH, 4.2),
-        new THREE.MeshBasicMaterial({ map: createCheckerTexture() })
+        new THREE.MeshBasicMaterial({
+            map: createCheckerTexture(),
+            polygonOffset: true,
+            polygonOffsetFactor: -2,
+            polygonOffsetUnits: -2
+        })
     );
     finishLine.position.copy(sf.pos).addScaledVector(sf.up, 0.09);
     finishLine.quaternion.setFromRotationMatrix(sfMat4);
@@ -616,8 +914,8 @@ export function buildBorneoWorld(scene, track, stageConfig = null, weatherConfig
     const stageBannerSub = (stageCfg && stageCfg.name) ? stageCfg.name.toUpperCase() : 'SABAH EVENING MATH RALLY';
     const bannerTex = createBannerTexture('BORNEOTREK', stageBannerSub);
     const bannerMat = new THREE.MeshBasicMaterial({ map: bannerTex });
-    const pL = new THREE.Mesh(new THREE.BoxGeometry(1.4, 12.5, 1.4), trussMat);
-    pL.position.set(-HALF_ROAD - 1.8, 6.25, 0);
+    const pL = new THREE.Mesh(new THREE.BoxGeometry(1.4, 14.2, 1.4), trussMat);
+    pL.position.set(-HALF_ROAD - 1.8, 5.4, 0);
     pL.castShadow = true;
     const pR = pL.clone(); pR.position.x = HALF_ROAD + 1.8;
     const topBeam = new THREE.Mesh(new THREE.BoxGeometry(ROAD_WIDTH + 5.2, 2.8, 1.4), trussMat);
@@ -828,11 +1126,11 @@ export function buildBorneoWorld(scene, track, stageConfig = null, weatherConfig
     finalizeInstancedMesh(rockInst, rIdx);
     world.add(rockInst);
 
-    // Glowing Evening Reflective Orange Rally Guide Posts lining corners
+    // Glowing Evening Reflective Orange Rally Guide Posts lining corners (deep base embed)
     const postStep = 8;
     const postCount = Math.floor(TRACK_SAMPLES / postStep) * 2;
     const postInst = new THREE.InstancedMesh(
-        new THREE.BoxGeometry(0.28, 1.48, 0.28),
+        new THREE.BoxGeometry(0.28, 1.84, 0.28),
         new THREE.MeshStandardMaterial({ color: srgb(0xff6b00), emissive: srgb(0xf97316), emissiveIntensity: 0.9, roughness: 0.35 }),
         postCount
     );
@@ -843,7 +1141,7 @@ export function buildBorneoWorld(scene, track, stageConfig = null, weatherConfig
             if (pIdx >= postCount) return;
             const postLat = HALF_ROAD + 1.1;
             const p = f.pos.clone().addScaledVector(f.right, side * postLat);
-            dummy.position.set(p.x, p.y + getVergeDropAt(postLat) + 0.72, p.z);
+            dummy.position.set(p.x, p.y + getVergeDropAt(postLat) + 0.56, p.z);
             dummy.rotation.set(0, 0, 0);
             dummy.scale.set(1, 1, 1);
             dummy.updateMatrix();
@@ -867,7 +1165,7 @@ export function buildBorneoWorld(scene, track, stageConfig = null, weatherConfig
     const maxSpecs = 260;
     const maxBarriers = 160;
     const specBodyInst = new THREE.InstancedMesh(
-        new THREE.CylinderGeometry(0.24, 0.30, 1.05, 7),
+        new THREE.CylinderGeometry(0.24, 0.30, 1.22, 7),
         new THREE.MeshStandardMaterial({ roughness: 0.82, metalness: 0.04 }),
         maxSpecs
     );
@@ -882,7 +1180,7 @@ export function buildBorneoWorld(scene, track, stageConfig = null, weatherConfig
         maxSpecs
     );
     const barrierPostInst = new THREE.InstancedMesh(
-        new THREE.CylinderGeometry(0.08, 0.09, 1.15, 6),
+        new THREE.CylinderGeometry(0.08, 0.09, 1.55, 6),
         new THREE.MeshStandardMaterial({ color: srgb(0x855e36), roughness: 0.88 }),
         maxBarriers * 2
     );
@@ -902,7 +1200,7 @@ export function buildBorneoWorld(scene, track, stageConfig = null, weatherConfig
     const tentColors = [0xff4d00, 0x0284c7, 0xf59e0b, 0x10b981];
     const tentPoleMat = new THREE.MeshStandardMaterial({ color: srgb(0xd4d4d8), roughness: 0.55, metalness: 0.4 });
     const tentRoofGeo = new THREE.ConeGeometry(2.8, 1.35, 4);
-    const tentPoleGeo = new THREE.CylinderGeometry(0.05, 0.05, 2.5, 5);
+    const tentPoleGeo = new THREE.CylinderGeometry(0.05, 0.05, 4.0, 5);
 
     let spIdx = 0;
     let bpIdx = 0;
@@ -931,22 +1229,27 @@ export function buildBorneoWorld(scene, track, stageConfig = null, weatherConfig
 
                 const by = bp.y + getVergeDropAt(barrierLat);
                 const yaw = Math.atan2(bf.tangent.x, bf.tangent.z);
+                const bf1 = track.getFrameAt(sb - 1.5);
+                const bf2 = track.getFrameAt(sb + 1.5);
+                const p1 = bf1.pos.clone().addScaledVector(bf1.right, side * barrierLat);
+                const p2 = bf2.pos.clone().addScaledVector(bf2.right, side * barrierLat);
+                const p1y = p1.y + getVergeDropAt(barrierLat);
+                const p2y = p2.y + getVergeDropAt(barrierLat);
+                const slopePitch = -Math.atan2(p2y - p1y, 3.0);
 
                 dummy.position.set(bp.x, by + 0.78, bp.z);
-                dummy.rotation.set(0, yaw, 0);
+                dummy.rotation.set(slopePitch, yaw, 0, 'YXZ');
                 dummy.scale.set(1, 1, 1);
                 dummy.updateMatrix();
                 barrierRailInst.setMatrixAt(brIdx++, dummy.matrix);
 
                 if (bpIdx + 1 < maxBarriers * 2) {
-                    const p1 = bp.clone().addScaledVector(bf.tangent, -1.5);
-                    dummy.position.set(p1.x, by + 0.54, p1.z);
+                    dummy.position.set(p1.x, p1y + 0.35, p1.z);
                     dummy.rotation.set(0, 0, 0);
                     dummy.updateMatrix();
                     barrierPostInst.setMatrixAt(bpIdx++, dummy.matrix);
 
-                    const p2 = bp.clone().addScaledVector(bf.tangent, 1.5);
-                    dummy.position.set(p2.x, by + 0.54, p2.z);
+                    dummy.position.set(p2.x, p2y + 0.35, p2.z);
                     dummy.updateMatrix();
                     barrierPostInst.setMatrixAt(bpIdx++, dummy.matrix);
                 }
@@ -974,7 +1277,7 @@ export function buildBorneoWorld(scene, track, stageConfig = null, weatherConfig
 
                     [[-1.6, -1.6], [1.6, -1.6], [-1.6, 1.6], [1.6, 1.6]].forEach(([px, pz]) => {
                         const pole = new THREE.Mesh(tentPoleGeo, tentPoleMat);
-                        pole.position.set(px, 1.25, pz);
+                        pole.position.set(px, 0.50, pz);
                         tentGrp.add(pole);
                     });
                     world.add(tentGrp);
@@ -1003,7 +1306,7 @@ export function buildBorneoWorld(scene, track, stageConfig = null, weatherConfig
                 specHeadInst.setColorAt(idx, srgb(skinHex));
                 specArmInst.setColorAt(idx, srgb(outfitHex));
 
-                dummy.position.set(spPos.x, groundY + 0.52 * sc, spPos.z);
+                dummy.position.set(spPos.x, groundY + 0.44 * sc, spPos.z);
                 dummy.rotation.set(0, faceYaw, 0);
                 dummy.scale.set(sc, sc, sc);
                 dummy.updateMatrix();
@@ -1083,7 +1386,7 @@ export function buildBorneoWorld(scene, track, stageConfig = null, weatherConfig
                 const hop = Math.max(0, Math.sin(t)) * 0.17 * excited;
                 const wave = 0.25 + Math.sin(t * 1.7) * 0.55 * excited;
 
-                dummy.position.set(it.x, it.y + 0.52 * it.sc + hop, it.z);
+                dummy.position.set(it.x, it.y + 0.44 * it.sc + hop, it.z);
                 dummy.rotation.set(0, it.yaw, Math.sin(t * 0.5) * 0.05);
                 dummy.scale.set(it.sc, it.sc, it.sc);
                 dummy.updateMatrix();
@@ -1119,19 +1422,27 @@ export function buildBorneoWorld(scene, track, stageConfig = null, weatherConfig
         const isRepair = (i % 4 === 0);
         const lateral = ((i % 3) - 1) * 6.5;
         const f = track.getFrameAt(s);
+        const leftAxis = f.right.clone().negate();
+        const basis = new THREE.Matrix4().makeBasis(leftAxis, f.up, f.tangent);
+
+        const anchor = new THREE.Group();
+        anchor.position.copy(f.pos).addScaledVector(f.right, lateral);
+        anchor.quaternion.setFromRotationMatrix(basis);
+        world.add(anchor);
 
         const mesh = isRepair ? createRepairGearMesh() : new THREE.Mesh(bottleGeo, nitroMat);
         if (!isRepair) mesh.scale.set(0.8, 1.35, 0.8);
-        mesh.position.copy(f.pos).addScaledVector(f.right, lateral).addScaledVector(f.up, 1.5);
-        world.add(mesh);
+        mesh.position.set(0, 1.5, 0);
+        anchor.add(mesh);
 
         nitroPickups.push({
             s,
             lateral,
             isRepair,
             mesh,
-            basePos: mesh.position.clone(),
-            up: f.up.clone(),
+            basePos: new THREE.Vector3(0, 1.5, 0),
+            up: new THREE.Vector3(0, 1, 0),
+            worldPos: f.pos.clone().addScaledVector(f.right, lateral).addScaledVector(f.up, 1.5),
             cooldown: 0
         });
     }
@@ -1143,24 +1454,30 @@ export function buildBorneoWorld(scene, track, stageConfig = null, weatherConfig
         const s = ((i + 0.75) / fuelCount) * track.length;
         const lateral = (((i + 1) % 3) - 1) * 6.8;
         const f = track.getFrameAt(s);
+        const leftAxis = f.right.clone().negate();
+        const basis = new THREE.Matrix4().makeBasis(leftAxis, f.up, f.tangent);
+
+        const anchor = new THREE.Group();
+        anchor.position.copy(f.pos).addScaledVector(f.right, lateral);
+        anchor.quaternion.setFromRotationMatrix(basis);
+        world.add(anchor);
 
         const mesh = createFuelBottleMesh();
-        mesh.position.copy(f.pos).addScaledVector(f.right, lateral).addScaledVector(f.up, 1.45);
-        world.add(mesh);
+        mesh.position.set(0, 1.45, 0);
+        anchor.add(mesh);
 
         fuelPickups.push({
             s,
             lateral,
             mesh,
-            basePos: mesh.position.clone(),
-            up: f.up.clone(),
+            basePos: new THREE.Vector3(0, 1.45, 0),
+            up: new THREE.Vector3(0, 1, 0),
+            worldPos: f.pos.clone().addScaledVector(f.right, lateral).addScaledVector(f.up, 1.45),
             cooldown: 0
         });
     }
 
-    const defaultSceneBackground = null;
     const defaultSkyVisible = skyDome.visible;
-    const defaultSunVisible = sunGroup.visible;
     const fullCanopy2Count = tIdx;
 
     function applyGraphicsSettings(settings = {}, ctx = {}) {
@@ -1243,7 +1560,6 @@ export function buildBorneoWorld(scene, track, stageConfig = null, weatherConfig
         }
 
         skyDome.visible = defaultSkyVisible;
-        sunGroup.visible = defaultSunVisible;
 
         if (renderer && typeof renderer.setPixelRatio === 'function') {
             const devDpr = (typeof window !== 'undefined' && window.devicePixelRatio) ? window.devicePixelRatio : 1;
@@ -1268,10 +1584,8 @@ export function buildBorneoWorld(scene, track, stageConfig = null, weatherConfig
                 }
                 if (typeof targetScene.fog.density === 'number') {
                     targetScene.fog.density = fogDensity;
-                    if (far < 2800 && targetScene.fog.color) {
+                    if (targetScene.fog.color) {
                         targetScene.background = targetScene.fog.color;
-                    } else {
-                        targetScene.background = defaultSceneBackground;
                     }
                 }
             }
@@ -1416,34 +1730,52 @@ export class MathGateSystem {
         });
         const beaconMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
 
-        // Outer & divider pillars separating the 3 answer lanes
+        // Outer & divider pillars separating the 3 answer lanes (extended -1.6m into ground with plinths)
         const pillarXs = [-HALF_ROAD - 0.8, -ROAD_WIDTH / 6, ROAD_WIDTH / 6, HALF_ROAD + 0.8];
         pillarXs.forEach((px, idx) => {
             const isOuter = (idx === 0 || idx === 3);
+            const pW = isOuter ? 1.1 : 0.45;
             const p = new THREE.Mesh(
-                new THREE.BoxGeometry(isOuter ? 1.1 : 0.45, 9.6, isOuter ? 1.1 : 0.45),
+                new THREE.BoxGeometry(pW, 11.2, pW),
                 pillarMat
             );
-            p.position.set(px, 4.8, 0);
+            p.position.set(px, 4.0, 0);
             p.castShadow = true;
             this.group.add(p);
+
+            const plinth = new THREE.Mesh(
+                new THREE.BoxGeometry(isOuter ? 1.55 : 0.78, 1.8, isOuter ? 1.55 : 0.78),
+                beamMat
+            );
+            plinth.position.set(px, -0.75, 0);
+            this.group.add(plinth);
         });
 
-        // SOLID EXTERIOR CHEVRON BARRIER WINGS extending across the ENTIRE verge (+-12.8m to +-21.5m)
-        // Physically & visually seals the outside of the gate so bypassing is impossible!
+        // SOLID EXTERIOR CHEVRON BARRIER WINGS extending across the ENTIRE verge (+-12.8m to +-21.8m)
+        // Sloped to shoulder with vertical steel stanchions embedded to -3.6m so wings never float!
         [-1, 1].forEach(side => {
             const wingLen = 9.0;
+            const wingX = side * (HALF_ROAD + 0.8 + wingLen * 0.5);
             const wing = new THREE.Mesh(new THREE.BoxGeometry(wingLen, 2.35, 0.95), wingBarrierMat);
-            wing.position.set(side * (HALF_ROAD + 0.8 + wingLen * 0.5), 1.05, -0.9);
-            wing.rotation.y = side * -0.18; // Slight funnel angle guiding cars cleanly inside!
+            wing.position.set(wingX, 0.62, -0.9);
+            wing.rotation.set(0, side * -0.18, side * -0.11, 'YXZ');
             wing.castShadow = true;
             this.group.add(wing);
 
             // Top glowing amber warning strip along exterior barrier
             const strip = new THREE.Mesh(new THREE.BoxGeometry(wingLen, 0.22, 1.02), beaconMat);
-            strip.position.set(side * (HALF_ROAD + 0.8 + wingLen * 0.5), 2.30, -0.9);
-            strip.rotation.y = side * -0.18;
+            strip.position.set(wingX, 1.86, -0.9);
+            strip.rotation.set(0, side * -0.18, side * -0.11, 'YXZ');
             this.group.add(strip);
+
+            // 3 deep foundation stanchions anchoring wing into embankment
+            [-3.2, 0, 3.2].forEach(localX => {
+                const stanchion = new THREE.Mesh(new THREE.BoxGeometry(0.42, 4.4, 0.52), beamMat);
+                const cosY = Math.cos(side * -0.18);
+                const sinY = Math.sin(side * -0.18);
+                stanchion.position.set(wingX + localX * cosY, -1.4, -0.9 - localX * sinY);
+                this.group.add(stanchion);
+            });
         });
 
         // Overhead steel truss bar
@@ -1453,8 +1785,10 @@ export class MathGateSystem {
 
         // 3 Huge Crisp Neon-Backlit Number Signboards + Translucent Lane Hologram Curtains
         const laneCenters = [-ROAD_WIDTH / 3, 0, ROAD_WIDTH / 3];
+        this.laneCenters = laneCenters;
         this.signMeshes = [];
         this.curtainMats = [];
+        this.stripMeshes = [];
 
         laneCenters.forEach(lx => {
             const signMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
@@ -1477,20 +1811,29 @@ export class MathGateSystem {
                 side: THREE.DoubleSide,
                 depthWrite: false
             });
-            const curtain = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_WIDTH / 3 - 0.6, 4.5), curtMat);
-            curtain.position.set(lx, 2.25, 0);
+            const curtain = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_WIDTH / 3 - 0.6, 4.8), curtMat);
+            curtain.position.set(lx, 2.2, 0);
             this.group.add(curtain);
 
-            const strip = new THREE.Mesh(
-                new THREE.PlaneGeometry(ROAD_WIDTH / 3 - 1.2, 6.0),
-                curtMat
-            );
+            const stripMat = new THREE.MeshBasicMaterial({
+                color: 0xfbbf24,
+                transparent: true,
+                opacity: 0.22,
+                side: THREE.DoubleSide,
+                depthWrite: false,
+                polygonOffset: true,
+                polygonOffsetFactor: -2,
+                polygonOffsetUnits: -2
+            });
+            const stripGeo = new THREE.PlaneGeometry(ROAD_WIDTH / 3 - 1.2, 6.0, 1, 3);
+            const strip = new THREE.Mesh(stripGeo, stripMat);
             strip.rotation.x = -Math.PI / 2;
-            strip.position.set(lx, 0.14, -3.0);
+            strip.position.set(lx, 0.16, -3.0);
             this.group.add(strip);
 
             this.signMeshes.push(sign);
             this.curtainMats.push(curtMat);
+            this.stripMeshes.push(strip);
         });
     }
 
@@ -1532,15 +1875,56 @@ export class MathGateSystem {
             leadDist *= 1.25;
         }
         this.spawnDistance = player.totalDistance;
-        const candidateDist = player.totalDistance + leadDist;
-        if (totalRaceDist - candidateDist < 45) return;
-        this.gateDistance = candidateDist;
+        const baseCandidateDist = player.totalDistance + leadDist;
+        if (totalRaceDist - baseCandidateDist < 48) return;
+
+        // Pick a nearby gate position with the smoothest vertical slope transition (avoiding extreme crests/valleys)
+        let bestDist = baseCandidateDist;
+        let bestCurvScore = Infinity;
+        const candOffsets = [0, 10, -10, 18, -14];
+        for (let ci = 0; ci < candOffsets.length; ci++) {
+            const testDist = baseCandidateDist + candOffsets[ci];
+            if (testDist <= player.totalDistance + 85 || totalRaceDist - testDist < 48) continue;
+            const fA = this.track.getFrameAt(testDist + 8);
+            const fB = this.track.getFrameAt(testDist - 8);
+            const fC = this.track.getFrameAt(testDist);
+            const riverPen = (fC.surface && fC.surface.type === 'river') ? 0.5 : 0;
+            const score = Math.abs(fA.tangent.y - fB.tangent.y) + riverPen;
+            if (score < bestCurvScore) {
+                bestCurvScore = score;
+                bestDist = testDist;
+            }
+        }
+        this.gateDistance = bestDist;
 
         const f = this.track.getFrameAt(this.gateDistance);
         const leftAxis = f.right.clone().negate();
         const basis = new THREE.Matrix4().makeBasis(leftAxis, f.up, f.tangent);
         this.group.position.copy(f.pos);
         this.group.quaternion.setFromRotationMatrix(basis);
+        this.group.updateMatrixWorld(true);
+
+        // Conform the 3 road-approach strips directly to the curved spline surface
+        const invGroupMat = new THREE.Matrix4().copy(this.group.matrixWorld).invert();
+        const halfStripW = (ROAD_WIDTH / 3 - 1.2) * 0.5;
+        for (let sIdx = 0; sIdx < this.stripMeshes.length; sIdx++) {
+            const stripMesh = this.stripMeshes[sIdx];
+            const lx = this.laneCenters[sIdx];
+            const posAttr = stripMesh.geometry.attributes.position;
+            stripMesh.position.set(0, 0, 0);
+            stripMesh.rotation.set(0, 0, 0);
+            for (let row = 0; row <= 3; row++) {
+                const zOff = -row * 2.0;
+                for (let col = 0; col <= 1; col++) {
+                    const latOff = lx + (col === 0 ? -halfStripW : halfStripW);
+                    const wp = this.track.toWorld(this.gateDistance + zOff, latOff, 0.16);
+                    wp.applyMatrix4(invGroupMat);
+                    posAttr.setXYZ(row * 2 + col, wp.x, wp.y, wp.z);
+                }
+            }
+            posAttr.needsUpdate = true;
+            stripMesh.geometry.computeVertexNormals();
+        }
 
         // Solid pillar & sealed exterior barrier wing colliders across the entire shoulder!
         const colSpecs = [
@@ -1571,6 +1955,10 @@ export class MathGateSystem {
 
             this.curtainMats[vIdx].color.copy(srgb(laneColors[lane]));
             this.curtainMats[vIdx].opacity = 0.22;
+            if (this.stripMeshes[vIdx] && this.stripMeshes[vIdx].material) {
+                this.stripMeshes[vIdx].material.color.copy(srgb(laneColors[lane]));
+                this.stripMeshes[vIdx].material.opacity = 0.22;
+            }
         }
 
         this.group.visible = true;

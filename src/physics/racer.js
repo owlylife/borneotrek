@@ -1135,7 +1135,7 @@ export class Racer {
                 if (p.isRepair) {
                     this.health = Math.min(100, this.health + 30);
                     if (this.isPlayer) {
-                        particles.burst(p.basePos, 0x22c55e, 16);
+                        particles.burst(p.worldPos || p.basePos, 0x22c55e, 16);
                         audio.playPickup();
                         ui.triggerImpactFlash('rgba(34, 197, 94, 0.32)');
                         ui.showEventBanner('REPAIR GEAR +30 HP!', 'text-emerald-300', 'border-emerald-400');
@@ -1143,7 +1143,7 @@ export class Racer {
                 } else {
                     this.nitro = Math.min(100, this.nitro + 30);
                     if (this.isPlayer) {
-                        particles.burst(p.basePos, 0x06b6d4, 16);
+                        particles.burst(p.worldPos || p.basePos, 0x06b6d4, 16);
                         audio.playPickup();
                         ui.showEventBanner('NITRO CANISTER +30%!', 'text-cyan-300', 'border-cyan-400');
                     }
@@ -1165,8 +1165,8 @@ export class Racer {
                 fp.mesh.visible = false;
                 this.fuel = Math.min(100, this.fuel + 34);
                 this.fuelBottlesCollected++;
-                particles.burst(fp.basePos, 0xfacc15, 16);
-                particles.burst(fp.basePos, 0xef4444, 10);
+                particles.burst(fp.worldPos || fp.basePos, 0xfacc15, 16);
+                particles.burst(fp.worldPos || fp.basePos, 0xef4444, 10);
                 audio.playFuelPickup();
                 ui.triggerImpactFlash('rgba(56, 189, 248, 0.32)');
                 ui.showEventBanner('FUEL BOTTLE +34%!', 'text-sky-300', 'border-sky-400');
@@ -1280,16 +1280,22 @@ export class Racer {
         }
         this.visual.root.quaternion.copy(this.visualQuat);
 
-        // Compute exact wheel-contact floor using current visual orientation so tires never clip on banked turns/crests/valleys
+        // Compute exact wheel-contact & bumper-overhang floor using current visual orientation so tires/bumpers never clip on steep crests/valleys
+        const pNose = this._sampleGroundPoint(curS + this.halfLength, curLat);
+        const pTail = this._sampleGroundPoint(curS - this.halfLength, curLat);
         const offFL = new THREE.Vector3(halfW, 0, halfWb).applyQuaternion(this.visualQuat);
         const offFR = new THREE.Vector3(-halfW, 0, halfWb).applyQuaternion(this.visualQuat);
         const offRL = new THREE.Vector3(halfW, 0, -halfWb).applyQuaternion(this.visualQuat);
         const offRR = new THREE.Vector3(-halfW, 0, -halfWb).applyQuaternion(this.visualQuat);
+        const offNose = new THREE.Vector3(0, 0.15, this.halfLength).applyQuaternion(this.visualQuat);
+        const offTail = new THREE.Vector3(0, 0.15, -this.halfLength).applyQuaternion(this.visualQuat);
         const maxCornerFloor = Math.max(
             pFL.y - offFL.y,
             pFR.y - offFR.y,
             pRL.y - offRL.y,
-            pRR.y - offRR.y
+            pRR.y - offRR.y,
+            pNose.y - offNose.y,
+            pTail.y - offTail.y
         );
 
         const isAsphalt = this.currentSurface && this.currentSurface.type === 'asphalt' && !this.onVerge;
@@ -1299,7 +1305,7 @@ export class Racer {
 
         const floorY = Math.max(pCenter.y, (pFront.y + pRear.y) * 0.5, maxCornerFloor);
         this.worldY = (Number.isFinite(floorY) ? floorY : pCenter.y) - safePotholeDip;
-        const finalY = this.worldY + 0.03;
+        const finalY = this.worldY + 0.012;
 
         const worldPos = pCenter.clone();
         if (Number.isFinite(finalY)) worldPos.y = finalY;

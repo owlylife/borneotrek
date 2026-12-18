@@ -148,6 +148,9 @@ body.pseudo-fullscreen {
 .pseudo-fullscreen #pause-overlay,
 .pseudo-fullscreen #finish-overlay,
 .pseudo-fullscreen #settings-overlay,
+.pseudo-fullscreen #custom-pack-overlay,
+.pseudo-fullscreen #service-park-overlay,
+.pseudo-fullscreen #cup-podium-overlay,
 .pseudo-fullscreen #changelog-overlay,
 .pseudo-fullscreen #rotate-overlay {
     position: fixed;
@@ -339,6 +342,81 @@ body.pseudo-fullscreen {
 
 .a8-btn-mp:active {
     transform: perspective(360px) rotateX(2deg) scale(0.97);
+}
+
+.ui3-btn-cup {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    background: rgba(245, 158, 11, 0.22);
+    color: #fbbf24;
+    border: none;
+    border-radius: 0;
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-style: italic;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: background 0.12s ease, color 0.12s ease, transform 0.1s ease;
+}
+
+.ui3-btn-cup:hover {
+    background: #f59e0b;
+    color: #0b0f17;
+}
+
+.ui3-btn-cup:active {
+    transform: perspective(360px) rotateX(2deg) scale(0.97);
+}
+
+.ui3-metro-textarea {
+    background: rgba(255, 255, 255, 0.07);
+    border: none;
+    border-bottom: 2px solid rgba(255, 255, 255, 0.16);
+    border-radius: 0;
+    color: #ffffff;
+    font-family: var(--font-ui);
+    font-variant-numeric: tabular-nums;
+    font-weight: 500;
+    outline: none;
+    resize: vertical;
+    transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.ui3-metro-textarea:focus {
+    background: rgba(255, 255, 255, 0.11);
+    border-bottom-color: var(--ui3-cyan);
+}
+
+.cup-table-grid {
+    display: grid;
+    grid-template-columns: 38px minmax(0, 1.5fr) 34px 34px 34px 48px;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+.cup-podium-tile {
+    background: rgba(255, 255, 255, 0.05);
+    border: none;
+    border-radius: 0;
+}
+
+.cup-podium-tile.is-first {
+    background: rgba(245, 158, 11, 0.18);
+    box-shadow: inset 0 -3px 0 #f59e0b;
+}
+
+.cup-podium-tile.is-second {
+    background: rgba(6, 182, 212, 0.12);
+    box-shadow: inset 0 -3px 0 var(--ui3-cyan);
+}
+
+.cup-podium-tile.is-third {
+    background: rgba(249, 115, 22, 0.12);
+    box-shadow: inset 0 -3px 0 var(--ui3-amber);
 }
 
 .a8-pill-btn {
@@ -1014,6 +1092,9 @@ body.pseudo-fullscreen {
 #pause-overlay,
 #finish-overlay,
 #settings-overlay,
+#custom-pack-overlay,
+#service-park-overlay,
+#cup-podium-overlay,
 #changelog-overlay,
 #rotate-overlay {
     position: fixed;
@@ -1061,6 +1142,9 @@ body.pseudo-fullscreen {
 #hud-layer.touch-controls-visible.hud-driving-active #touch-steer-zones {
     display: grid !important;
     grid-template-columns: 1fr 1fr;
+    gap: 0;
+    border: none;
+    outline: none;
     pointer-events: auto;
     touch-action: none;
 }
@@ -1115,6 +1199,7 @@ body.pseudo-fullscreen {
 .touch-steer-zone {
     position: relative;
     height: 100%;
+    border: none;
     touch-action: none;
     user-select: none;
     -webkit-user-select: none;
@@ -1123,11 +1208,12 @@ body.pseudo-fullscreen {
 
 .touch-steer-zone-left {
     padding-left: max(0.75rem, env(safe-area-inset-left));
-    border-right: 1px solid rgba(255, 255, 255, 0.03);
+    border-right: none;
 }
 
 .touch-steer-zone-right {
     padding-right: max(0.75rem, env(safe-area-inset-right));
+    border-left: none;
 }
 
 .touch-steer-indicator {
@@ -1137,11 +1223,11 @@ body.pseudo-fullscreen {
 }
 
 .touch-steer-zone-left.active {
-    background: linear-gradient(90deg, rgba(6, 182, 212, 0.18) 0%, transparent 100%);
+    background: linear-gradient(90deg, rgba(6, 182, 212, 0.18) 0%, transparent 72%);
 }
 
 .touch-steer-zone-right.active {
-    background: linear-gradient(270deg, rgba(6, 182, 212, 0.18) 0%, transparent 100%);
+    background: linear-gradient(270deg, rgba(6, 182, 212, 0.18) 0%, transparent 72%);
 }
 
 .touch-steer-zone-left.active .touch-steer-indicator {
@@ -1665,8 +1751,8 @@ body.pseudo-fullscreen {
     }
 
     #selected-car-summary {
-        padding: 0.35rem 0.55rem;
-        gap: 0.22rem;
+        padding: 0.25rem 0.5rem;
+        gap: 0.14rem;
         width: 280px;
     }
 
@@ -1675,13 +1761,13 @@ body.pseudo-fullscreen {
     }
 
     #selected-car-summary #sel-name {
-        font-size: 0.95rem;
+        font-size: 0.92rem;
     }
 
     #selected-car-summary .car-stats-grid {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 0.16rem 0.45rem;
+        gap: 0.10rem 0.42rem;
     }
 
     #selected-car-summary .car-stat-power {
@@ -1693,10 +1779,34 @@ body.pseudo-fullscreen {
     }
 
     #btn-start-race,
-    #btn-open-multiplayer {
-        padding-top: 0.26rem;
-        padding-bottom: 0.26rem;
-        font-size: 0.74rem;
+    #btn-open-multiplayer,
+    #btn-start-sabah-cup {
+        padding-top: 0.18rem;
+        padding-bottom: 0.18rem;
+        font-size: 0.70rem;
+    }
+
+    #custom-pack-overlay,
+    #service-park-overlay,
+    #cup-podium-overlay {
+        padding: 0.25rem 0.5rem;
+    }
+
+    #custom-pack-modal-card,
+    #service-park-modal-card,
+    #cup-podium-modal-card {
+        padding: 0.5rem 0.75rem;
+        gap: 0.35rem;
+        max-height: 96dvh;
+    }
+
+    #custom-pack-lines-input {
+        min-height: 90px;
+    }
+
+    #sp-standings-list,
+    #cup-podium-standings {
+        max-height: 140px;
     }
 
     #hud-layer {
@@ -1785,10 +1895,14 @@ body.pseudo-fullscreen {
         gap: 0.4rem;
     }
 
-    #race-laps-grid,
-    #race-gatepack-grid {
+    #race-laps-grid {
         grid-template-columns: repeat(4, minmax(0, 1fr));
         gap: 0.4rem;
+    }
+
+    #race-gatepack-grid {
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 0.35rem;
     }
 
     .rs-choice-card {

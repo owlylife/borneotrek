@@ -749,3 +749,97 @@ export function createRepairGearMesh() {
     return g;
 }
 
+/* =====================================================================
+   EDGE BLEND TEXTURES (FEATHERED TRACK-EDGE SEAM & OUTER SKIRT ALPHA)
+   ===================================================================== */
+export function EDGE_BLEND_createVergeSeamTexture(stageId = 'borneo_classic') {
+    const W = 256;
+    const H = 512;
+    const c = document.createElement('canvas');
+    c.width = W;
+    c.height = H;
+    const ctx = c.getContext('2d');
+
+    const imgData = ctx.createImageData(W, H);
+    const data = imgData.data;
+
+    let baseR = 76, baseG = 92, baseB = 42;
+    if (stageId === 'kundasang_hillclimb') {
+        baseR = 92; baseG = 96; baseB = 78;
+    } else if (stageId === 'tongod_mud_trail') {
+        baseR = 114; baseG = 58; baseB = 26;
+    }
+
+    for (let y = 0; y < H; y++) {
+        const ny = (y / H) * Math.PI * 2;
+        for (let x = 0; x < W; x++) {
+            const u = x / (W - 1);
+            const wobble = 0.05 * Math.sin(ny * 3 + u * 6.0) + 0.03 * Math.cos(ny * 7 - u * 10.0);
+            const uShifted = Math.max(0, Math.min(1, u + wobble));
+
+            let alpha = 0;
+            if (uShifted < 0.24) {
+                const t = uShifted / 0.24;
+                alpha = t * t * (3 - 2 * t);
+            } else {
+                const t = (uShifted - 0.24) / 0.76;
+                alpha = 1 - (t * t * (3 - 2 * t));
+            }
+            const speckle = (Math.random() - 0.5) * 24;
+            const mossMix = uShifted > 0.36 ? Math.min(1, (uShifted - 0.36) / 0.45) : 0;
+            const r = Math.max(0, Math.min(255, Math.round(baseR * (1 - mossMix * 0.55) + 28 * mossMix + speckle)));
+            const g = Math.max(0, Math.min(255, Math.round(baseG * (1 - mossMix * 0.20) + 116 * mossMix + speckle)));
+            const b = Math.max(0, Math.min(255, Math.round(baseB * (1 - mossMix * 0.30) + 46 * mossMix + speckle * 0.7)));
+
+            const idx = (y * W + x) * 4;
+            data[idx] = r;
+            data[idx + 1] = g;
+            data[idx + 2] = b;
+            data[idx + 3] = Math.max(0, Math.min(255, Math.round(alpha * 222)));
+        }
+    }
+    ctx.putImageData(imgData, 0, 0);
+
+    const tex = finalizeTex(c, true, 8);
+    if (tex) {
+        tex.wrapS = THREE.ClampToEdgeWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+    }
+    return tex;
+}
+
+export function EDGE_BLEND_createOuterFeatherAlphaTexture() {
+    const W = 256;
+    const H = 256;
+    const c = document.createElement('canvas');
+    c.width = W;
+    c.height = H;
+    const ctx = c.getContext('2d');
+    const imgData = ctx.createImageData(W, H);
+    const data = imgData.data;
+
+    for (let y = 0; y < H; y++) {
+        const ny = (y / H) * Math.PI * 2;
+        for (let x = 0; x < W; x++) {
+            const u = x / (W - 1);
+            const env = Math.sin(u * Math.PI);
+            const wisp = (0.045 * Math.sin(ny * 4 + u * 8.0) + 0.025 * Math.cos(ny * 9)) * env;
+            const t = Math.max(0, Math.min(1, (u + wisp - 0.06) / 0.90));
+            const fade = 1.0 - (t * t * (3 - 2 * t));
+            const lum = Math.max(0, Math.min(255, Math.round(fade * 255)));
+            const idx = (y * W + x) * 4;
+            data[idx] = lum;
+            data[idx + 1] = lum;
+            data[idx + 2] = lum;
+            data[idx + 3] = 255;
+        }
+    }
+    ctx.putImageData(imgData, 0, 0);
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.needsUpdate = true;
+    return tex;
+}
+
