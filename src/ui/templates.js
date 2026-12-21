@@ -44,7 +44,9 @@ export const ICONS = {
     ghost: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M9 10h.01"/><path d="M15 10h.01"/><path d="M12 2a8 8 0 0 0-8 8v12l3-3 2.5 2.5L12 19l2.5 2.5L17 19l3 3V10a8 8 0 0 0-8-8z"/></svg>`,
     scholar: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>`,
     wrench: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>`,
-    edit: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>`
+    edit: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>`,
+    music: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>`,
+    musicOff: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/><line x1="2" y1="2" x2="22" y2="22"/></svg>`
 };
 
 function changelogEscHtml(str) {
@@ -68,7 +70,7 @@ export function changelogRenderReleasesHtml(filterVersion = 'all') {
             if (kind === 'Improved') return 'is-improved';
             return 'is-fixed';
         };
-        const isLatest = rel.version === '3.0';
+        const isLatest = rel.version === '3.1';
         const sectionsHtml = rel.sections.map(sec => `
             <div class="cl-section flex flex-col gap-1.5">
                 <div class="flex items-center gap-2">
@@ -326,7 +328,7 @@ function uiBuildRaceGatePackCardsHtml() {
             { id: 'math_junior', shortLabel: 'MATH JR', label: 'Junior Math (Add & Sub)', description: 'Quick 1-digit addition and positive subtraction.' },
             { id: 'math_senior', shortLabel: 'MATH SR', label: 'Senior Math (× ÷ Metric)', description: 'Times tables, clean division, and metric conversions.' },
             { id: 'english_grammar', shortLabel: 'ENGLISH', label: 'Year 5-6 English Grammar', description: 'Fast 3-choice tense, preposition, and agreement blanks.' },
-            { id: 'science_y6', shortLabel: 'SCIENCE', label: 'Year 6 Science Rally', description: 'Forces, simple machines, light, heat, and planets.' }
+            { id: 'science_y6', shortLabel: 'SAINS', label: 'Sains KSSR (Tahun 4-6)', description: 'Fotosintesis, daya geseran, sumber tenaga, dan gerhana.' }
         ];
     return list.map((g, i) => `
         <button type="button" data-gate-pack="${g.id}" aria-pressed="${i === 0 ? 'true' : 'false'}" class="rs-choice-card rs-choice-gatepack ${i === 0 ? 'is-active' : ''} px-2.5 py-2 text-left flex flex-col justify-between gap-0.5">
@@ -343,7 +345,7 @@ function uiBuildGatePackPillsHtml() {
             { id: 'math_junior', shortLabel: 'MATH JR', label: 'Math Junior' },
             { id: 'math_senior', shortLabel: 'MATH SR', label: 'Math Senior' },
             { id: 'english_grammar', shortLabel: 'ENGLISH', label: 'English Grammar' },
-            { id: 'science_y6', shortLabel: 'SCIENCE', label: 'Science Y6' }
+            { id: 'science_y6', shortLabel: 'SAINS', label: 'Sains KSSR' }
         ];
     return list.map((g, i) => `
         <button type="button" data-gate-pack="${g.id}" title="${g.description || g.label}" class="a8-pill-btn a8-pill-cyan ${i === 0 ? 'is-active' : ''}">
@@ -381,7 +383,7 @@ function uiBuildGatePackOptionsHtml() {
             { id: 'math_junior', shortLabel: 'MATH JR', label: 'Math Junior' },
             { id: 'math_senior', shortLabel: 'MATH SR', label: 'Math Senior' },
             { id: 'english_grammar', shortLabel: 'ENGLISH', label: 'English Grammar' },
-            { id: 'science_y6', shortLabel: 'SCIENCE', label: 'Science Y6' }
+            { id: 'science_y6', shortLabel: 'SAINS', label: 'Sains KSSR' }
         ];
     return list.map(g => `<option value="${g.id}">${g.shortLabel || g.label}</option>`).join('');
 }
@@ -634,10 +636,10 @@ export function getUITemplate() {
             <div class="flex items-end gap-2">
                 <div id="hud-speed-cluster" class="flex flex-col items-end gap-1.5">
                     <div id="hud-auto-wrap" class="items-center gap-1.5 pointer-events-auto">
-                        <button id="hud-auto-btn" class="a8-btn is-active px-2.5 py-1 text-[11px]">
+                        <button id="hud-auto-btn" type="button" title="Toggle Auto-Drive Assist" aria-pressed="false" class="a8-btn px-2.5 py-1 text-[11px]">
                             <span class="a8-unskew">
                                 ${ICONS.pedal}
-                                <span id="hud-auto-label">Auto</span>
+                                <span id="hud-auto-label">Auto: OFF</span>
                             </span>
                         </button>
                     </div>
@@ -694,9 +696,9 @@ export function getUITemplate() {
                 <h1 class="font-display italic text-xl sm:text-2xl font-black tracking-wide leading-none uppercase">
                     <span class="text-white">BORNEO</span><span class="text-[#f97316]">TREK</span>
                 </h1>
-                <button id="app-version-badge" type="button" class="a8-version-badge a8-version-btn text-[11px] font-semibold text-[#22d3ee] bg-white/[0.08] px-2.5 py-1 shrink-0" title="View Changelog (v3.0 · v2.0 · v1.2 · v1.0)" aria-label="View Changelog Version 3.0">
+                <button id="app-version-badge" type="button" class="a8-version-badge a8-version-btn text-[11px] font-semibold text-[#22d3ee] bg-white/[0.08] px-2.5 py-1 shrink-0" title="View Changelog (v3.1 · v3.0 · v2.0 · v1.2 · v1.0)" aria-label="View Changelog Version 3.1">
                     <span class="inline-flex items-center gap-1">
-                        <span>Version 3.0</span>
+                        <span>Version 3.1</span>
                         ${ICONS.history}
                     </span>
                 </button>
@@ -741,11 +743,14 @@ export function getUITemplate() {
                         <span class="hidden sm:inline font-mono-tech">Leaderboard</span>
                     </span>
                 </button>
-                <button id="toggle-auto" title="Auto-Gas" class="a8-btn is-active px-2.5 py-1.5 text-xs">
+                <button id="toggle-auto" type="button" title="Toggle Auto-Drive Assist" aria-pressed="false" class="a8-btn px-2.5 py-1.5 text-xs">
                     <span class="a8-unskew">
                         ${ICONS.pedal}
-                        <span id="auto-label" class="font-mono-tech">Auto</span>
+                        <span id="auto-label" class="font-mono-tech">Auto: OFF</span>
                     </span>
+                </button>
+                <button id="toggle-music-garage" type="button" title="Toggle Lobby Music" aria-label="Toggle Lobby Music" aria-pressed="true" class="a8-btn is-active px-2.5 py-1.5 text-xs">
+                    <span id="garage-music-icon" class="a8-unskew">${ICONS.music}</span>
                 </button>
                 <button id="toggle-sound-garage" title="Mute Audio (M)" class="a8-btn px-2.5 py-1.5 text-xs">
                     <span id="garage-sound-icon" class="a8-unskew">${ICONS.soundOn}</span>
@@ -1529,12 +1534,30 @@ export function getUITemplate() {
                     <input id="setting-engine-vol" type="range" min="0" max="100" step="1" value="100" aria-label="Engine Volume" class="a8-range w-full" />
                 </div>
 
-                <div class="flex flex-col gap-2 pt-2.5 pb-1">
+                <div class="flex flex-col gap-2 py-2.5 border-b border-white/[0.06]">
                     <div class="flex items-center justify-between gap-2">
                         <span class="text-xs font-semibold text-white">Environment &amp; SFX</span>
                         <span id="setting-env-vol-val" class="font-mono-tech text-xs font-bold text-[#22d3ee]">100%</span>
                     </div>
                     <input id="setting-env-vol" type="range" min="0" max="100" step="1" value="100" aria-label="Environment and SFX Volume" class="a8-range w-full" />
+                </div>
+
+                <div class="flex items-center justify-between gap-3 py-2 border-b border-white/[0.06]">
+                    <div class="flex flex-col leading-tight">
+                        <span class="text-xs font-semibold text-white">Lobby music</span>
+                        <span class="text-[11px] text-slate-400">Garage, Setup, Lobby &amp; Cup</span>
+                    </div>
+                    <button id="setting-lobby-music" type="button" aria-pressed="true" class="a8-btn is-active min-w-[74px] px-3 py-1.5 text-xs">
+                        <span class="a8-unskew">ON</span>
+                    </button>
+                </div>
+
+                <div class="flex flex-col gap-2 pt-2.5 pb-1">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-xs font-semibold text-white">Lobby music volume</span>
+                        <span id="setting-music-vol-val" class="font-mono-tech text-xs font-bold text-[#22d3ee]">65%</span>
+                    </div>
+                    <input id="setting-music-vol" type="range" min="0" max="100" step="1" value="65" aria-label="Lobby Music Volume" class="a8-range w-full" />
                 </div>
             </div>
 
@@ -1591,7 +1614,7 @@ export function getUITemplate() {
     </div>
 
     <!-- =====================================================================
-         RELEASE CHANGELOG MODAL OVERLAY (V3.0 -> V2.0 -> V1.2 -> V1.0)
+         RELEASE CHANGELOG MODAL OVERLAY (V3.1 -> V3.0 -> V2.0 -> V1.2 -> V1.0)
          ===================================================================== -->
     <div id="changelog-overlay" class="fixed inset-0 z-40 hidden items-center justify-center bg-[#0b0f17]/82 backdrop-blur-md p-2 sm:p-4 pointer-events-auto" role="dialog" aria-modal="true" aria-labelledby="changelog-modal-title">
         <div id="changelog-modal-card" class="a8-panel-solid max-w-2xl w-full max-h-[92vh] flex flex-col overflow-hidden p-3.5 sm:p-5 gap-2.5 sm:gap-3">
@@ -1600,7 +1623,7 @@ export function getUITemplate() {
                     <span class="text-[#22d3ee]">${ICONS.history}</span>
                     <div class="flex flex-col leading-tight min-w-0">
                         <h2 id="changelog-modal-title" class="font-display italic text-xl font-black text-white tracking-wide uppercase truncate">CHANGELOG</h2>
-                        <span class="text-[11px] text-slate-400 truncate">BorneoTrek release history · v1.0 &#8594; v3.0</span>
+                        <span class="text-[11px] text-slate-400 truncate">BorneoTrek release history · v1.0 &#8594; v3.1</span>
                     </div>
                 </div>
                 <button id="btn-close-changelog" type="button" title="Close Changelog (Esc)" aria-label="Close Changelog" class="a8-btn px-2.5 py-1.5 text-xs shrink-0">
@@ -1608,9 +1631,12 @@ export function getUITemplate() {
                 </button>
             </div>
 
-            <div id="changelog-tabs" class="grid grid-cols-5 gap-1.5 shrink-0">
+            <div id="changelog-tabs" class="grid grid-cols-6 gap-1.5 shrink-0">
                 <button type="button" data-cl-version="all" class="a8-btn cl-tab-btn is-active py-1.5 text-xs">
                     <span class="a8-unskew">All</span>
+                </button>
+                <button type="button" data-cl-version="3.1" class="a8-btn cl-tab-btn py-1.5 text-xs">
+                    <span class="a8-unskew">v3.1</span>
                 </button>
                 <button type="button" data-cl-version="3.0" class="a8-btn cl-tab-btn py-1.5 text-xs">
                     <span class="a8-unskew">v3.0</span>

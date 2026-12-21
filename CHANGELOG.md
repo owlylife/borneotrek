@@ -1,6 +1,21 @@
 # BORNEOTREK Changelog
 
-All notable changes to **BorneoTrek** across **Version 3.0**, **Version 2.0**, **Version 1.2**, and **Version 1.0** are documented in this file (newest first).
+All notable changes to **BorneoTrek** across **Version 3.1**, **Version 3.0**, **Version 2.0**, **Version 1.2**, and **Version 1.0** are documented in this file (newest first).
+
+---
+
+## Version 3.1 (2026-12-21)
+
+### Added
+- **Bahasa Melayu Sains KSSR Question Pack (`src/data/gatePacks.js`):** Rewrote and expanded the Sains classroom gate bank (`science_y6` / `SAINS`) into concise, natural **Bahasa Melayu** aligned with Malaysian KSSR primary school Sains terminology (*fotosintesis*, *penyerapan air*, *kitar hidup*, *sumber tenaga*, *pengalir & penebat*, *gerhana*, *daya geseran*, *keperluan asas hidupan*) while preserving high-speed 3D sign legibility, `custom_teacher`, and 6-digit Firebase RTDB room compatibility.
+- **Procedural Web Audio Lobby Music (`src/audio/lobbyMusic.js`, `LOBBY_MUSIC_*`):** Added a lightweight zero-asset procedural Web Audio lobby music loop (warm `< 920 Hz` low-mid twilight pads, soft sub-bass, and mellow arpeggio with click-free exponential/target gain ramps) that auto-unlocks on the first user gesture, plays across Garage, Race Setup, Bot Draft, Multiplayer Lobby, Service Park, and Sabah Cup Podium, smoothly fades out and pauses during active racing or mute, and includes flat `0px` Metro toggle + volume slider controls persisted in `localStorage`.
+
+### Improved
+- **Heavier 10% Wrong-Answer Speed Clamp & Stall Lockout (`src/physics/racer.js`, `src/world/track.js`, `src/ui/index.js`):** Upgraded wrong classroom gate answers to clamp speed to **10% of current forward speed** (`speed * 0.10`) paired with a `1.5s` reduced-throttle engine-bog and nitro-lockout recovery window, `tabular-nums` HUD `STALL` countdown feedback, and descending stall SFX—without `NaN`, reverse-gear glitches on steep climbs, or breaking `gateStreak` resets.
+- **True Manual Cornering & Explicit Auto-Drive Toggle (`src/physics/racer.js`, `src/main.js`, `src/ui/`):** Removed implicit spline corner auto-turning, wall-repulsion inward bounce, early gate-verge funneling, and automatic centerline stuck-glide during normal manual driving so unsteered cars run wide along their tangent and crash/scrape into outer corners, boulders, or barriers; kept the explicit **Auto-Drive** toggle (`Auto: OFF` default) active only when manually enabled by the user.
+
+### Fixed
+- **Kundasang Uphill Under-Track Visibility Fix (`src/world/track.js`, `src/main.js`):** Closed all under-track visibility gaps when driving uphill on `kundasang_hillclimb` by adding a continuous opaque 3D roadbed sub-base foundation hull, a curvature-clamped full-depth opaque mountain apron anchored into the valley floor (`y = -6.8 m`), overlapped road-to-shoulder seams (`0.55 m` tuck eliminating curved chord-sag slits), `DoubleSide` surface materials, and lateral/bank-aware uphill chase-camera clearance while keeping all anti-floating/anti-clipping guardrails intact.
 
 ---
 

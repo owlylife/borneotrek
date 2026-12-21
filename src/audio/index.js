@@ -1,4 +1,9 @@
 import { EngineSynth, ENGINE_ACOUSTIC_PROFILES } from './EngineSynth.js';
+import {
+    LOBBY_MUSIC_Controller,
+    LOBBY_MUSIC_loadPrefs,
+    LOBBY_MUSIC_savePrefs
+} from './lobbyMusic.js';
 
 /* ============================================================================
    BORNEOTREK — PURE NATIVE WEB AUDIO API COORDINATOR & PROCEDURAL GAME SFX
@@ -28,6 +33,9 @@ export class BorneoAudio {
         // Discrete cylinder firing combustion synthesizer
         this.engineSynth = new EngineSynth();
         this.currentSpec = null;
+
+        // Zero-asset procedural warm low-mid lobby music loop
+        this.lobbyMusic = new LOBBY_MUSIC_Controller();
 
         // Continuous procedural nitro afterburner nodes
         this.nitroSource = null;
@@ -142,6 +150,9 @@ export class BorneoAudio {
             }
             this.engineSynth.setEngineVolume(this._engineVolume);
             this.engineSynth.setEnvVolume(this._envVolume);
+            this.lobbyMusic.attach(ctx, this.masterGain);
+            this.lobbyMusic.setMasterEnabled(this.enabled);
+            this.lobbyMusic.setEnvVolumeScale(this._envVolume);
 
             this.initialized = true;
             this._initPromise = this.engineSynth.init(ctx, this.masterGain, this.noiseBuffer).then(() => {
@@ -205,6 +216,7 @@ export class BorneoAudio {
 
         const suspendAudio = () => {
             this.muteContinuous();
+            this.lobbyMusic.setVisibilitySuspended(true);
             if (this.ctx && this.ctx.state === 'running' && typeof this.ctx.suspend === 'function') {
                 try {
                     const res = this.ctx.suspend();
@@ -214,6 +226,7 @@ export class BorneoAudio {
         };
 
         const resumeAudio = () => {
+            this.lobbyMusic.setVisibilitySuspended(false);
             if (this.enabled) {
                 this.resume();
             }
@@ -237,11 +250,15 @@ export class BorneoAudio {
         if (this.ctx.state === 'suspended') {
             this.ctx.resume().then(() => {
                 this._kickSilentBuffer();
+                this.lobbyMusic.refreshPlayback();
                 if (this._maybeUnbindUnlock) this._maybeUnbindUnlock();
             }).catch(() => {});
-        } else if (!this._silentUnlocked) {
-            this._kickSilentBuffer();
-            if (this._maybeUnbindUnlock) this._maybeUnbindUnlock();
+        } else {
+            if (!this._silentUnlocked) {
+                this._kickSilentBuffer();
+                if (this._maybeUnbindUnlock) this._maybeUnbindUnlock();
+            }
+            this.lobbyMusic.refreshPlayback();
         }
     }
 
@@ -253,6 +270,7 @@ export class BorneoAudio {
 
     setEnabled(flag) {
         this.enabled = Boolean(flag);
+        this.lobbyMusic.setMasterEnabled(this.enabled);
         if (!this.initialized || !this.ctx) return;
         const now = this.ctx.currentTime;
         if (!this.enabled) {
@@ -261,7 +279,24 @@ export class BorneoAudio {
         } else {
             this.resume();
             this.masterGain.gain.setTargetAtTime(0.72, now, 0.04);
+            this.lobbyMusic.refreshPlayback();
         }
+    }
+
+    setLobbyContextActive(isLobby) {
+        this.lobbyMusic.setContextActive(Boolean(isLobby));
+    }
+
+    setLobbyMusicEnabled(flag, persist = true) {
+        this.lobbyMusic.setMusicEnabled(Boolean(flag), persist);
+    }
+
+    setLobbyMusicVolume(vol, persist = true) {
+        this.lobbyMusic.setMusicVolume(vol, persist);
+    }
+
+    getLobbyMusicState() {
+        return this.lobbyMusic.getState();
     }
 
     setEngineVolume(vol) {
@@ -278,6 +313,7 @@ export class BorneoAudio {
         const clamped = Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 1.0;
         this._envVolume = clamped;
         this.engineSynth.setEnvVolume(clamped);
+        this.lobbyMusic.setEnvVolumeScale(clamped);
         if (!this.initialized || !this.ctx || !this.envGain) return;
         this.envGain.gain.setTargetAtTime(clamped, this.ctx.currentTime, 0.025);
     }
@@ -289,6 +325,12 @@ export class BorneoAudio {
         }
         if (settings.envVolume !== undefined) {
             this.setEnvVolume(settings.envVolume);
+        }
+        if (settings.lobbyMusicVolume !== undefined) {
+            this.setLobbyMusicVolume(settings.lobbyMusicVolume, true);
+        }
+        if (settings.lobbyMusicEnabled !== undefined) {
+            this.setLobbyMusicEnabled(settings.lobbyMusicEnabled, true);
         }
         if (settings.soundEnabled !== undefined) {
             this.setEnabled(settings.soundEnabled);
@@ -469,11 +511,12 @@ export class BorneoAudio {
     playMathWrong() {
         if (!this.initialized || !this.enabled) return;
         try {
-            // Heavy low membrane thud + dissonant warning cluster (F3, F#3, C4)
-            this._triggerVoice(136.0, 0.30, 'sine', 0.24, 0, 36.0);
-            this._triggerVoice(174.61, 0.34, 'triangle', 0.11, 0, 158.0);
-            this._triggerVoice(185.00, 0.34, 'triangle', 0.11, 0, 166.0);
-            this._triggerVoice(261.63, 0.30, 'triangle', 0.08, 0, 238.0);
+            // Heavy 90% speed-clamp bog thud + descending engine-stall sweep + dissonant warning cluster
+            this._triggerVoice(142.0, 0.36, 'sine', 0.25, 0, 34.0);
+            this._triggerVoice(310.0, 0.42, 'triangle', 0.12, 0.015, 72.0);
+            this._triggerVoice(174.61, 0.34, 'triangle', 0.11, 0, 148.0);
+            this._triggerVoice(185.00, 0.34, 'triangle', 0.11, 0, 156.0);
+            this._triggerVoice(261.63, 0.30, 'triangle', 0.08, 0, 218.0);
         } catch (_) {}
     }
 
@@ -541,5 +584,5 @@ export class BorneoAudio {
     }
 }
 
-export { BorneoAudio as RallyAudio, EngineSynth, ENGINE_ACOUSTIC_PROFILES };
+export { BorneoAudio as RallyAudio, EngineSynth, ENGINE_ACOUSTIC_PROFILES, LOBBY_MUSIC_loadPrefs, LOBBY_MUSIC_savePrefs };
 export const audio = new BorneoAudio();

@@ -22,7 +22,13 @@ import {
 } from './textures.js';
 import { audio } from '../audio/index.js';
 import { ui } from '../ui/index.js';
-import { STREAK_OVERDRIVE_THRESHOLD, STREAK_OVERDRIVE_DURATION_S, STREAK_STANDARD_NITRO_GAIN } from '../physics/racer.js';
+import {
+    STREAK_OVERDRIVE_THRESHOLD,
+    STREAK_OVERDRIVE_DURATION_S,
+    STREAK_STANDARD_NITRO_GAIN,
+    GATE_WRONG_SPEED_MULT,
+    GATE_WRONG_STALL_DURATION_S
+} from '../physics/racer.js';
 
 /* =====================================================================
    4. BORNEO RALLY SPLINE TRACK SYSTEM (HILLS, BENDS & LEVEL RIVER FORDS)
@@ -518,12 +524,12 @@ export function buildBorneoWorld(scene, track, stageConfig = null, weatherConfig
         return maxDepth;
     }
 
-    // High-res Multi-Surface Materials (vivid sRGB textures!)
+    // High-res Multi-Surface Materials (vivid sRGB textures, DoubleSide to prevent low-angle backface culling on steep climbs)
     const surfMaterials = {
-        asphalt: new THREE.MeshStandardMaterial({ map: createPotholeAsphaltTexture(), vertexColors: true, roughness: 0.76, metalness: 0.12 }),
-        dirt:    new THREE.MeshStandardMaterial({ map: createDirtTexture(),           roughness: 0.90, metalness: 0.04 }),
-        gravel:  new THREE.MeshStandardMaterial({ map: createGravelTexture(),         roughness: 0.88, metalness: 0.06 }),
-        river:   new THREE.MeshStandardMaterial({ map: createRiverBedTexture(),       roughness: 0.85, metalness: 0.08 })
+        asphalt: new THREE.MeshStandardMaterial({ map: createPotholeAsphaltTexture(), vertexColors: true, roughness: 0.76, metalness: 0.12, side: THREE.DoubleSide }),
+        dirt:    new THREE.MeshStandardMaterial({ map: createDirtTexture(),           roughness: 0.90, metalness: 0.04, side: THREE.DoubleSide }),
+        gravel:  new THREE.MeshStandardMaterial({ map: createGravelTexture(),         roughness: 0.88, metalness: 0.06, side: THREE.DoubleSide }),
+        river:   new THREE.MeshStandardMaterial({ map: createRiverBedTexture(),       roughness: 0.85, metalness: 0.08, side: THREE.DoubleSide })
     };
 
     const riverWaterTex = createRiverWaterTexture();
@@ -712,10 +718,60 @@ export function buildBorneoWorld(scene, track, stageConfig = null, weatherConfig
         side: THREE.DoubleSide
     });
 
-    buildSectionRibbon(0, TRACK_SAMPLES, -HALF_ROAD - 5.2, -HALF_ROAD, -0.38, 0.0, 1.2, 0.24, grassVergeMat);
-    buildSectionRibbon(0, TRACK_SAMPLES, HALF_ROAD, HALF_ROAD + 5.2, 0.0, -0.38, 1.2, 0.24, grassVergeMat);
-    buildSectionRibbon(0, TRACK_SAMPLES, -HALF_ROAD - 16, -HALF_ROAD - 5.2, -5.1, -0.38, 2.0, 0.20, grassVergeMat);
-    buildSectionRibbon(0, TRACK_SAMPLES, HALF_ROAD + 5.2, HALF_ROAD + 16, -0.38, -5.1, 2.0, 0.20, grassVergeMat);
+    // Overlap shoulder inner lip 0.55m beneath road deck (-0.035m) so curved uphill asphalt never opens a chord-sag slit
+    buildSectionRibbon(0, TRACK_SAMPLES, -HALF_ROAD - 5.2, -HALF_ROAD + 0.55, -0.38, -0.035, 1.25, 0.24, grassVergeMat);
+    buildSectionRibbon(0, TRACK_SAMPLES, HALF_ROAD - 0.55, HALF_ROAD + 5.2, -0.035, -0.38, 1.25, 0.24, grassVergeMat);
+    buildSectionRibbon(0, TRACK_SAMPLES, -HALF_ROAD - 16, -HALF_ROAD - 5.0, -5.1, -0.385, 2.0, 0.20, grassVergeMat);
+    buildSectionRibbon(0, TRACK_SAMPLES, HALF_ROAD + 5.0, HALF_ROAD + 16, -0.385, -5.1, 2.0, 0.20, grassVergeMat);
+
+    // Opaque continuous 3D roadbed sub-base hull beneath road + shoulders + embankments (seals underside from uphill switchbacks)
+    const TRACK_SUBBASE_buildRoadFoundation = () => {
+        const subOffsets = [
+            { lat: -(HALF_ROAD + 15.85), drop: -5.08, u: 0.0 },
+            { lat: -(HALF_ROAD + 5.2),   drop: -0.95, u: 0.25 },
+            { lat: 0,                    drop: -1.35, u: 0.50 },
+            { lat: HALF_ROAD + 5.2,      drop: -0.95, u: 0.75 },
+            { lat: HALF_ROAD + 15.85,    drop: -5.08, u: 1.0 }
+        ];
+        const cols = subOffsets.length - 1;
+        const positions = new Float32Array((TRACK_SAMPLES + 1) * (cols + 1) * 3);
+        const uvs = new Float32Array((TRACK_SAMPLES + 1) * (cols + 1) * 2);
+        const indices = [];
+
+        for (let k = 0; k <= TRACK_SAMPLES; k++) {
+            const idx = k % TRACK_SAMPLES;
+            const f = track.frames[idx];
+            for (let c = 0; c <= cols; c++) {
+                const prof = subOffsets[c];
+                const wp = f.pos.clone()
+                    .addScaledVector(f.right, prof.lat)
+                    .addScaledVector(f.up, prof.drop);
+                const vi = k * (cols + 1) + c;
+                positions[vi * 3] = wp.x;
+                positions[vi * 3 + 1] = wp.y;
+                positions[vi * 3 + 2] = wp.z;
+                uvs[vi * 2] = prof.u;
+                uvs[vi * 2 + 1] = k * 0.18;
+            }
+            if (k < TRACK_SAMPLES) {
+                const r0 = k * (cols + 1);
+                const r1 = (k + 1) * (cols + 1);
+                for (let c = 0; c < cols; c++) {
+                    const a = r0 + c, b = a + 1, d0 = r1 + c, d1 = d0 + 1;
+                    indices.push(a, d0, b, b, d0, d1);
+                }
+            }
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+        geo.setIndex(indices);
+        geo.computeVertexNormals();
+        const mesh = new THREE.Mesh(geo, embankmentMat);
+        mesh.receiveShadow = true;
+        world.add(mesh);
+    };
+    TRACK_SUBBASE_buildRoadFoundation();
 
     // Exact lateral terrain elevation offset matching the shoulder & embankment ribbons above
     const getVergeDropAt = absLat => {
@@ -771,6 +827,105 @@ export function buildBorneoWorld(scene, track, stageConfig = null, weatherConfig
         world.add(mesh);
     };
 
+    // Solid opaque mountain slope apron extending all the way into the valley floor (-6.8m) so zero daylight/void shows under elevated climbs
+    const mountainApronMat = new THREE.MeshStandardMaterial({
+        map: vergeTex,
+        vertexColors: true,
+        transparent: false,
+        depthWrite: true,
+        roughness: 0.94,
+        metalness: 0.01,
+        side: THREE.DoubleSide
+    });
+
+    const TRACK_SUBBASE_buildMountainApron = side => {
+        const cols = 6;
+        const innerColor = srgb(0x22c55e);
+        const midColor = stageId === 'tongod_mud_trail'
+            ? srgb(0x25632d)
+            : (stageId === 'kundasang_hillclimb' ? srgb(0x1b6338) : srgb(0x1f6b32));
+        const deepEarthColor = stageId === 'kundasang_hillclimb'
+            ? srgb(0x183d2c)
+            : srgb(0x1c4a27);
+        const fogCol = srgb((weatherCfg && weatherCfg.fogColor !== undefined) ? weatherCfg.fogColor : 0x2a1b3d);
+        const fogBlendWeight = (weatherCfg && weatherCfg.id === 'morning_mist')
+            ? 0.48
+            : ((weatherCfg && weatherCfg.id === 'tropical_rain') ? 0.42 : 0.34);
+        const baseColor = deepEarthColor.clone().lerp(fogCol, fogBlendWeight);
+
+        const positions = new Float32Array((TRACK_SAMPLES + 1) * (cols + 1) * 3);
+        const uvs = new Float32Array((TRACK_SAMPLES + 1) * (cols + 1) * 2);
+        const colors = new Float32Array((TRACK_SAMPLES + 1) * (cols + 1) * 3);
+        const indices = [];
+        const horizRight = new THREE.Vector3();
+        const tmpCol = new THREE.Color();
+
+        for (let k = 0; k <= TRACK_SAMPLES; k++) {
+            const idx = k % TRACK_SAMPLES;
+            const f = track.frames[idx];
+            // Tuck 0.45m inside the 16m embankment edge so no seam can ever open between embankment and mountain apron
+            const anchorLat = HALF_ROAD + 15.55;
+            const pInner = f.pos.clone()
+                .addScaledVector(f.right, side * anchorLat)
+                .addScaledVector(f.up, getVergeDropAt(anchorLat) - 0.04);
+
+            horizRight.set(f.right.x, 0, f.right.z);
+            if (horizRight.lengthSq() < 1e-6) horizRight.set(1, 0, 0);
+            else horizRight.normalize();
+
+            // Clamp horizontal flare on the tight inside of switchback hairpins to prevent self-intersecting skirt folds
+            const insideCurv = Math.max(0, -side * (f.curvature || 0));
+            const maxFlare = THREE.MathUtils.lerp(60.0, 11.5, THREE.MathUtils.clamp(insideCurv * 1.65, 0, 1));
+            const heightAboveValley = Math.max(0, pInner.y - (-5.2));
+            const extraSlopeSpan = Math.min(48.0, heightAboveValley * 0.28) * (1.0 - THREE.MathUtils.clamp(insideCurv * 1.5, 0, 0.82));
+            const totalFlare = maxFlare + extraSlopeSpan;
+            const targetFloorY = -6.8;
+
+            for (let c = 0; c <= cols; c++) {
+                const u = c / cols;
+                const dropT = Math.pow(u, 1.28);
+                const latOut = u * totalFlare;
+                const wx = pInner.x + horizRight.x * (side * latOut);
+                const wz = pInner.z + horizRight.z * (side * latOut);
+                const wy = THREE.MathUtils.lerp(pInner.y, targetFloorY, dropT);
+
+                const vi = k * (cols + 1) + c;
+                positions[vi * 3] = wx;
+                positions[vi * 3 + 1] = wy;
+                positions[vi * 3 + 2] = wz;
+                uvs[vi * 2] = u * 3.0;
+                uvs[vi * 2 + 1] = k * 0.16;
+
+                if (u < 0.35) {
+                    tmpCol.copy(innerColor).lerp(midColor, u / 0.35);
+                } else {
+                    tmpCol.copy(midColor).lerp(baseColor, (u - 0.35) / 0.65);
+                }
+                colors[vi * 3] = tmpCol.r;
+                colors[vi * 3 + 1] = tmpCol.g;
+                colors[vi * 3 + 2] = tmpCol.b;
+            }
+            if (k < TRACK_SAMPLES) {
+                const r0 = k * (cols + 1);
+                const r1 = (k + 1) * (cols + 1);
+                for (let c = 0; c < cols; c++) {
+                    const a = r0 + c, b = a + 1, d0 = r1 + c, d1 = d0 + 1;
+                    if (side > 0) indices.push(a, b, d0, b, d1, d0);
+                    else indices.push(a, d0, b, b, d0, d1);
+                }
+            }
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+        geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+        geo.setIndex(indices);
+        geo.computeVertexNormals();
+        const mesh = new THREE.Mesh(geo, mountainApronMat);
+        mesh.receiveShadow = true;
+        world.add(mesh);
+    };
+
     // Outer feathered mountain skirts projecting horizontally outward with fog-matched vertex colors
     const EDGE_BLEND_buildOuterFeatheredSkirts = side => {
         const cols = 6;
@@ -803,14 +958,19 @@ export function buildBorneoWorld(scene, track, stageConfig = null, weatherConfig
             if (horizRight.lengthSq() < 1e-6) horizRight.set(1, 0, 0);
             else horizRight.normalize();
 
-            const targetOuterY = Math.max(-5.02, pInner.y - Math.max(54.0, pInner.y * 0.65));
+            const insideCurv = Math.max(0, -side * (f.curvature || 0));
+            const maxFlare = THREE.MathUtils.lerp(62.4, 12.0, THREE.MathUtils.clamp(insideCurv * 1.65, 0, 1));
+            const heightAboveValley = Math.max(0, pInner.y - (-5.2));
+            const extraSlopeSpan = Math.min(50.0, heightAboveValley * 0.29) * (1.0 - THREE.MathUtils.clamp(insideCurv * 1.5, 0, 0.82));
+            const totalFlare = maxFlare + extraSlopeSpan;
+            const targetOuterY = -5.04;
             for (let c = 0; c <= cols; c++) {
                 const u = c / cols;
-                const smoothU = u * u * (3 - 2 * u);
-                const latOut = u * 62.4;
+                const dropT = Math.pow(u, 1.24);
+                const latOut = u * totalFlare;
                 const wx = pInner.x + horizRight.x * (side * latOut);
                 const wz = pInner.z + horizRight.z * (side * latOut);
-                const wy = THREE.MathUtils.lerp(pInner.y, targetOuterY, smoothU);
+                const wy = THREE.MathUtils.lerp(pInner.y, targetOuterY, dropT) + 0.06;
 
                 const vi = k * (cols + 1) + c;
                 positions[vi * 3] = wx;
@@ -850,6 +1010,8 @@ export function buildBorneoWorld(scene, track, stageConfig = null, weatherConfig
         world.add(mesh);
     };
 
+    TRACK_SUBBASE_buildMountainApron(-1);
+    TRACK_SUBBASE_buildMountainApron(1);
     EDGE_BLEND_buildSeamRibbons(-1);
     EDGE_BLEND_buildSeamRibbons(1);
     EDGE_BLEND_buildOuterFeatheredSkirts(-1);
@@ -2067,25 +2229,29 @@ export class MathGateSystem {
                         );
                     }
                 } else {
-                    // WRONG ANSWER -> RESET STREAK & SPEED PENALTY ONLY (0 HP DAMAGE!)
+                    // WRONG ANSWER -> RESET STREAK & 10% SPEED CLAMP + STALL RECOVERY WINDOW (0 HP DAMAGE!)
                     player.mathWrong++;
-                    player.mathStreak = 0;
-                    player.gateStreak = 0;
-                    player.perfectGates = false;
-                    player.shockwaveTimer = 0;
-                    player.speed *= 0.56;
-                    player.nitroState = 0;
+                    if (typeof player.applyWrongGatePenalty === 'function') {
+                        player.applyWrongGatePenalty(GATE_WRONG_STALL_DURATION_S);
+                    } else {
+                        player.mathStreak = 0;
+                        player.gateStreak = 0;
+                        player.perfectGates = false;
+                        player.shockwaveTimer = 0;
+                        player.speed = Math.max(0, (Number(player.speed) || 0) * GATE_WRONG_SPEED_MULT);
+                        player.nitroState = 0;
+                    }
 
                     this.curtainMats[hitVisIdx].color.copy(srgb(0xef4444));
-                    this.curtainMats[hitVisIdx].opacity = 0.58;
+                    this.curtainMats[hitVisIdx].opacity = 0.64;
 
-                    particles.burst(carPos, 0xef4444, 24);
-                    particles.burst(carPos, 0xf97316, 16);
+                    particles.burst(carPos, 0xef4444, 28);
+                    particles.burst(carPos, 0xf97316, 18);
                     audio.playMathWrong();
-                    ui.triggerImpactFlash('rgba(239, 68, 68, 0.52)');
-                    this.hooks.triggerCameraShake && this.hooks.triggerCameraShake(0.75);
+                    ui.triggerImpactFlash('rgba(239, 68, 68, 0.56)');
+                    this.hooks.triggerCameraShake && this.hooks.triggerCameraShake(0.85);
 
-                    ui.showEventBanner(`WRONG! ${this.prompt} -> ${this.answer} · SPEED PENALTY`, 'text-rose-300', 'border-rose-500');
+                    ui.showEventBanner(`WRONG! ${this.prompt} -> ${this.answer} · 10% SPEED CLAMP`, 'text-rose-300', 'border-rose-500');
                 }
 
                 if (this.hooks && typeof this.hooks.onGateCrossed === 'function') {

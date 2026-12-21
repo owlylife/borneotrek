@@ -1,11 +1,57 @@
 // Flat-IIFE safe release changelog data (newest first)
 export const CHANGELOG_RELEASES = [
     {
+        version: '3.1',
+        tag: 'VERSION 3.1',
+        date: '2026-12-21',
+        title: 'SAINS KSSR BAHASA MELAYU, KUNDASANG UPHILL SEAL, 10% GATE PENALTY, MANUAL CORNERING & LOBBY MUSIC',
+        badge: 'LATEST',
+        accent: '#f97316',
+        summary: 'Version 3.1 classroom & driving physics upgrade: localized Bahasa Melayu Sains KSSR question pack, full-depth opaque mountain sub-base sealing Kundasang uphill switchbacks, punishing 10% wrong-answer speed clamp with stall/nitro lockout, true unassisted manual cornering (with explicit Auto-Drive toggle), and warm procedural Web Audio lobby music.',
+        sections: [
+            {
+                kind: 'Added',
+                items: [
+                    {
+                        lead: 'Bahasa Melayu Sains KSSR Question Pack (Tahun 4–6)',
+                        text: 'Localized the Sains classroom gate bank (science_y6 / SAINS) into concise, natural Bahasa Melayu aligned with Malaysian primary school KSSR Sains terminology (fotosintesis, penyerapan air, kitar hidup, sumber tenaga, pengalir & penebat, gerhana, daya geseran, keperluan asas hidupan) for high-speed single-player and 6-digit RTDB multiplayer legibility.'
+                    },
+                    {
+                        lead: 'Procedural Web Audio Lobby Music (LOBBY_MUSIC_*)',
+                        text: 'Added a zero-asset warm low-mid pad & soft arpeggio Web Audio synth loop (< 920 Hz lowpass, click-free gain ramps) that auto-unlocks on the first user gesture, plays across Garage, Race Setup, Bot Draft, Multiplayer Lobby, Service Park, and Cup Podium, fades out when racing begins, and persists flat Metro mute/volume controls in localStorage.'
+                    }
+                ]
+            },
+            {
+                kind: 'Improved',
+                items: [
+                    {
+                        lead: 'Heavier 10% Wrong-Answer Speed Clamp & Stall Window',
+                        text: 'Wrong classroom gate answers now clamp vehicle speed to 10% of current speed (speed * 0.10) paired with a 1.5s reduced-throttle bog & nitro-lockout recovery window, tabular-nums HUD STALL countdown, and descending stall audio cue (0 HP damage, zero reverse-gear glitches).'
+                    },
+                    {
+                        lead: 'True Manual Cornering & Explicit Auto-Drive Toggle',
+                        text: 'Disabled implicit spline corner auto-turning, wall-repulsion bounce, and centerline stuck-glide during manual driving so cars run wide and crash/scrape into corners and barriers unless actively steered, while keeping the explicit Auto-Drive toggle user-controlled (never silently re-enabled on spawn or lap start).'
+                    }
+                ]
+            },
+            {
+                kind: 'Fixed',
+                items: [
+                    {
+                        lead: 'Kundasang Uphill Under-Track Visibility Seal',
+                        text: 'Eliminated under-track daylight/void gaps on Kundasang Highland Climb by adding a continuous opaque 3D roadbed sub-base hull, a curvature-clamped full-depth opaque mountain slope apron extending into the valley floor (-6.8m), overlapped road-to-shoulder seams, DoubleSide surface materials, and banked uphill chase-camera surface clearance.'
+                    }
+                ]
+            }
+        ]
+    },
+    {
         version: '3.0',
         tag: 'VERSION 3.0',
         date: '2026-12-18',
         title: 'METRO UI, GHOST TRIAL, SABAH CUP, CUSTOM PACKS & STEEPER KUNDASANG',
-        badge: 'LATEST',
+        badge: 'MILESTONE',
         accent: '#f97316',
         summary: 'Complete Version 3.0 release: Phase 1 flat 0px Metro motorsport UI, Phase 2 Ghost Replay, 3x+ Shockwave Overdrive, Scholar Badge & 2D Minimap Splits, and Phase 3 Sabah Cup (3-Stage) Championship + Service Park, Custom Teacher Question Pack (with MP RTDB sync), Feathered Track-Edge Blending, 180m Kundasang Hillclimb with Anti-Floating Guardrails, and Sky Panorama Cleanup.',
         sections: [

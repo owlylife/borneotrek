@@ -1,4 +1,4 @@
-# BORNEOTREK — Malaysian Off-Road Educational Rally (Version 3.0)
+# BORNEOTREK — Malaysian Off-Road Educational Rally (Version 3.1)
 
 ## Project Root Directory
 `/home/russeljunior/.gemini/antigravity/scratch/borneotrek`
@@ -19,11 +19,12 @@
     ├── main.js             # Multi-stage loader, weather/rain FX, camera/TV director, MP loop & audio hookup
     ├── audio/
     │   ├── EngineSynth.js  # Zero-sample Web Audio combustion-pulse & clamped EV/hybrid inverter synth
-    │   └── index.js        # Procedural Web Audio coordinator (surface, nitro, countdown, gates, draft SFX)
+    │   ├── index.js        # Procedural Web Audio coordinator (surface, nitro, countdown, gates, draft, lobby music)
+    │   └── lobbyMusic.js   # Warm <920Hz low-mid procedural Web Audio lobby music loop (LOBBY_MUSIC_*)
     ├── data/
     │   ├── catalog.js      # Track/physics constants, surface zones, srgb() helper & 22-vehicle VEHICLE_CATALOG
-    │   ├── changelog.js    # Version 3.0 -> 2.0 -> 1.2 -> 1.0 structured release notes
-    │   ├── gatePacks.js    # Classroom gate packs (Junior Math, Senior Math, English Grammar, Science Y6)
+    │   ├── changelog.js    # Version 3.1 -> 3.0 -> 2.0 -> 1.2 -> 1.0 structured release notes
+    │   ├── gatePacks.js    # Mandatory classroom gate packs (Math Jr/Sr, English, BM Sains KSSR, Custom Teacher)
     │   ├── matchmaker.js   # Smart rival matchmaker & Sabah 5-bot animated draft lineup generator
     │   └── stages.js       # 3 Sabah stages (borneo_classic, kundasang_hillclimb, tongod_mud_trail) & weather presets
     ├── models/
@@ -83,3 +84,9 @@
 - **Sabah Rally Championship (`src/main.js`, `src/ui/`)**: `SABAH CUP (3-STAGE)` chains `Borneo Classic` (Dusk), `Kundasang Hillclimb` (Morning Mist), and `Tongod Mud Trail` (Tropical Monsoon) with a persistent 6-driver points table (`10, 8, 6, 4, 2, 1` + `+1` `SCHOLAR` bonus), flat Metro `#service-park-overlay` hull repair using gate-accuracy credits, and `#cup-podium-overlay`.
 - **Custom Teacher Question Pack (`src/data/gatePacks.js`, `src/net/multiplayer.js`, `src/ui/`)**: `#custom-pack-overlay` modal (`Pack Title`, `6–30` `Question | Correct Answer | Wrong Option` lines, JSON Import/Export/File upload, `localStorage` `custom_teacher` with `math_junior` fallback) + Firebase RTDB `customPack` room metadata sync and auto-cleanup on room close.
 - **Track-Edge Blending, 180 m Kundasang & Sky Panorama (`src/world/track.js`, `src/world/textures.js`, `src/physics/`)**: Feathered left/right seam strips and outer fog-blended skirts (`EDGE_BLEND_*`), 180 m `kundasang_hillclimb` switchbacks with 2-pass spline smoothing, grounded gate pillars/wings/props, 4-wheel + nose/tail overhang grounding for cars/ghosts, camera-centered `2048x512` weather sky panorama (`SKY_PANO_*`), and borderless mobile touch steering zones.
+
+### 9. Version 3.1 — Bahasa Melayu Sains KSSR, Kundasang Sub-Base Seal, 10% Wrong-Gate Clamp, Manual Cornering & Lobby Music
+- **Bahasa Melayu Sains KSSR Pack (`src/data/gatePacks.js`)**: Localized `science_y6` (`SAINS`) into 32 concise Malaysian KSSR primary Sains questions (*fotosintesis*, *penyerapan air*, *kitar hidup*, *sumber tenaga*, *pengalir & penebat*, *gerhana*, *daya geseran*, *keperluan asas hidupan*) compatible with single-player, Sabah Cup, and 6-digit Firebase RTDB multiplayer rooms.
+- **Kundasang Uphill Under-Track Seal (`src/world/track.js`, `src/main.js`)**: Continuous opaque 3D roadbed sub-base hull, curvature-clamped full-depth opaque mountain apron down to `y = -6.8 m` below the valley floor, `0.55 m` tucked road-to-shoulder seam overlap, `DoubleSide` surface materials, and bank-aware uphill camera surface clearance.
+- **10% Wrong-Answer Speed Clamp & True Manual Cornering (`src/physics/racer.js`, `src/world/track.js`, `src/ui/`)**: Wrong classroom gate answers drop forward speed to `speed * 0.10` with a `1.5s` reduced-throttle & nitro-lockout `STALL` window (`tabular-nums` HUD readout, zero reverse-gear glitches); normal manual driving removes implicit spline corner auto-turning, wall-repulsion bounce, and centerline stuck-glide while keeping explicit `Auto-Drive` (`Auto: OFF` default) manual-only.
+- **Procedural Web Audio Lobby Music (`src/audio/lobbyMusic.js`, `src/audio/index.js`, `src/ui/`)**: Zero-asset `LOBBY_MUSIC_*` warm low-mid pad & mellow arpeggio synth loop with auto-unlock on first user gesture, automatic fade-out when racing starts, and flat Metro Garage/Settings mute & volume persistence in `localStorage`.

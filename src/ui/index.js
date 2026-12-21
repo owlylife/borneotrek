@@ -18,6 +18,7 @@ import {
 import { generateSmartBotLineup } from '../data/matchmaker.js';
 import { ICONS, getUITemplate, getCarCardThumbSvg, uiHexToRgba, changelogRenderReleasesHtml } from './templates.js';
 import { leaderboardStore, createCurrentRaceMockupRivals, sanitizeDriverTag } from './leaderboard.js';
+import { LOBBY_MUSIC_loadPrefs, LOBBY_MUSIC_savePrefs } from '../audio/lobbyMusic.js';
 
 const SETTINGS_STORAGE_KEY = 'borneotrek_settings_v1';
 const OPPONENT_RIVAL_TAGS = Object.freeze([
@@ -31,6 +32,8 @@ const DEFAULT_SETTINGS = Object.freeze({
     soundEnabled: true,
     engineVolume: 1.0,
     envVolume: 1.0,
+    lobbyMusicEnabled: true,
+    lobbyMusicVolume: 0.65,
     quality: 'medium',
     shadows: true,
     showFps: false
@@ -116,7 +119,7 @@ function uiGetGatePackShortLabel(packId) {
     if (found) return found.shortLabel || found.label;
     if (cleanId === 'math_senior') return 'MATH SR';
     if (cleanId === 'english_grammar') return 'ENGLISH';
-    if (cleanId === 'science_y6') return 'SCIENCE';
+    if (cleanId === 'science_y6') return 'SAINS';
     if (cleanId === 'custom_teacher') return 'CUSTOM';
     return 'MATH JR';
 }
@@ -256,6 +259,7 @@ class BorneoUI {
             'a8-val-road', 'a8-bar-road', 'a8-val-offroad', 'a8-bar-offroad',
             'a8-val-power', 'a8-bar-power',
             'sound-icon', 'garage-sound-icon', 'btn-sound', 'toggle-sound-garage',
+            'toggle-music-garage', 'garage-music-icon',
             'btn-fullscreen-garage', 'garage-fs-icon', 'btn-fullscreen-hud', 'hud-fs-icon',
             'btn-recover-hud', 'cam-mode-badge',
             'toggle-auto', 'hud-auto-btn', 'auto-label', 'hud-auto-label',
@@ -286,6 +290,7 @@ class BorneoUI {
             'settings-overlay', 'settings-modal-card', 'btn-close-settings',
             'setting-master-mute', 'setting-engine-vol', 'setting-engine-vol-val',
             'setting-env-vol', 'setting-env-vol-val',
+            'setting-lobby-music', 'setting-music-vol', 'setting-music-vol-val',
             'setting-shadows', 'setting-show-fps',
             'opponent-overlay', 'opponent-modal-card', 'opp-driver-input', 'opp-gate-packs',
             'opp-player-pill', 'opponent-rows',
@@ -788,6 +793,15 @@ class BorneoUI {
         onClick('toggle-laps', () => cb.onToggleLaps && cb.onToggleLaps());
         onClick('toggle-auto', () => cb.onToggleAutoGas && cb.onToggleAutoGas());
         onClick('hud-auto-btn', () => cb.onToggleAutoGas && cb.onToggleAutoGas());
+        onClick('toggle-music-garage', () => {
+            if (cb.onPrepareAudio) {
+                try { cb.onPrepareAudio(); } catch (_) {}
+            }
+            this._settings.lobbyMusicEnabled = !this._settings.lobbyMusicEnabled;
+            this._saveSettings();
+            this._syncLobbyMusicButtons(this._settings.lobbyMusicEnabled);
+            this._emitSettingsChange();
+        });
         onClick('toggle-sound-garage', () => cb.onToggleSound && cb.onToggleSound());
         onClick('btn-start-race', () => this.openOpponentLineup({ cupMode: false }));
         onClick('btn-start-sabah-cup', () => this.openOpponentLineup({ cupMode: true }));
@@ -1500,6 +1514,16 @@ class BorneoUI {
             this._emitSettingsChange();
         });
 
+        onClick('setting-lobby-music', () => {
+            if (cb.onPrepareAudio) {
+                try { cb.onPrepareAudio(); } catch (_) {}
+            }
+            this._settings.lobbyMusicEnabled = !this._settings.lobbyMusicEnabled;
+            this._saveSettings();
+            this._syncLobbyMusicButtons(this._settings.lobbyMusicEnabled);
+            this._emitSettingsChange();
+        });
+
         const bindVolumeSlider = (id, key, valId) => {
             const slider = this.els[id];
             if (!slider) return;
@@ -1527,6 +1551,7 @@ class BorneoUI {
         };
         bindVolumeSlider('setting-engine-vol', 'engineVolume', 'setting-engine-vol-val');
         bindVolumeSlider('setting-env-vol', 'envVolume', 'setting-env-vol-val');
+        bindVolumeSlider('setting-music-vol', 'lobbyMusicVolume', 'setting-music-vol-val');
 
         document.querySelectorAll('[data-gfx-quality]').forEach(btn => {
             btn.addEventListener('click', () => {
@@ -2287,10 +2312,18 @@ class BorneoUI {
             return Math.max(0, Math.min(1, Math.round(num * 100) / 100));
         };
 
+        const musicFallback = LOBBY_MUSIC_loadPrefs();
         return {
             soundEnabled: typeof src.soundEnabled === 'boolean' ? src.soundEnabled : DEFAULT_SETTINGS.soundEnabled,
             engineVolume: clampVol(src.engineVolume, DEFAULT_SETTINGS.engineVolume),
             envVolume: clampVol(src.envVolume, DEFAULT_SETTINGS.envVolume),
+            lobbyMusicEnabled: typeof src.lobbyMusicEnabled === 'boolean'
+                ? src.lobbyMusicEnabled
+                : musicFallback.enabled,
+            lobbyMusicVolume: clampVol(
+                src.lobbyMusicVolume !== undefined ? src.lobbyMusicVolume : musicFallback.volume,
+                DEFAULT_SETTINGS.lobbyMusicVolume
+            ),
             quality,
             shadows: typeof src.shadows === 'boolean' ? src.shadows : (quality !== 'low'),
             showFps: typeof src.showFps === 'boolean' ? src.showFps : DEFAULT_SETTINGS.showFps
@@ -2318,6 +2351,10 @@ class BorneoUI {
             if (typeof localStorage !== 'undefined') {
                 localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(this._settings));
             }
+            LOBBY_MUSIC_savePrefs({
+                enabled: this._settings.lobbyMusicEnabled,
+                volume: this._settings.lobbyMusicVolume
+            });
         } catch (_) {}
     }
 
@@ -2347,12 +2384,35 @@ class BorneoUI {
         }
     }
 
+    _syncLobbyMusicButtons(enabled) {
+        const isOn = Boolean(enabled);
+        const svg = isOn ? ICONS.music : ICONS.musicOff;
+        if (this.els['garage-music-icon']) this.els['garage-music-icon'].innerHTML = svg;
+        if (this.els['toggle-music-garage']) {
+            this.els['toggle-music-garage'].classList.toggle('is-active', isOn);
+            this.els['toggle-music-garage'].classList.toggle('is-muted', !isOn);
+            this.els['toggle-music-garage'].setAttribute('aria-pressed', isOn ? 'true' : 'false');
+        }
+        const settingBtn = this.els['setting-lobby-music'];
+        if (settingBtn) {
+            settingBtn.classList.toggle('is-active', isOn);
+            settingBtn.classList.toggle('is-muted', !isOn);
+            settingBtn.setAttribute('aria-pressed', isOn ? 'true' : 'false');
+            const inner = settingBtn.firstElementChild;
+            const html = `${svg}<span>${isOn ? 'ON' : 'OFF'}</span>`;
+            if (inner) inner.innerHTML = html;
+            else settingBtn.innerHTML = html;
+        }
+    }
+
     _syncSettingsUI() {
         const s = this._settings;
         this._syncSoundButtons(s.soundEnabled);
+        this._syncLobbyMusicButtons(s.lobbyMusicEnabled);
 
         const engPct = Math.round(s.engineVolume * 100);
         const envPct = Math.round(s.envVolume * 100);
+        const musPct = Math.round((s.lobbyMusicVolume !== undefined ? s.lobbyMusicVolume : 0.65) * 100);
 
         const engSlider = this.els['setting-engine-vol'];
         if (engSlider) {
@@ -2370,6 +2430,15 @@ class BorneoUI {
         }
         if (this.els['setting-env-vol-val']) {
             this.els['setting-env-vol-val'].textContent = `${envPct}%`;
+        }
+
+        const musSlider = this.els['setting-music-vol'];
+        if (musSlider) {
+            musSlider.value = String(musPct);
+            musSlider.style.setProperty('--range-pct', `${musPct}%`);
+        }
+        if (this.els['setting-music-vol-val']) {
+            this.els['setting-music-vol-val'].textContent = `${musPct}%`;
         }
 
         document.querySelectorAll('[data-gfx-quality]').forEach(btn => {
@@ -3517,12 +3586,19 @@ class BorneoUI {
         }
     }
 
-    setAutoGasLabel(autoGas) {
-        const txt = autoGas ? 'Auto' : 'Manual';
+    setAutoGasLabel(autoDrive) {
+        const isOn = Boolean(autoDrive);
+        const txt = isOn ? 'Auto: ON' : 'Auto: OFF';
         if (this.els['auto-label']) this.els['auto-label'].textContent = txt;
         if (this.els['hud-auto-label']) this.els['hud-auto-label'].textContent = txt;
-        if (this.els['toggle-auto']) this.els['toggle-auto'].classList.toggle('is-active', autoGas);
-        if (this.els['hud-auto-btn']) this.els['hud-auto-btn'].classList.toggle('is-active', autoGas);
+        if (this.els['toggle-auto']) {
+            this.els['toggle-auto'].classList.toggle('is-active', isOn);
+            this.els['toggle-auto'].setAttribute('aria-pressed', isOn ? 'true' : 'false');
+        }
+        if (this.els['hud-auto-btn']) {
+            this.els['hud-auto-btn'].classList.toggle('is-active', isOn);
+            this.els['hud-auto-btn'].setAttribute('aria-pressed', isOn ? 'true' : 'false');
+        }
     }
 
     setLapsLabel(totalLaps) {
@@ -4113,10 +4189,11 @@ class BorneoUI {
         if (e['hud-speed']) e['hud-speed'].textContent = kmh;
 
         const topKmh = playerRacer.spec.topSpeedKmh;
+        const stallRem = Number(playerRacer.gatePenaltyTimer) || 0;
         if (e['hud-rpm-arc']) {
             const speedRatio = Math.max(0, Math.min(1, kmh / Math.max(80, topKmh)));
             e['hud-rpm-arc'].style.strokeDashoffset = (UI3_SPEED_ARC_LEN * (1 - speedRatio)).toFixed(1);
-            const arcColor = speedRatio > 0.90
+            const arcColor = (stallRem > 0 || speedRatio > 0.90)
                 ? '#f43f5e'
                 : ((speedRatio > 0.70 || playerRacer.nitroState > 0) ? '#f97316' : '#06b6d4');
             e['hud-rpm-arc'].setAttribute('stroke', arcColor);
@@ -4167,7 +4244,12 @@ class BorneoUI {
         if (e['nitro-pct']) e['nitro-pct'].textContent = `${pct}%`;
 
         if (e['nitro-label'] && e['nitro-fill'] && e['bars-panel'] && e['shockwave-vignette']) {
-            if (playerRacer.nitroState === 2) {
+            if (stallRem > 0) {
+                e['nitro-label'].textContent = `STALL · ${stallRem.toFixed(1)}s`;
+                this._setBarFill(e['nitro-fill'], pct, 'a8-fill-danger');
+                e['bars-panel'].classList.remove('shockwave-ready');
+                e['shockwave-vignette'].style.opacity = '0';
+            } else if (playerRacer.nitroState === 2) {
                 e['nitro-label'].textContent = 'Shockwave';
                 this._setBarFill(e['nitro-fill'], pct, 'a8-fill-shockwave');
                 e['bars-panel'].classList.add('shockwave-ready');
@@ -4197,13 +4279,14 @@ class BorneoUI {
             boostBar.style.width = `${Math.max(0, Math.min(100, pct))}%`;
         }
         if (boostBtn) {
-            boostBtn.classList.toggle('is-depleted', playerRacer.nitroState === 0 && pct < 12);
-            boostBtn.classList.toggle('is-boosting', playerRacer.nitroState === 1);
-            boostBtn.classList.toggle('is-shockwave', playerRacer.nitroState === 2);
-            boostBtn.classList.toggle('is-shockwave-ready', playerRacer.nitroState === 0 && pct >= 98);
+            boostBtn.classList.toggle('is-depleted', stallRem > 0 || (playerRacer.nitroState === 0 && pct < 12));
+            boostBtn.classList.toggle('is-boosting', stallRem <= 0 && playerRacer.nitroState === 1);
+            boostBtn.classList.toggle('is-shockwave', stallRem <= 0 && playerRacer.nitroState === 2);
+            boostBtn.classList.toggle('is-shockwave-ready', stallRem <= 0 && playerRacer.nitroState === 0 && pct >= 98);
         }
         if (boostSub) {
-            if (playerRacer.nitroState === 2) boostSub.textContent = 'SHOCKWAVE';
+            if (stallRem > 0) boostSub.textContent = 'LOCKED';
+            else if (playerRacer.nitroState === 2) boostSub.textContent = 'SHOCKWAVE';
             else if (playerRacer.nitroState === 1) boostSub.textContent = 'BOOSTING';
             else if (pct >= 98) boostSub.textContent = 'READY';
             else boostSub.textContent = `${pct}%`;

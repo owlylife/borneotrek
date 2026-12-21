@@ -26,9 +26,9 @@ export const GATE_PACKS = [
     },
     {
         id: 'science_y6',
-        label: 'YEAR 6 SCIENCE RALLY',
-        shortLabel: 'SCIENCE',
-        description: 'Forces, simple machines, light, heat, and planets on the trail.',
+        label: 'SAINS KSSR (TAHUN 4-6)',
+        shortLabel: 'SAINS',
+        description: 'Fotosintesis, penyerapan air, kitar hidup, sumber tenaga, pengalir & penebat, gerhana, dan daya geseran.',
         isTextPack: true
     },
     {
@@ -84,30 +84,56 @@ const GATE_ENGLISH_BANK = [
 ];
 
 const GATE_SCIENCE_BANK = [
-    { prompt: 'Force that slows tyres', answer: 'Friction', distractors: ['Gravity', 'Magnet'], explanation: 'Friction opposes motion between tyres and road.' },
-    { prompt: 'Force pulling us down', answer: 'Gravity', distractors: ['Friction', 'Buoyancy'], explanation: 'Earth’s gravity pulls objects downward.' },
-    { prompt: 'Planet closest to Sun', answer: 'Mercury', distractors: ['Mars', 'Venus'], explanation: 'Mercury is the first planet from the Sun.' },
-    { prompt: 'Largest planet in orbit', answer: 'Jupiter', distractors: ['Saturn', 'Neptune'], explanation: 'Jupiter is the biggest planet in our solar system.' },
-    { prompt: 'Red planet in our sky', answer: 'Mars', distractors: ['Venus', 'Uranus'], explanation: 'Iron oxide dust makes Mars appear red.' },
-    { prompt: 'Ramp is an inclined ___', answer: 'Plane', distractors: ['Pulley', 'Lever'], explanation: 'A ramp is a classic inclined plane.' },
-    { prompt: 'Flagpole uses a ___', answer: 'Pulley', distractors: ['Wedge', 'Screw'], explanation: 'A pulley lifts loads with a grooved wheel and rope.' },
-    { prompt: 'See-saw is a simple ___', answer: 'Lever', distractors: ['Pulley', 'Axle'], explanation: 'A see-saw pivots on a fulcrum like a lever.' },
-    { prompt: 'Axe blade is a ___', answer: 'Wedge', distractors: ['Pulley', 'Gear'], explanation: 'A wedge splits objects apart.' },
-    { prompt: 'Copper carries heat well', answer: 'Conductor', distractors: ['Insulator', 'Filter'], explanation: 'Metals like copper are thermal conductors.' },
-    { prompt: 'Rubber stops electricity', answer: 'Insulator', distractors: ['Conductor', 'Magnet'], explanation: 'Rubber is an electrical insulator.' },
-    { prompt: 'Light bouncing off mirror', answer: 'Reflection', distractors: ['Refraction', 'Shadow'], explanation: 'Mirrors bounce light back via reflection.' },
-    { prompt: 'Light bending in water', answer: 'Refraction', distractors: ['Reflection', 'Friction'], explanation: 'Light bends when entering water: refraction.' },
-    { prompt: 'Blocked light forms a ___', answer: 'Shadow', distractors: ['Prism', 'Echo'], explanation: 'Opaque objects block light to cast a shadow.' },
-    { prompt: 'Plant food-making process', answer: 'Photosynthesis', distractors: ['Evaporation', 'Friction'], explanation: 'Leaves use sunlight in photosynthesis.' },
-    { prompt: 'Liquid turning to vapour', answer: 'Evaporation', distractors: ['Melting', 'Freezing'], explanation: 'Heating liquid water causes evaporation.' },
-    { prompt: 'Gas plants absorb by day', answer: 'Carbon dioxide', distractors: ['Nitrogen', 'Helium'], explanation: 'Plants take in carbon dioxide for photosynthesis.' },
-    { prompt: 'Gas humans need to breathe', answer: 'Oxygen', distractors: ['Carbon dioxide', 'Argon'], explanation: 'Humans and animals breathe oxygen.' },
-    { prompt: 'Earth’s natural satellite', answer: 'Moon', distractors: ['Comet', 'Asteroid'], explanation: 'The Moon orbits Earth.' },
-    { prompt: 'Planet famous for rings', answer: 'Saturn', distractors: ['Mercury', 'Mars'], explanation: 'Saturn has bright icy rings.' },
-    { prompt: 'Metal attracted to magnet', answer: 'Iron', distractors: ['Plastic', 'Wood'], explanation: 'Iron is magnetic.' },
-    { prompt: 'Tool to measure temperature', answer: 'Thermometer', distractors: ['Barometer', 'Compass'], explanation: 'A thermometer measures temperature.' },
-    { prompt: 'Energy from moving air', answer: 'Wind energy', distractors: ['Solar heat', 'Sound wave'], explanation: 'Moving air powers wind turbines.' },
-    { prompt: 'Teeth on wheels that mesh', answer: 'Gears', distractors: ['Springs', 'Mirrors'], explanation: 'Gears transfer turning force and speed.' }
+    // Fotosintesis
+    { prompt: 'Proses tumbuhan buat makanan', answer: 'Fotosintesis', distractors: ['Penyejatan', 'Respirasi'], explanation: 'Tumbuhan hijau membuat makanan sendiri melalui fotosintesis.' },
+    { prompt: 'Gas diserap semasa fotosintesis', answer: 'Karbon dioksida', distractors: ['Oksigen', 'Nitrogen'], explanation: 'Daun menyerap karbon dioksida untuk proses fotosintesis.' },
+    { prompt: 'Pigmen hijau pada daun', answer: 'Klorofil', distractors: ['Nektar', 'Spora'], explanation: 'Klorofil menyerap tenaga cahaya Matahari pada daun.' },
+    { prompt: 'Gas dibebas hasil fotosintesis', answer: 'Oksigen', distractors: ['Karbon dioksida', 'Hidrogen'], explanation: 'Fotosintesis membebaskan gas oksigen ke udara.' },
+
+    // Penyerapan Air
+    { prompt: 'Objek yang menyerap air', answer: 'Span', distractors: ['Sudu besi', 'Gelas kaca'], explanation: 'Span berliang dan menyerap air dengan cepat.' },
+    { prompt: 'Bahan paling kuat serap air', answer: 'Kain kapas', distractors: ['Beg plastik', 'Gelang getah'], explanation: 'Kain kapas menyerap air manakala plastik dan getah kalis air.' },
+    { prompt: 'Bahan kalis air baju hujan', answer: 'Plastik', distractors: ['Kertas tisu', 'Kain tuala'], explanation: 'Plastik ialah bahan tidak menyerap air (kalis air).' },
+
+    // Kitar Hidup
+    { prompt: 'Fasa selepas beluncas', answer: 'Kepompong', distractors: ['Berudu', 'Nimfa'], explanation: 'Kitar hidup rama-rama: telur -> beluncas -> kepompong -> dewasa.' },
+    { prompt: 'Anak katak dalam kitar hidup', answer: 'Berudu', distractors: ['Beluncas', 'Jentik-jentik'], explanation: 'Telur katak menetas menjadi berudu di dalam air.' },
+    { prompt: 'Larva nyamuk di dalam air', answer: 'Jentik-jentik', distractors: ['Berudu', 'Kepompong'], explanation: 'Kitar hidup nyamuk: telur -> jentik-jentik -> pupa -> dewasa.' },
+
+    // Sumber Tenaga
+    { prompt: 'Sumber tenaga boleh baharu', answer: 'Tenaga suria', distractors: ['Arang batu', 'Petroleum'], explanation: 'Tenaga suria daripada Matahari sentiasa boleh dibaharui.' },
+    { prompt: 'Tenaga daripada air mengalir', answer: 'Tenaga hidro', distractors: ['Gas asli', 'Arang batu'], explanation: 'Empangan menjana tenaga hidro daripada aliran air deras.' },
+    { prompt: 'Tenaga tidak boleh baharu', answer: 'Petroleum', distractors: ['Tenaga angin', 'Biojisim'], explanation: 'Petroleum ialah bahan api fosil yang terhad dan akan habis.' },
+    { prompt: 'Tenaga daripada sisa organik', answer: 'Biojisim', distractors: ['Gas asli', 'Petroleum'], explanation: 'Sisa tumbuhan dan haiwan reput menghasilkan tenaga biojisim.' },
+
+    // Pengalir & Penebat
+    { prompt: 'Pengalir elektrik yang baik', answer: 'Kuprum', distractors: ['Getah', 'Plastik'], explanation: 'Logam kuprum mengalirkan arus elektrik dengan cekap.' },
+    { prompt: 'Bahan penebat arus elektrik', answer: 'Getah', distractors: ['Besi', 'Aluminium'], explanation: 'Getah ialah penebat yang menghalang arus elektrik.' },
+    { prompt: 'Penebat haba pemegang kuali', answer: 'Plastik', distractors: ['Keluli', 'Tembaga'], explanation: 'Pemegang plastik menghalang haba panas sampai ke tangan.' },
+    { prompt: 'Logam pengalir haba cepat', answer: 'Aluminium', distractors: ['Kayu', 'Kain bulu'], explanation: 'Periuk aluminium mengalirkan haba dengan pantas.' },
+
+    // Gerhana
+    { prompt: 'Bumi antara Matahari & Bulan', answer: 'Gerhana Bulan', distractors: ['Gerhana Matahari', 'Anak bulan'], explanation: 'Bayang-bayang Bumi menutupi Bulan semasa gerhana Bulan.' },
+    { prompt: 'Bulan halang cahaya Matahari', answer: 'Gerhana Matahari', distractors: ['Gerhana Bulan', 'Bulan purnama'], explanation: 'Bulan berada di antara Matahari dan Bumi semasa gerhana Matahari.' },
+    { prompt: 'Gerhana berlaku sebab cahaya ___', answer: 'Bergerak lurus', distractors: ['Menembusi legap', 'Melengkung'], explanation: 'Cahaya bergerak lurus dan tidak menembusi objek legap.' },
+
+    // Daya Geseran & Graviti
+    { prompt: 'Daya yang menentang gerakan', answer: 'Daya geseran', distractors: ['Daya graviti', 'Daya magnet'], explanation: 'Daya geseran bertindak menentang arah pergerakan objek.' },
+    { prompt: 'Bunga tayar menambah daya ___', answer: 'Geseran', distractors: ['Apungan', 'Magnet'], explanation: 'Corak bunga tayar menambah geseran supaya tidak tergelincir.' },
+    { prompt: 'Minyak pelincir ___ geseran', answer: 'Kurangkan', distractors: ['Tambahkan', 'Gandakan'], explanation: 'Minyak pelincir melicinkan permukaan untuk mengurangkan geseran.' },
+    { prompt: 'Daya tarik objek ke Bumi', answer: 'Daya graviti', distractors: ['Daya geseran', 'Daya tolakan'], explanation: 'Daya graviti Bumi menarik semua objek ke arah bawah.' },
+
+    // Keperluan Asas Hidupan & Pernafasan
+    { prompt: 'Keperluan asas semua hidupan', answer: 'Air & udara', distractors: ['Bateri', 'Cahaya lampu'], explanation: 'Semua hidupan memerlukan air, udara dan makanan untuk hidup.' },
+    { prompt: 'Keperluan asas tumbuhan hijau', answer: 'Cahaya Matahari', distractors: ['Pasu plastik', 'Lampu suluh'], explanation: 'Tumbuhan memerlukan air, udara dan cahaya Matahari.' },
+    { prompt: 'Organ pernafasan ikan', answer: 'Insang', distractors: ['Peparu', 'Spirakel'], explanation: 'Ikan bernafas di dalam air menggunakan insang.' },
+    { prompt: 'Belalang bernafas melalui ___', answer: 'Spirakel', distractors: ['Insang', 'Peparu'], explanation: 'Serangga seperti belalang bernafas melalui liang spirakel.' },
+
+    // Cahaya, Mesin Ringkas & Sistem Suria
+    { prompt: 'Cahaya melantun pada cermin', answer: 'Pantulan', distractors: ['Pembiasan', 'Gerhana'], explanation: 'Permukaan cermin yang rata dan berkilat memantulkan cahaya.' },
+    { prompt: 'Tiang bendera guna mesin ___', answer: 'Takal', distractors: ['Baji', 'Skru'], explanation: 'Takal mengangkat beban menggunakan roda beralur dan tali.' },
+    { prompt: 'Planet paling dekat Matahari', answer: 'Utarid', distractors: ['Marikh', 'Zuhal'], explanation: 'Utarid ialah planet pertama paling hampir dengan Matahari.' },
+    { prompt: 'Planet terbesar Sistem Suria', answer: 'Musytari', distractors: ['Zuhrah', 'Bumi'], explanation: 'Musytari ialah planet gergasi terbesar dalam Sistem Suria.' }
 ];
 
 const GATE_METRIC_CONVERSIONS = [

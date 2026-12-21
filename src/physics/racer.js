@@ -6,6 +6,8 @@ import { ui } from '../ui/index.js';
 export const STREAK_OVERDRIVE_THRESHOLD = 3;
 export const STREAK_OVERDRIVE_DURATION_S = 3.0;
 export const STREAK_STANDARD_NITRO_GAIN = 45;
+export const GATE_WRONG_SPEED_MULT = 0.10;
+export const GATE_WRONG_STALL_DURATION_S = 1.5;
 
 /* =====================================================================
    9. RACER ENTITY (TERRAIN-AWARE PHYSICS, POTHOLES, RIVERS, FUEL & HEALTH)
@@ -146,6 +148,8 @@ export class Racer {
         this.gateStreak = 0;
         this.perfectGates = false;
         this.shockwaveTimer = 0;
+        this.gatePenaltyTimer = 0;
+        this.barrierScrapeAccum = 0;
 
         // AI Navigation
         this.aiTargetLateral = this.lateral;
@@ -178,6 +182,7 @@ export class Racer {
         if (!Number.isFinite(this.chassisPitch)) this.chassisPitch = 0;
         if (!Number.isFinite(this.chassisRoll)) this.chassisRoll = 0;
         if (!Number.isFinite(this.worldY)) this.worldY = 0;
+        if (!Number.isFinite(this.gatePenaltyTimer) || this.gatePenaltyTimer < 0) this.gatePenaltyTimer = 0;
     }
 
     get s() {
@@ -188,12 +193,31 @@ export class Racer {
 
     triggerStreakShockwave(durationSec = STREAK_OVERDRIVE_DURATION_S) {
         const dur = Number.isFinite(durationSec) && durationSec > 0 ? durationSec : STREAK_OVERDRIVE_DURATION_S;
+        this.gatePenaltyTimer = 0;
         this.shockwaveTimer = Math.max(this.shockwaveTimer, dur);
         this.nitro = 100;
         this.nitroState = 2;
     }
 
+    applyWrongGatePenalty(durationSec = GATE_WRONG_STALL_DURATION_S) {
+        const dur = Number.isFinite(durationSec) && durationSec > 0 ? durationSec : GATE_WRONG_STALL_DURATION_S;
+        this.mathStreak = 0;
+        this.gateStreak = 0;
+        this.perfectGates = false;
+        this.shockwaveTimer = 0;
+        this.nitroState = 0;
+        this.gatePenaltyTimer = Math.max(this.gatePenaltyTimer, dur);
+        this.stuckTimer = 0;
+        const curSpd = Number.isFinite(this.speed) ? this.speed : 0;
+        this.speed = curSpd > 0 ? (curSpd * GATE_WRONG_SPEED_MULT) : 0;
+        this.boostLevel = this.isEV ? 0.30 : 0.10;
+    }
+
     activateNitro() {
+        if (this.gatePenaltyTimer > 0) {
+            this.nitroState = 0;
+            return;
+        }
         if (this.nitroState > 0) {
             this.nitroState = 0;
             return;
@@ -362,6 +386,12 @@ export class Racer {
             this.shockwaveTimer = Math.max(0, this.shockwaveTimer - dt);
         }
 
+        const inGatePenalty = this.gatePenaltyTimer > 0;
+        if (inGatePenalty) {
+            this.gatePenaltyTimer = Math.max(0, this.gatePenaltyTimer - dt);
+            this.nitroState = 0;
+        }
+
         const frame = this.track.getFrameAt(this.s);
         this.currentSurface = frame.surface;
         const surfType = frame.surface.type;
@@ -371,12 +401,23 @@ export class Racer {
             ? 'shoulder'
             : ((surfType === 'dirt' && (frame.surface.mudFactor || 0) >= 0.5) ? 'mud' : surfType);
 
+        const isAutoDriveActive = Boolean(this.isPlayer && input && input.autoDrive);
         let throttle = 0, brake = 0, steer = 0;
         if (this.isPlayer && !this.finished) {
-            throttle = (input.up || input.autoGas) ? 1 : 0;
             brake = input.down ? 1 : 0;
+            throttle = (input.up || input.autoGas || isAutoDriveActive) ? 1 : 0;
             if (brake) throttle = 0;
-            steer = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+            const manualSteer = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+            if (isAutoDriveActive && manualSteer === 0) {
+                const ahead = this.track.getFrameAt(this.s + 26);
+                let targetLat = THREE.MathUtils.clamp(-ahead.curvature * 7.5, -(HALF_ROAD - 4.2), HALF_ROAD - 4.2);
+                if (mathGates && mathGates.active && !mathGates.resolved && (mathGates.gateDistance - this.totalDistance) < 55) {
+                    targetLat = this._nearestGateLaneCenter();
+                }
+                steer = THREE.MathUtils.clamp((targetLat - this.lateral) * 0.28 - frame.curvature * 0.85, -1, 1);
+            } else {
+                steer = manualSteer;
+            }
         } else {
             const ai = this.computeAI(dt, allRacers, features);
             throttle = ai.throttle; brake = ai.brake; steer = ai.steer;
@@ -485,8 +526,8 @@ export class Racer {
             this.nitroState = 0;
         }
 
-        // Passive nitro/boost recharge when not actively boosting
-        if (this.nitroState === 0 && !this.finished && gameState === 'RACING' && hasFuel) {
+        // Passive nitro/boost recharge when not actively boosting (locked out during wrong-gate stall window)
+        if (!inGatePenalty && this.nitroState === 0 && !this.finished && gameState === 'RACING' && hasFuel) {
             const speedNorm = THREE.MathUtils.clamp(Math.abs(this.speed) / Math.max(15, this.topSpeedMs), 0, 1);
             const rechargeRate = this.speed > 4 ? (4.5 + 3.5 * speedNorm) : 2.0;
             this.nitro = Math.min(100, this.nitro + rechargeRate * dt);
@@ -585,14 +626,24 @@ export class Racer {
                 const torqueClimbBoost = (uphillGrade > 0.08 && (this.isAWD || this.spec.torqueNm >= 400))
                     ? (1.0 + uphillGrade * climbResist * 1.45)
                     : 1.0;
-                const driveAccel = this.baseAccelMs2 * powerCurveMult * nitroAccelMult * tractionMult * aeroDrop * torqueClimbBoost;
+                const penaltyRecovFrac = inGatePenalty
+                    ? THREE.MathUtils.clamp(1.0 - (this.gatePenaltyTimer / GATE_WRONG_STALL_DURATION_S), 0, 1)
+                    : 1.0;
+                const penaltyThrottleMult = inGatePenalty ? (0.18 + 0.34 * penaltyRecovFrac) : 1.0;
+                const driveAccel = this.baseAccelMs2 * powerCurveMult * nitroAccelMult * tractionMult * aeroDrop * torqueClimbBoost * penaltyThrottleMult;
                 const netAccel = driveAccel + slopeAccel;
-                this.speed = Math.min(targetTop, this.speed + netAccel * dt);
-                // Ensure even the weakest city hatch never stalls backwards on a 22% grade while on throttle
-                const minClimbSpeed = Math.min(targetTop, 13.5 + climbResist * 10.0);
-                if (this.speed >= 0 && this.speed < minClimbSpeed && netAccel < 0) {
-                    this.speed = Math.max(this.speed, minClimbSpeed * 0.85);
+                if (inGatePenalty) {
+                    const stallCap = Math.min(targetTop, Math.max(8.5, this.topSpeedMs * (0.24 + 0.28 * penaltyRecovFrac)));
+                    this.speed = Math.max(0, Math.min(stallCap, this.speed + netAccel * dt));
+                } else {
+                    this.speed = Math.min(targetTop, this.speed + netAccel * dt);
+                    // Ensure even the weakest city hatch never stalls backwards on a 22% grade while on throttle
+                    const minClimbSpeed = Math.min(targetTop, 13.5 + climbResist * 10.0);
+                    if (this.speed >= 0 && this.speed < minClimbSpeed && netAccel < 0) {
+                        this.speed = Math.max(this.speed, minClimbSpeed * 0.85);
+                    }
                 }
+                if (this.speed < 0) this.speed = 0;
             } else {
                 const decelRate = (surfType === 'river') ? 3.2 : (onVerge ? 2.6 : (uphillGrade > 0.10 ? 2.4 : 1.6));
                 this.speed = THREE.MathUtils.lerp(this.speed, targetTop, Math.min(1, dt * decelRate));
@@ -641,17 +692,31 @@ export class Racer {
         const kmh = Math.max(0, this.speed * 3.6);
         if (kmh > this.maxSpeedReached) this.maxSpeedReached = kmh;
 
-        // Lateral Steering shaped by Wheelbase, Tyre Width, Weight & Traits (heavier = harder to steer & corner)
-        const wbAgility = 2.75 / this.wheelbaseM; // Shorter wheelbase (Axia/Myvi/Saga/Jimny) turns sharper; long Ranger is planted!
+        // Lateral Steering shaped by Wheelbase, Tyre Width, Weight & Traits (true manual cornering: zero implicit corner auto-steer!)
+        const wbAgility = 2.75 / this.wheelbaseM;
         const weightSteerFactor = Math.pow(1350 / Math.max(850, this.spec.weightKg), 0.48);
         const baseHandling = 17.5 * Math.pow(wbAgility, 0.55) * this.tyreGripFactor * weightSteerFactor;
         const traitSteerBonus = (this.hasTrait('agile_turn_in') || this.hasTrait('tight_turning_circle') || this.hasTrait('razor_sharp_turn_in') || this.hasTrait('unbeatable_tight_trail_agility')) ? 1.08 : 1.0;
         const steerPower = baseHandling * traitSteerBonus * surfaceGripMult;
         const speedFactor = THREE.MathUtils.clamp(Math.abs(this.speed) / 12, 0.25, 1.0);
         const reverseSteerSign = this.speed < -0.2 ? -1 : 1;
-        // Positive sign pushes car naturally toward the OUTSIDE of every turn (left turn -> +right, right turn -> -left)
-        const centrifugal = frame.curvature * (this.speed * this.speed) * (0.0032 * Math.pow(weightRatio, 0.62) / Math.max(0.55, surfaceGripMult * this.tyreGripFactor));
-        const desiredLatVel = this.steerInput * reverseSteerSign * steerPower * speedFactor + centrifugal;
+        const steerCommand = this.steerInput * reverseSteerSign;
+
+        let netCornerOutward = 0;
+        if (this.isPlayer && !isAutoDriveActive) {
+            // True manual cornering: without steering input, car continues along its straight tangent out of the curve into corners/barriers
+            const speedAbsTurn = Math.abs(this.speed);
+            const geomOutward = frame.curvature * speedAbsTurn * 0.95;
+            const dynCentrifugal = frame.curvature * (this.speed * this.speed) * (0.0042 * Math.pow(weightRatio, 0.58) / Math.max(0.55, surfaceGripMult * this.tyreGripFactor));
+            const gripCarve = THREE.MathUtils.clamp(surfaceGripMult * this.tyreGripFactor * Math.pow(wbAgility, 0.35), 0.65, 1.25);
+            const intoCornerAlign = (steerCommand * frame.curvature < 0)
+                ? Math.min(1.0, Math.abs(steerCommand) * (0.86 + 0.18 * gripCarve))
+                : 0;
+            netCornerOutward = geomOutward * (1.0 - intoCornerAlign) + dynCentrifugal;
+        } else {
+            netCornerOutward = frame.curvature * (this.speed * this.speed) * (0.0032 * Math.pow(weightRatio, 0.62) / Math.max(0.55, surfaceGripMult * this.tyreGripFactor));
+        }
+        const desiredLatVel = steerCommand * steerPower * speedFactor + netCornerOutward;
 
         const baseLatResp = (surfType === 'dirt' || surfType === 'gravel') ? 5.6 : 10.2;
         const latResponse = baseLatResp / Math.pow(weightRatio, 0.52);
@@ -664,15 +729,58 @@ export class Racer {
         const gripThreshold = 0.42 * surfaceGripMult * this.tyreGripFactor;
         this.lateralSlip = THREE.MathUtils.clamp(Math.max(0, latRatio - gripThreshold) * 1.65, 0, 1);
 
-        // Allow driving onto the 5m grassy rally shoulder (so cars can physically meet & bounce off roadside boulders/trees!)
+        // Outer rally shoulder & corner guardrail boundary (zero inward wall-repulsion bounce during manual driving!)
         const maxVergeLat = HALF_ROAD + 4.8 - this.halfWidth;
         if (Math.abs(this.lateral) > maxVergeLat) {
-            if (this.isPlayer && Math.abs(this.lateralVel) > 2.2) {
-                audio.playImpact(THREE.MathUtils.clamp((Math.abs(this.lateralVel) - 1.5) / 14, 0.18, 0.72), 'barrier');
+            const wallSign = Math.sign(this.lateral) || 1;
+            const closingLatSpeed = this.lateralVel * wallSign;
+            this.lateral = wallSign * maxVergeLat;
+
+            if (this.isPlayer && !isAutoDriveActive) {
+                if (closingLatSpeed > 0) this.lateralVel = 0;
+
+                if (closingLatSpeed > 3.0) {
+                    const hitScrub = THREE.MathUtils.clamp(closingLatSpeed * 0.032, 0.08, 0.44);
+                    this.speed = Math.max(0, this.speed * (1.0 - hitScrub));
+                    audio.playImpact(THREE.MathUtils.clamp((closingLatSpeed - 1.5) / 13, 0.22, 0.88), 'barrier');
+                    this.hooks.triggerCameraShake && this.hooks.triggerCameraShake(THREE.MathUtils.clamp(closingLatSpeed * 0.035, 0.18, 0.72));
+                    if (particles) {
+                        const wallPos = frame.pos.clone()
+                            .addScaledVector(frame.right, this.lateral + wallSign * this.halfWidth * 0.9)
+                            .addScaledVector(frame.up, 0.55);
+                        particles.burst(wallPos, 0xfbbf24, Math.min(16, Math.max(6, Math.round(closingLatSpeed))));
+                    }
+                    if (!this.finished && closingLatSpeed > 7.2 && this.speed > 7 && this.obstacleCooldown <= 0) {
+                        this.obstacleCooldown = 0.85;
+                        const damageScale = 100 / Math.max(100, this.maxHealth || Number(this.spec.maxHealth) || 100);
+                        const dmgScale = (1.25 - this.spec.potholeResist * 0.45) * damageScale;
+                        const dmg = Math.min(6, Math.max(2, Math.round(closingLatSpeed * 0.36 * dmgScale)));
+                        this.health = Math.max(0, this.health - dmg);
+                        ui.triggerImpactFlash('rgba(249, 115, 22, 0.40)');
+                        ui.showEventBanner(`CORNER BARRIER! -${dmg} HP`, 'text-orange-300', 'border-orange-500');
+                        if (this.health <= 0) this.hooks.onPlayerWrecked && this.hooks.onPlayerWrecked();
+                    }
+                } else if (desiredLatVel * wallSign > 0.6 && this.speed > 2.5) {
+                    // Continuous scraping drag when failing to steer away from corner barrier
+                    this.speed = Math.max(0, this.speed - (7.8 + this.speed * 0.30) * dt);
+                    this.barrierScrapeAccum = (this.barrierScrapeAccum || 0) + dt;
+                    if (this.barrierScrapeAccum >= 0.18) {
+                        this.barrierScrapeAccum = 0;
+                        audio.playImpact(0.24, 'barrier');
+                        if (particles) {
+                            const scrapePos = frame.pos.clone()
+                                .addScaledVector(frame.right, this.lateral + wallSign * this.halfWidth * 0.9)
+                                .addScaledVector(frame.up, 0.45);
+                            particles.burst(scrapePos, 0xf97316, 4);
+                        }
+                    }
+                }
+            } else {
+                this.lateralVel *= -0.35;
+                this.speed *= 0.96;
             }
-            this.lateral = Math.sign(this.lateral) * maxVergeLat;
-            this.lateralVel *= -0.35;
-            this.speed *= 0.96;
+        } else {
+            this.barrierScrapeAccum = 0;
         }
 
         // Advance along track (clamp reverse so lap boundaries never decrement)
@@ -686,10 +794,10 @@ export class Racer {
         }
 
         // Solid collision solver against ALL boulders, rainforest trees, arch pillars & math-gate pillars!
-        this.resolveObstacleCollisions(features, mathGates, particles);
+        this.resolveObstacleCollisions(features, mathGates, particles, isAutoDriveActive);
 
-        // Stuck-car recovery: if pinned against an obstacle/pillar/corner while on throttle, glide clear toward open lane or road centerline
-        if (throttle > 0 && hasFuel && !this.finished && gameState === 'RACING' && this.speed >= 0 && this.speed < 2.2) {
+        // Stuck-car auto-glide ONLY for AI bots or explicit Auto-Drive (never auto-centers manual player!)
+        if ((!this.isPlayer || isAutoDriveActive) && !inGatePenalty && throttle > 0 && hasFuel && !this.finished && gameState === 'RACING' && this.speed >= 0 && this.speed < 2.2) {
             this.stuckTimer += dt;
             if (this.stuckTimer > 1.2) {
                 let recovSign = this.lateral !== 0 ? -Math.sign(this.lateral) : 1;
@@ -700,7 +808,7 @@ export class Racer {
                 this.lateral += recovSign * 3.8 * dt;
                 this.lateralVel = recovSign * 4.5;
                 this.speed = Math.max(this.speed, 6.5);
-                this.resolveObstacleCollisions(features, mathGates, particles);
+                this.resolveObstacleCollisions(features, mathGates, particles, isAutoDriveActive);
                 if (this.speed >= 5.0) this.stuckTimer = 0;
             }
         } else {
@@ -917,7 +1025,7 @@ export class Racer {
     }
 
     // Multi-sphere solid obstacle solver — guarantees zero clipping through boulders, trees & pillars!
-    resolveObstacleCollisions(features, mathGatesRef, particles) {
+    resolveObstacleCollisions(features, mathGatesRef, particles, isAutoDriveActive = false) {
         const grid = features.obstacleGrid;
         const cellSize = features.obstacleCellSize;
         const sphereR = this.halfWidth * 0.96;
@@ -1032,9 +1140,9 @@ export class Racer {
                             if (Number.isFinite(nextSpeed)) this.speed = nextSpeed;
                             if (Number.isFinite(nextLatVel)) this.lateralVel = nextLatVel;
 
-                            // Glancing deflection if stopped head-on against a tree, rock, or divider
+                            // Glancing deflection ONLY for AI bots or explicit Auto-Drive (manual drivers must steer/reverse off obstacles!)
                             const headAlignment = Math.abs(nx * f.tangent.x + nz * f.tangent.z);
-                            if (headAlignment > 0.65 && this.speed < 2.5 && this.throttleInput > 0) {
+                            if ((!this.isPlayer || isAutoDriveActive) && headAlignment > 0.65 && this.speed < 2.5 && this.throttleInput > 0) {
                                 let slideDir = Math.abs(dLat) > 0.005 ? Math.sign(dLat) : (this.lateral >= 0 ? -1 : 1);
                                 if (obs.type === 'divider') {
                                     const delta = this._nearestGateLaneCenter() - this.lateral;
@@ -1053,21 +1161,29 @@ export class Racer {
             if (!resolvedAny) break;
         }
 
-        // Progressive exterior funnel around active Math Gates (smooth guide on approach, hard seal at gate plane)
+        // Hard seal at mandatory classroom gate plane (no early inward auto-steer funnel during manual driving!)
         if (mathGatesRef && mathGatesRef.active && !mathGatesRef.resolved) {
             const gateRem = mathGatesRef.gateDistance - this.totalDistance;
-            if (gateRem < 11.5 && gateRem > -2.2) {
+            const checkSpan = (!this.isPlayer || isAutoDriveActive) ? 11.5 : 2.2;
+            if (gateRem < checkSpan && gateRem > -2.2) {
                 const maxGateLat = HALF_ROAD - this.halfWidth - 0.15;
                 if (Math.abs(this.lateral) > maxGateLat) {
                     const sgn = Math.sign(this.lateral);
-                    if (gateRem <= 2.4) {
+                    if (gateRem <= 2.4 || (this.isPlayer && !isAutoDriveActive)) {
                         this.lateral = sgn * maxGateLat;
+                        if (this.isPlayer && !isAutoDriveActive) {
+                            if (this.lateralVel * sgn > 0) this.lateralVel = 0;
+                            this.speed *= 0.65;
+                        } else {
+                            if (this.lateralVel * sgn > 0) this.lateralVel *= -0.35;
+                            this.speed *= 0.90;
+                        }
                     } else {
                         const funnelFrac = THREE.MathUtils.clamp((11.5 - gateRem) / 9.1, 0.08, 0.55);
                         this.lateral = THREE.MathUtils.lerp(this.lateral, sgn * maxGateLat, funnelFrac);
+                        if (this.lateralVel * sgn > 0) this.lateralVel *= -0.35;
+                        this.speed *= 0.90;
                     }
-                    if (this.lateralVel * sgn > 0) this.lateralVel *= -0.35;
-                    this.speed *= 0.90;
                     if (!hitType) {
                         hitType = 'barrier';
                         maxImpactSpeed = Math.max(maxImpactSpeed, 7.5);
@@ -1080,11 +1196,16 @@ export class Racer {
             }
         }
 
-        // Always keep vehicle cleanly inside the driveable 5.2m grassy shoulder (never pushed onto outer -5.5m slope!)
+        // Always keep vehicle cleanly inside the driveable 5.2m grassy shoulder (zero inward bounce bias for manual player)
         const maxVergeLat = HALF_ROAD + 4.8 - this.halfWidth;
         if (Math.abs(this.lateral) > maxVergeLat) {
-            this.lateral = Math.sign(this.lateral) * maxVergeLat;
-            this.lateralVel *= -0.25;
+            const vSign = Math.sign(this.lateral) || 1;
+            this.lateral = vSign * maxVergeLat;
+            if (this.isPlayer && !isAutoDriveActive) {
+                if (this.lateralVel * vSign > 0) this.lateralVel = 0;
+            } else {
+                this.lateralVel *= -0.25;
+            }
         }
 
         // Audio impact hook (built-in ~95ms debounce prevents clipping on sustained scraping)
