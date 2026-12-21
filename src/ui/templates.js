@@ -636,10 +636,10 @@ export function getUITemplate() {
             <div class="flex items-end gap-2">
                 <div id="hud-speed-cluster" class="flex flex-col items-end gap-1.5">
                     <div id="hud-auto-wrap" class="items-center gap-1.5 pointer-events-auto">
-                        <button id="hud-auto-btn" type="button" title="Toggle Auto-Drive Assist" aria-pressed="false" class="a8-btn px-2.5 py-1 text-[11px]">
+                        <button id="hud-auto-btn" type="button" title="Toggle Auto-Gas (Manual Steering)" aria-pressed="true" class="a8-btn is-active px-2.5 py-1 text-[11px]">
                             <span class="a8-unskew">
                                 ${ICONS.pedal}
-                                <span id="hud-auto-label">Auto: OFF</span>
+                                <span id="hud-auto-label">Auto-Gas: ON</span>
                             </span>
                         </button>
                     </div>
@@ -743,10 +743,10 @@ export function getUITemplate() {
                         <span class="hidden sm:inline font-mono-tech">Leaderboard</span>
                     </span>
                 </button>
-                <button id="toggle-auto" type="button" title="Toggle Auto-Drive Assist" aria-pressed="false" class="a8-btn px-2.5 py-1.5 text-xs">
+                <button id="toggle-auto" type="button" title="Toggle Auto-Gas (Manual Steering)" aria-pressed="true" class="a8-btn is-active px-2.5 py-1.5 text-xs">
                     <span class="a8-unskew">
                         ${ICONS.pedal}
-                        <span id="auto-label" class="font-mono-tech">Auto: OFF</span>
+                        <span id="auto-label" class="font-mono-tech">Auto-Gas: ON</span>
                     </span>
                 </button>
                 <button id="toggle-music-garage" type="button" title="Toggle Lobby Music" aria-label="Toggle Lobby Music" aria-pressed="true" class="a8-btn is-active px-2.5 py-1.5 text-xs">
@@ -1608,6 +1608,16 @@ export function getUITemplate() {
                             <span class="a8-unskew">OFF</span>
                         </button>
                     </div>
+                </div>
+
+                <div class="flex items-center justify-between gap-3 pt-2.5 mt-2 border-t border-white/[0.06]">
+                    <div class="flex flex-col leading-tight">
+                        <span class="text-xs font-semibold text-white">Auto-Gas</span>
+                        <span class="text-[10px] text-slate-400">Throttle only · 100% manual steering</span>
+                    </div>
+                    <button id="setting-auto-gas" type="button" aria-pressed="true" class="a8-btn is-active min-w-[60px] px-2.5 py-1 text-xs">
+                        <span class="a8-unskew">ON</span>
+                    </button>
                 </div>
             </div>
         </div>

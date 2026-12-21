@@ -401,23 +401,12 @@ export class Racer {
             ? 'shoulder'
             : ((surfType === 'dirt' && (frame.surface.mudFactor || 0) >= 0.5) ? 'mud' : surfType);
 
-        const isAutoDriveActive = Boolean(this.isPlayer && input && input.autoDrive);
         let throttle = 0, brake = 0, steer = 0;
         if (this.isPlayer && !this.finished) {
             brake = input.down ? 1 : 0;
-            throttle = (input.up || input.autoGas || isAutoDriveActive) ? 1 : 0;
+            throttle = (input.up || input.autoGas) ? 1 : 0;
             if (brake) throttle = 0;
-            const manualSteer = (input.right ? 1 : 0) - (input.left ? 1 : 0);
-            if (isAutoDriveActive && manualSteer === 0) {
-                const ahead = this.track.getFrameAt(this.s + 26);
-                let targetLat = THREE.MathUtils.clamp(-ahead.curvature * 7.5, -(HALF_ROAD - 4.2), HALF_ROAD - 4.2);
-                if (mathGates && mathGates.active && !mathGates.resolved && (mathGates.gateDistance - this.totalDistance) < 55) {
-                    targetLat = this._nearestGateLaneCenter();
-                }
-                steer = THREE.MathUtils.clamp((targetLat - this.lateral) * 0.28 - frame.curvature * 0.85, -1, 1);
-            } else {
-                steer = manualSteer;
-            }
+            steer = (input.right ? 1 : 0) - (input.left ? 1 : 0);
         } else {
             const ai = this.computeAI(dt, allRacers, features);
             throttle = ai.throttle; brake = ai.brake; steer = ai.steer;
@@ -703,7 +692,7 @@ export class Racer {
         const steerCommand = this.steerInput * reverseSteerSign;
 
         let netCornerOutward = 0;
-        if (this.isPlayer && !isAutoDriveActive) {
+        if (this.isPlayer) {
             // True manual cornering: without steering input, car continues along its straight tangent out of the curve into corners/barriers
             const speedAbsTurn = Math.abs(this.speed);
             const geomOutward = frame.curvature * speedAbsTurn * 0.95;
@@ -736,7 +725,7 @@ export class Racer {
             const closingLatSpeed = this.lateralVel * wallSign;
             this.lateral = wallSign * maxVergeLat;
 
-            if (this.isPlayer && !isAutoDriveActive) {
+            if (this.isPlayer) {
                 if (closingLatSpeed > 0) this.lateralVel = 0;
 
                 if (closingLatSpeed > 3.0) {
@@ -794,10 +783,10 @@ export class Racer {
         }
 
         // Solid collision solver against ALL boulders, rainforest trees, arch pillars & math-gate pillars!
-        this.resolveObstacleCollisions(features, mathGates, particles, isAutoDriveActive);
+        this.resolveObstacleCollisions(features, mathGates, particles);
 
-        // Stuck-car auto-glide ONLY for AI bots or explicit Auto-Drive (never auto-centers manual player!)
-        if ((!this.isPlayer || isAutoDriveActive) && !inGatePenalty && throttle > 0 && hasFuel && !this.finished && gameState === 'RACING' && this.speed >= 0 && this.speed < 2.2) {
+        // Stuck-car auto-glide ONLY for AI bots (never auto-centers manual player!)
+        if (!this.isPlayer && !inGatePenalty && throttle > 0 && hasFuel && !this.finished && gameState === 'RACING' && this.speed >= 0 && this.speed < 2.2) {
             this.stuckTimer += dt;
             if (this.stuckTimer > 1.2) {
                 let recovSign = this.lateral !== 0 ? -Math.sign(this.lateral) : 1;
@@ -808,7 +797,7 @@ export class Racer {
                 this.lateral += recovSign * 3.8 * dt;
                 this.lateralVel = recovSign * 4.5;
                 this.speed = Math.max(this.speed, 6.5);
-                this.resolveObstacleCollisions(features, mathGates, particles, isAutoDriveActive);
+                this.resolveObstacleCollisions(features, mathGates, particles);
                 if (this.speed >= 5.0) this.stuckTimer = 0;
             }
         } else {
@@ -1025,7 +1014,7 @@ export class Racer {
     }
 
     // Multi-sphere solid obstacle solver — guarantees zero clipping through boulders, trees & pillars!
-    resolveObstacleCollisions(features, mathGatesRef, particles, isAutoDriveActive = false) {
+    resolveObstacleCollisions(features, mathGatesRef, particles) {
         const grid = features.obstacleGrid;
         const cellSize = features.obstacleCellSize;
         const sphereR = this.halfWidth * 0.96;
@@ -1140,9 +1129,9 @@ export class Racer {
                             if (Number.isFinite(nextSpeed)) this.speed = nextSpeed;
                             if (Number.isFinite(nextLatVel)) this.lateralVel = nextLatVel;
 
-                            // Glancing deflection ONLY for AI bots or explicit Auto-Drive (manual drivers must steer/reverse off obstacles!)
+                            // Glancing deflection ONLY for AI bots (manual drivers must steer/reverse off obstacles!)
                             const headAlignment = Math.abs(nx * f.tangent.x + nz * f.tangent.z);
-                            if ((!this.isPlayer || isAutoDriveActive) && headAlignment > 0.65 && this.speed < 2.5 && this.throttleInput > 0) {
+                            if (!this.isPlayer && headAlignment > 0.65 && this.speed < 2.5 && this.throttleInput > 0) {
                                 let slideDir = Math.abs(dLat) > 0.005 ? Math.sign(dLat) : (this.lateral >= 0 ? -1 : 1);
                                 if (obs.type === 'divider') {
                                     const delta = this._nearestGateLaneCenter() - this.lateral;
@@ -1164,14 +1153,14 @@ export class Racer {
         // Hard seal at mandatory classroom gate plane (no early inward auto-steer funnel during manual driving!)
         if (mathGatesRef && mathGatesRef.active && !mathGatesRef.resolved) {
             const gateRem = mathGatesRef.gateDistance - this.totalDistance;
-            const checkSpan = (!this.isPlayer || isAutoDriveActive) ? 11.5 : 2.2;
+            const checkSpan = !this.isPlayer ? 11.5 : 2.2;
             if (gateRem < checkSpan && gateRem > -2.2) {
                 const maxGateLat = HALF_ROAD - this.halfWidth - 0.15;
                 if (Math.abs(this.lateral) > maxGateLat) {
                     const sgn = Math.sign(this.lateral);
-                    if (gateRem <= 2.4 || (this.isPlayer && !isAutoDriveActive)) {
+                    if (gateRem <= 2.4 || this.isPlayer) {
                         this.lateral = sgn * maxGateLat;
-                        if (this.isPlayer && !isAutoDriveActive) {
+                        if (this.isPlayer) {
                             if (this.lateralVel * sgn > 0) this.lateralVel = 0;
                             this.speed *= 0.65;
                         } else {
@@ -1201,7 +1190,7 @@ export class Racer {
         if (Math.abs(this.lateral) > maxVergeLat) {
             const vSign = Math.sign(this.lateral) || 1;
             this.lateral = vSign * maxVergeLat;
-            if (this.isPlayer && !isAutoDriveActive) {
+            if (this.isPlayer) {
                 if (this.lateralVel * vSign > 0) this.lateralVel = 0;
             } else {
                 this.lateralVel *= -0.25;

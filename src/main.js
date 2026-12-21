@@ -344,7 +344,7 @@ function bootBorneoTrek() {
     const lapChoices = [1, 2, 3, 5];
     let lapChoiceIdx = 2;
     let totalLaps = lapChoices[lapChoiceIdx];
-    let autoDrive = false;
+    let autoGas = true;
     let touchModeActive = isTouch;
     let cameraMode = 0;
     const COUNTDOWN_DURATION = 3.2;
@@ -391,6 +391,7 @@ function bootBorneoTrek() {
         envVolume: 1.0,
         lobbyMusicEnabled: true,
         lobbyMusicVolume: 0.65,
+        autoGas: true,
         quality: 'medium',
         shadows: true,
         showFps: false
@@ -422,15 +423,14 @@ function bootBorneoTrek() {
 
     const keyInput = { up: false, down: false, left: false, right: false };
     const touchInput = { down: false, left: false, right: false };
-    const input = { up: false, down: false, left: false, right: false, autoGas: false, autoDrive: false };
+    const input = { up: false, down: false, left: false, right: false, autoGas: true };
 
     function syncCombinedInput() {
         input.up = Boolean(keyInput.up);
         input.down = Boolean(keyInput.down || touchInput.down);
         input.left = Boolean(keyInput.left || touchInput.left);
         input.right = Boolean(keyInput.right || touchInput.right);
-        input.autoDrive = Boolean(autoDrive);
-        input.autoGas = Boolean(autoDrive || touchModeActive);
+        input.autoGas = Boolean(autoGas);
     }
 
     function resetAllInputs() {
@@ -861,8 +861,11 @@ function bootBorneoTrek() {
             ...(settings && typeof settings === 'object' ? settings : {})
         };
         activeSettings.soundEnabled = Boolean(activeSettings.soundEnabled);
+        activeSettings.autoGas = settings.autoGas !== undefined ? Boolean(settings.autoGas) : Boolean(activeSettings.autoGas);
         activeSettings.shadows = Boolean(activeSettings.shadows);
         activeSettings.showFps = Boolean(activeSettings.showFps);
+        autoGas = activeSettings.autoGas;
+        syncCombinedInput();
 
         if (typeof audio.applyAudioSettings === 'function') {
             audio.applyAudioSettings({
@@ -1157,8 +1160,7 @@ function bootBorneoTrek() {
         }
         for (let i = 0; i < racers.length; i++) {
             if (!racers[i].isRemoteHuman) {
-                const useAssist = Boolean(racers[i].isPlayer && autoDrive);
-                racers[i].resolveObstacleCollisions(worldFeatures, mathGates, particles, useAssist);
+                racers[i].resolveObstacleCollisions(worldFeatures, mathGates, particles);
                 racers[i].syncVisual(0);
             }
         }
@@ -2524,9 +2526,10 @@ function bootBorneoTrek() {
     window.addEventListener('borneotrek:fullscreenchange', onFullscreenEvent);
 
     function toggleAutoGas() {
-        autoDrive = !autoDrive;
+        autoGas = !autoGas;
+        activeSettings.autoGas = autoGas;
         syncCombinedInput();
-        ui.setAutoGasLabel(autoDrive);
+        ui.setAutoGasLabel(autoGas);
     }
 
     function cycleCameraMode() {
@@ -2992,7 +2995,7 @@ function bootBorneoTrek() {
         ui.setCameraLabel(cameraMode);
     }
     if (typeof ui.setAutoGasLabel === 'function') {
-        ui.setAutoGasLabel(autoDrive);
+        ui.setAutoGasLabel(autoGas);
     }
 
     audio.bindUnlockGestures();

@@ -34,6 +34,7 @@ const DEFAULT_SETTINGS = Object.freeze({
     envVolume: 1.0,
     lobbyMusicEnabled: true,
     lobbyMusicVolume: 0.65,
+    autoGas: true,
     quality: 'medium',
     shadows: true,
     showFps: false
@@ -291,7 +292,7 @@ class BorneoUI {
             'setting-master-mute', 'setting-engine-vol', 'setting-engine-vol-val',
             'setting-env-vol', 'setting-env-vol-val',
             'setting-lobby-music', 'setting-music-vol', 'setting-music-vol-val',
-            'setting-shadows', 'setting-show-fps',
+            'setting-shadows', 'setting-show-fps', 'setting-auto-gas',
             'opponent-overlay', 'opponent-modal-card', 'opp-driver-input', 'opp-gate-packs',
             'opp-player-pill', 'opponent-rows',
             'btn-opponents-back', 'btn-opponents-random', 'btn-opponents-start',
@@ -1579,6 +1580,8 @@ class BorneoUI {
             this._emitSettingsChange();
         });
 
+        onClick('setting-auto-gas', () => cb.onToggleAutoGas && cb.onToggleAutoGas());
+
         this._clearTouchHoldCallbacks = [];
 
         const zonesEl = this.els['touch-steer-zones'];
@@ -2324,6 +2327,7 @@ class BorneoUI {
                 src.lobbyMusicVolume !== undefined ? src.lobbyMusicVolume : musicFallback.volume,
                 DEFAULT_SETTINGS.lobbyMusicVolume
             ),
+            autoGas: typeof src.autoGas === 'boolean' ? src.autoGas : DEFAULT_SETTINGS.autoGas,
             quality,
             shadows: typeof src.shadows === 'boolean' ? src.shadows : (quality !== 'low'),
             showFps: typeof src.showFps === 'boolean' ? src.showFps : DEFAULT_SETTINGS.showFps
@@ -2466,6 +2470,8 @@ class BorneoUI {
             if (inner) inner.textContent = s.showFps ? 'ON' : 'OFF';
             else fpsBtn.textContent = s.showFps ? 'ON' : 'OFF';
         }
+
+        this.setAutoGasLabel(s.autoGas);
 
         if (!s.showFps) {
             this.updateFps(null);
@@ -3586,9 +3592,11 @@ class BorneoUI {
         }
     }
 
-    setAutoGasLabel(autoDrive) {
-        const isOn = Boolean(autoDrive);
-        const txt = isOn ? 'Auto: ON' : 'Auto: OFF';
+    setAutoGasLabel(autoGas) {
+        const isOn = Boolean(autoGas);
+        const changed = this._settings.autoGas !== isOn;
+        this._settings.autoGas = isOn;
+        const txt = isOn ? 'Auto-Gas: ON' : 'Auto-Gas: OFF';
         if (this.els['auto-label']) this.els['auto-label'].textContent = txt;
         if (this.els['hud-auto-label']) this.els['hud-auto-label'].textContent = txt;
         if (this.els['toggle-auto']) {
@@ -3598,6 +3606,18 @@ class BorneoUI {
         if (this.els['hud-auto-btn']) {
             this.els['hud-auto-btn'].classList.toggle('is-active', isOn);
             this.els['hud-auto-btn'].setAttribute('aria-pressed', isOn ? 'true' : 'false');
+        }
+        const settingBtn = this.els['setting-auto-gas'];
+        if (settingBtn) {
+            settingBtn.classList.toggle('is-active', isOn);
+            settingBtn.classList.toggle('is-muted', !isOn);
+            settingBtn.setAttribute('aria-pressed', isOn ? 'true' : 'false');
+            const inner = settingBtn.firstElementChild;
+            if (inner) inner.textContent = isOn ? 'ON' : 'OFF';
+            else settingBtn.textContent = isOn ? 'ON' : 'OFF';
+        }
+        if (changed) {
+            this._saveSettings();
         }
     }
 
