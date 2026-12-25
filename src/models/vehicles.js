@@ -1,6 +1,7 @@
 import { srgb } from '../data/catalog.js';
 import { createTritonSideDecalTexture, createEmblemTexture, createPlateTexture } from '../world/textures.js';
 import { addOemConformalLamp, addOemRoundHeadlamp } from './lamps.js';
+import { V4_LAMP_attachVehicleOverlays } from './lampOverlays.js';
 
 /* =====================================================================
    BESPOKE SCULPTED MALAYSIAN 3D VEHICLE BUILDER (21 HOMOLOGATED MODELS)
@@ -893,11 +894,17 @@ export function createMalaysianVehicleMesh(spec, isPlayer = false) {
         }
     };
 
+    const frontLampAnchors = [];
+    const rearLampAnchors = [];
+
     // Flush embedded conformal OEM headlight & taillight helpers (hugging nose/tail curvature + fender wrap!)
     const addOemFrontLamp = (side, innerFrac, outerFrac, yInnerBot, yInnerTop, yOuterBot, yOuterTop, cornerWrapZ = 0.044, zProud = 0.006) => {
         const clampedOuter = Math.min(outerFrac, 0.455);
         const clampedProud = Math.min(0.007, Math.max(0.005, zProud));
         const clampedWrap = Math.min(cornerWrapZ, 0.048);
+        const ax = side * noseW * ((innerFrac + clampedOuter) * 0.5);
+        const ay = (yInnerBot + yInnerTop + yOuterBot + yOuterTop) * 0.25;
+        frontLampAnchors.push({ x: ax, y: ay, z: zNoseAt(ax) + 0.012 });
         return addOemConformalLamp(chassisGroup, {
             id,
             isRear: false,
@@ -921,6 +928,10 @@ export function createMalaysianVehicleMesh(spec, isPlayer = false) {
         const clampedOuter = Math.min(outerFrac, 0.438);
         const clampedProud = Math.min(0.007, Math.max(0.005, zProud));
         const clampedWrap = Math.min(cornerWrapZ, 0.034);
+        const zFn = zSurfaceOverride || zTailAt;
+        const ax = side * bodyW * ((innerFrac + clampedOuter) * 0.5);
+        const ay = (yInnerBot + yInnerTop + yOuterBot + yOuterTop) * 0.25;
+        rearLampAnchors.push({ x: ax, y: ay, z: zFn(ax) - 0.012 });
         return addOemConformalLamp(chassisGroup, {
             id,
             isRear: true,
@@ -931,7 +942,7 @@ export function createMalaysianVehicleMesh(spec, isPlayer = false) {
             yInnerTop,
             yOuterBot,
             yOuterTop,
-            zSurfaceAt: zSurfaceOverride || zTailAt,
+            zSurfaceAt: zFn,
             zProud: clampedProud,
             cornerWrapZ: clampedWrap,
             returnDepth: 0.018,
@@ -944,6 +955,10 @@ export function createMalaysianVehicleMesh(spec, isPlayer = false) {
         const clampedHalf = Math.min(halfSpanFrac, 0.435);
         const clampedProud = Math.min(0.007, Math.max(0.005, zProud));
         const clampedWrap = Math.min(cornerWrapZ, 0.030);
+        const spanX = bodyW * (clampedHalf * 0.84);
+        const barY = (yBot + yTop) * 0.5;
+        rearLampAnchors.push({ x: -spanX, y: barY, z: zTailAt(-spanX) - 0.012 });
+        rearLampAnchors.push({ x: spanX, y: barY, z: zTailAt(spanX) - 0.012 });
         return addOemConformalLamp(chassisGroup, {
             id,
             isRear: true,
@@ -966,6 +981,7 @@ export function createMalaysianVehicleMesh(spec, isPlayer = false) {
     // Round halo LED headlamp (for Suzuki Jimny 5-Door & GWM Tank 300 HEV)
     const addRoundHaloHeadlamp = (hx, hy, radius = 0.092) => {
         const hz = zNoseAt(hx) + 0.006;
+        frontLampAnchors.push({ x: hx, y: hy, z: hz + 0.008 });
         return addOemRoundHeadlamp(chassisGroup, {
             id,
             hx,
@@ -2532,12 +2548,19 @@ export function createMalaysianVehicleMesh(spec, isPlayer = false) {
     chassisShadow.position.y = 0.007;
     yawGroup.add(chassisShadow);
 
+    const lampOverlayRig = V4_LAMP_attachVehicleOverlays(
+        chassisGroup,
+        { front: frontLampAnchors, rear: rearLampAnchors },
+        { bodyW, noseZ, tailZ, hoodY: H * 0.54, beltY: H * 0.59 }
+    );
+
     root.userData = {
         wheels,
         frontSteerPivots: frontPivots,
         bodyRoot: chassisGroup,
         brakeLights,
-        headlights
+        headlights,
+        lampOverlayRig
     };
 
     return {
@@ -2548,6 +2571,7 @@ export function createMalaysianVehicleMesh(spec, isPlayer = false) {
         frontPivots,
         flameL,
         flameR,
-        flameMat
+        flameMat,
+        lampOverlayRig
     };
 }

@@ -99,6 +99,7 @@ function uiGetStageShortLabel(stageId) {
     if (found) return found.shortName || found.name;
     if (stageId === 'kundasang_hillclimb') return 'KUNDASANG';
     if (stageId === 'tongod_mud_trail') return 'TONGOD MUD';
+    if (stageId === 'offroad_forest') return 'OFF ROAD';
     return 'BORNEO LOOP';
 }
 

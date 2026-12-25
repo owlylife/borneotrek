@@ -696,9 +696,9 @@ export function getUITemplate() {
                 <h1 class="font-display italic text-xl sm:text-2xl font-black tracking-wide leading-none uppercase">
                     <span class="text-white">BORNEO</span><span class="text-[#f97316]">TREK</span>
                 </h1>
-                <button id="app-version-badge" type="button" class="a8-version-badge a8-version-btn text-[11px] font-semibold text-[#22d3ee] bg-white/[0.08] px-2.5 py-1 shrink-0" title="View Changelog (v3.1 · v3.0 · v2.0 · v1.2 · v1.0)" aria-label="View Changelog Version 3.1">
+                <button id="app-version-badge" type="button" class="a8-version-badge a8-version-btn text-[11px] font-semibold text-[#22d3ee] bg-white/[0.08] px-2.5 py-1 shrink-0" title="View Changelog (v4.0 · v3.1 · v3.0 · v2.0 · v1.2 · v1.0)" aria-label="View Changelog Version 4.0">
                     <span class="inline-flex items-center gap-1">
-                        <span>Version 3.1</span>
+                        <span>Version 4.0</span>
                         ${ICONS.history}
                     </span>
                 </button>
@@ -806,11 +806,12 @@ export function getUITemplate() {
                 </div>
 
                 <!-- Stage Filter Tabs -->
-                <div id="lb-stage-filters" class="grid grid-cols-4 gap-1">
+                <div id="lb-stage-filters" class="grid grid-cols-5 gap-1">
                     <button data-lb-stage="all" class="lb-tab lb-stage-tab active py-1 text-[10px]"><span class="a8-unskew">All</span></button>
                     <button data-lb-stage="borneo_classic" class="lb-tab lb-stage-tab py-1 text-[10px]"><span class="a8-unskew">Borneo</span></button>
                     <button data-lb-stage="kundasang_hillclimb" class="lb-tab lb-stage-tab py-1 text-[10px]"><span class="a8-unskew">Kundasang</span></button>
                     <button data-lb-stage="tongod_mud_trail" class="lb-tab lb-stage-tab py-1 text-[10px]"><span class="a8-unskew">Tongod</span></button>
+                    <button data-lb-stage="offroad_forest" class="lb-tab lb-stage-tab py-1 text-[10px]"><span class="a8-unskew">Off Road</span></button>
                 </div>
 
                 <div class="a8-hairline-h"></div>
@@ -1016,9 +1017,9 @@ export function getUITemplate() {
                     <span class="flex items-center gap-1.5 text-xs font-semibold text-[#fb923c]">
                         ${ICONS.map}<span>Sabah rally stage</span>
                     </span>
-                    <span class="text-[11px] text-slate-400">3 circuits</span>
+                    <span class="text-[11px] text-slate-400">4 circuits</span>
                 </div>
-                <div id="race-stage-grid" class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <div id="race-stage-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     ${uiBuildRaceStageCardsHtml()}
                 </div>
             </div>

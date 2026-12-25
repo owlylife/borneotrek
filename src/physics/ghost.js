@@ -598,6 +598,10 @@ export class GHOST_Actor {
         const wheelSet = new Set(visual.wheels || []);
         const disposeOldMats = new Set();
 
+        if (visual.root.userData && visual.root.userData.lampOverlayRig && visual.root.userData.lampOverlayRig.group) {
+            visual.root.userData.lampOverlayRig.group.visible = false;
+        }
+
         visual.root.traverse(obj => {
             if (!obj.isMesh) return;
             obj.castShadow = false;

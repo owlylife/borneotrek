@@ -1,6 +1,19 @@
 # BORNEOTREK Changelog
 
-All notable changes to **BorneoTrek** across **Version 3.1**, **Version 3.0**, **Version 2.0**, **Version 1.2**, and **Version 1.0** are documented in this file (newest first).
+All notable changes to **BorneoTrek** across **Version 4.0**, **Version 3.1**, **Version 3.0**, **Version 2.0**, **Version 1.2**, and **Version 1.0** are documented in this file (newest first).
+
+---
+
+## Version 4.0 (2026-12-25)
+
+### Added
+- **4th Stage — `OFF ROAD` (`offroad_forest` / Borneo Off-Road Trail) (`src/data/stages.js`, `src/world/track.js`, `src/world/textures.js`):** Added a 5.0 km Sabah forest circuit with a dense multi-tier rainforest tree canopy, grounded roadside mossy boulders placed safely outside the driving corridor, smoothly widening and slimming dynamic trail widths (`8.4 m` technical chutes to `15.6 m` open pockets), and dynamically scaled classroom gates & wing barriers.
+- **Super-Rough Gravel Zones (`offRoadGrip` Scaling) (`src/physics/racer.js`, `src/audio/EngineSynth.js`):** Added chunky `rough_gravel` zones that heavily bog down low-`uiOffroad` road cars while letting high-`uiOffroad` 4x4/rally trucks retain strong momentum, paired with multi-frequency cobble suspension chatter, subtle player camera vibration, and coarse gravel crunch acoustics.
+- **Chassis-Attached PNG Headlight & Taillight Overlays (`assets/lamps/*.png`, `src/models/lampOverlays.js`, `build.py`):** Restricted raster PNG usage strictly to clean transparent headlight flare/beam and taillight/brake/reverse glow overlays parented directly to each vehicle's `chassisGroup` so they rotate, pitch, roll, and bounce with the car and modulate smoothly with weather, braking, and reverse gear.
+
+### Changed
+- **Scrapped Nano Banana Car Cutouts & Restored Procedural 3D Vehicles (`src/models/vehicles.js`, `src/models/lamps.js`, `src/ui/templates.js`):** Reverted the experimental Nano Banana billboarded car-sprite trial and restored full procedural Three.js chassis sculpting, OEM polycarbonate optical lenses, and SVG garage thumbnails.
+- **4-Circuit Race Setup & Leaderboard (`src/ui/templates.js`, `src/ui/index.js`):** Updated Race Setup to a 2x2 4-circuit Metro grid and added `Off Road` to the Leaderboard stage filters while preserving `SABAH CUP (3-STAGE)`, mandatory classroom gates (no `"off"`), 10% wrong-answer speed clamp, and independent `Auto-Gas` (`ON`/`OFF`).
 
 ---
 

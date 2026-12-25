@@ -156,6 +156,58 @@ export const SABAH_STAGES = [
         mudDragScale: 1.25,
         controlPts: STAGE_TONGOD_CONTROL_PTS.map(p => [...p]),
         surfaceZones: stageCloneZones(STAGE_TONGOD_ZONES)
+    },
+    {
+        id: 'offroad_forest',
+        name: 'BORNEO OFF-ROAD TRAIL',
+        shortName: 'OFF ROAD',
+        badge: '5.0 KM FOREST TRAIL',
+        description: 'Dense Sabah rainforest corridor with dynamic trail widths, boulders & super-rough gravel.',
+        riverLevelY: 1.0,
+        potholeDensity: 0.0,
+        treeDensity: 2.35,
+        rockDensity: 2.15,
+        mudDragScale: 1.15,
+        isForestBiome: true,
+        dynamicWidth: true,
+        widthKnots: [
+            [0.00, 12.2],
+            [0.09, 14.8],
+            [0.19, 8.6],
+            [0.31, 15.4],
+            [0.44, 13.6],
+            [0.57, 8.4],
+            [0.71, 15.6],
+            [0.84, 8.8],
+            [0.93, 12.6],
+            [1.00, 12.2]
+        ],
+        controlPts: [
+            [0, 0, 0],
+            [26, 2.5, 290],
+            [150, 11, 560],
+            [370, 22, 680],
+            [600, 31, 540],
+            [760, 38, 300],
+            [840, 29, 10],
+            [790, 16, -290],
+            [620, 6, -540],
+            [360, 2, -660],
+            [120, 14, -560],
+            [-95, 24, -410],
+            [-160, 11, -180],
+            [-68, 2, -55]
+        ],
+        surfaceZones: [
+            { start: 0.000, end: 0.095, type: 'dirt',         label: 'FOREST TRAILHEAD',     color: '#9a3412', dot: '#fb923c', mudFactor: 0.36 },
+            { start: 0.095, end: 0.255, type: 'rough_gravel', label: 'SUPER-ROUGH GRAVEL',   color: '#92400e', dot: '#d97706', mudFactor: 0.22 },
+            { start: 0.255, end: 0.390, type: 'dirt',         label: 'CANOPY LATERITE CUT',  color: '#9a3412', dot: '#fb923c', mudFactor: 0.44 },
+            { start: 0.390, end: 0.460, type: 'river',        label: 'FOREST STREAM FORD',   color: '#0284c7', dot: '#38bdf8', mudFactor: 0.62 },
+            { start: 0.460, end: 0.640, type: 'rough_gravel', label: 'BOULDER SHALE CLIMB',  color: '#92400e', dot: '#d97706', mudFactor: 0.25 },
+            { start: 0.640, end: 0.760, type: 'gravel',       label: 'TIMBER RIDGE GRAVEL',  color: '#9ca3af', dot: '#e5e7eb', mudFactor: 0.16 },
+            { start: 0.760, end: 0.905, type: 'rough_gravel', label: 'DEEP CRUSHED SHALE',   color: '#92400e', dot: '#d97706', mudFactor: 0.24 },
+            { start: 0.905, end: 1.000, type: 'dirt',         label: 'FOREST FINISH STRAIGHT', color: '#9a3412', dot: '#fb923c', mudFactor: 0.30 }
+        ]
     }
 ];
 

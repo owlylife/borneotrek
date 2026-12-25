@@ -10,6 +10,7 @@ import {
 import { multiplayerSession } from './net/multiplayer.js';
 import { audio } from './audio/index.js';
 import { setMaxTextureAnisotropy } from './world/textures.js';
+import { V4_LAMP_updateOverlayRig } from './models/lampOverlays.js';
 import { TrackSystem, buildBorneoWorld, MathGateSystem, ParticleSystem } from './world/track.js';
 import { Racer } from './physics/racer.js';
 import {
@@ -2371,6 +2372,24 @@ function bootBorneoTrek() {
             }
         } else if (gameState === 'WRECKED') {
             particles.update(dt);
+        }
+
+        // Update chassis-attached PNG headlight & taillight overlays (yaw, pitch, roll, weather, braking, reverse)
+        for (let i = 0; i < racers.length; i++) {
+            const r = racers[i];
+            if (!r || !r.visual || !r.visual.root || !r.visual.root.userData) continue;
+            const rig = r.visual.root.userData.lampOverlayRig;
+            if (!rig) continue;
+            const braking = gameState !== 'MENU' && (r.brakeInput > 0.05 || (r.isPlayer && gameState === 'COUNTDOWN'));
+            const reversing = gameState !== 'MENU' && r.speed < -0.5;
+            V4_LAMP_updateOverlayRig(rig, {
+                weatherId: currentWeatherId,
+                isGarage: gameState === 'MENU',
+                braking,
+                reversing,
+                wrecked: r.isWrecked,
+                dt
+            });
         }
 
         updateCamera(dt, focusRacer);

@@ -195,6 +195,54 @@ export function createGravelTexture() {
     return finalizeTex(c, true, 16);
 }
 
+export function V4_OFFROAD_createRoughGravelTexture() {
+    const S = 1024;
+    const c = document.createElement('canvas');
+    c.width = S; c.height = S;
+    const ctx = c.getContext('2d');
+
+    // Dark warm shale-earth sub-base for super-rough gravel
+    ctx.fillStyle = '#5a4a3a';
+    ctx.fillRect(0, 0, S, S);
+
+    const imgData = ctx.getImageData(0, 0, S, S);
+    const data = imgData.data;
+    for (let i = 0; i < 68000; i++) {
+        const base = 52 + ((Math.random() * 88) | 0);
+        const warm = Math.random() > 0.5 ? 14 : -4;
+        const sz = 2 + ((Math.random() * 4) | 0);
+        const x = (Math.random() * S) | 0;
+        const y = (Math.random() * S) | 0;
+        writePixelBlock(data, S, x, y, sz, Math.min(255, base + warm), Math.max(0, base - 4), Math.max(0, base - 16));
+    }
+    ctx.putImageData(imgData, 0, 0);
+
+    // Coarse angular cobbles & crushed limestone/slate chunks for unmistakable visual roughness
+    const cobbleColors = ['#6b7280', '#9ca3af', '#a16207', '#78350f', '#cbd5e1', '#3f3f46'];
+    for (let i = 0; i < 1900; i++) {
+        const x = Math.random() * S;
+        const y = Math.random() * S;
+        const rx = 5 + Math.random() * 11;
+        const ry = 3 + Math.random() * 8;
+        ctx.fillStyle = cobbleColors[i % cobbleColors.length];
+        ctx.beginPath();
+        ctx.ellipse(x, y, rx, ry, Math.random() * Math.PI, 0, Math.PI * 2);
+        ctx.fill();
+    }
+
+    // Deep rutted wheel tracks + amber-ochre edge wash
+    [250, 774].forEach(gx => {
+        const grad = ctx.createLinearGradient(gx - 95, 0, gx + 95, 0);
+        grad.addColorStop(0, 'rgba(38, 28, 18, 0)');
+        grad.addColorStop(0.5, 'rgba(38, 28, 18, 0.58)');
+        grad.addColorStop(1, 'rgba(38, 28, 18, 0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(gx - 95, 0, 190, S);
+    });
+
+    return finalizeTex(c, true, 16);
+}
+
 export function createRiverWaterTexture() {
     const S = 1024;
     const c = document.createElement('canvas');

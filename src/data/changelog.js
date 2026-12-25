@@ -1,11 +1,52 @@
 // Flat-IIFE safe release changelog data (newest first)
 export const CHANGELOG_RELEASES = [
     {
+        version: '4.0',
+        tag: 'VERSION 4.0',
+        date: '2026-12-25',
+        title: 'PROCEDURAL VEHICLES + PNG LAMP OVERLAYS & OFF ROAD SABAH FOREST TRAIL',
+        badge: 'LATEST',
+        accent: '#22c55e',
+        summary: 'Version 4.0 scraps the experimental Nano Banana cutout car sprites in favor of full procedural 3D chassis vehicles with chassis-attached PNG headlight & taillight overlays, and introduces a 4th stage: OFF ROAD (Borneo Off-Road Trail) with a dense Sabah rainforest biome, dynamic trail widths, boulders, and offRoadGrip-scaled super-rough gravel.',
+        sections: [
+            {
+                kind: 'Added',
+                items: [
+                    {
+                        lead: '4th Stage: OFF ROAD (Borneo Off-Road Trail)',
+                        text: 'Added a new 5.0 km Sabah forest circuit (offroad_forest) featuring a dense multi-tier rainforest canopy, grounded roadside boulders, smoothly widening and slimming dynamic trail widths (8.4m tight technical chutes to 15.6m open pockets), and adaptive classroom gates & barriers.'
+                    },
+                    {
+                        lead: 'Super-Rough Gravel Zones (offRoadGrip Scaling)',
+                        text: 'Added coarse chunky super-rough gravel sections (rough_gravel) that penalize top speed and traction proportionally to each vehicle\'s offRoadGrip stat, paired with cobble suspension chatter, subtle player camera vibration, and heavy low-mid gravel crunch audio.'
+                    },
+                    {
+                        lead: 'Chassis-Attached PNG Headlight & Taillight Overlays (assets/lamps/)',
+                        text: 'Restricted raster PNG assets strictly to transparent headlight flare/beam and taillight/brake/reverse glow overlays (src/models/lampOverlays.js), parented directly to each vehicle\'s chassisGroup so they pitch, roll, yaw, and respond dynamically to weather, braking, and reverse gear.'
+                    }
+                ]
+            },
+            {
+                kind: 'Changed',
+                items: [
+                    {
+                        lead: 'Restored Procedural 3D Chassis Vehicles & SVG Garage Cards',
+                        text: 'Scrapped the experimental Nano Banana billboarded car-cutout pipeline and restored the full sculpted Three.js procedural vehicle meshes, OEM conformal polycarbonate lenses (src/models/lamps.js), and crisp SVG garage thumbnails.'
+                    },
+                    {
+                        lead: '4-Stage Race Setup & Leaderboard Filters',
+                        text: 'Expanded Race Setup (#race-stage-grid) to a balanced 4-circuit Metro grid and added the Off Road stage filter tab to the Leaderboard while keeping Sabah Cup (3-Stage), mandatory classroom gates, 10% wrong-answer speed clamp, and independent Auto-Gas ON/OFF intact.'
+                    }
+                ]
+            }
+        ]
+    },
+    {
         version: '3.1',
         tag: 'VERSION 3.1',
         date: '2026-12-21',
         title: 'SAINS KSSR BAHASA MELAYU, KUNDASANG UPHILL SEAL, 10% GATE PENALTY, MANUAL CORNERING & LOBBY MUSIC',
-        badge: 'LATEST',
+        badge: 'STABLE',
         accent: '#f97316',
         summary: 'Version 3.1 classroom & driving physics upgrade: localized Bahasa Melayu Sains KSSR question pack, full-depth opaque mountain sub-base sealing Kundasang uphill switchbacks, punishing 10% wrong-answer speed clamp with stall/nitro lockout, true unassisted manual cornering (with explicit Auto-Drive toggle), and warm procedural Web Audio lobby music.',
         sections: [

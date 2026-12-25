@@ -2223,6 +2223,7 @@ export class EngineSynth {
             const vNorm = Math.min(1.2, speedRatio);
             const isAsphalt = wheelSurface === 'asphalt';
             const isGravel = wheelSurface === 'gravel';
+            const isRoughGravel = wheelSurface === 'rough_gravel';
             const isDirt = wheelSurface === 'dirt';
             const isMud = wheelSurface === 'mud';
             const isShoulder = wheelSurface === 'shoulder';
@@ -2250,15 +2251,21 @@ export class EngineSynth {
             }
             this.tarmacScreechGain.gain.setTargetAtTime(screechVol, now, 0.04);
 
-            // (3) Gravel, Dirt & Shoulder granular stone crunch (450-1,400 Hz + playback-rate stone impulses)
-            const gravelWeight = isGravel ? 1.0 : (isDirt ? 0.82 : (isShoulder ? 0.72 : (isMud ? 0.48 : 0.0)));
+            // (3) Gravel, Super-Rough Gravel, Dirt & Shoulder granular stone crunch
+            const gravelWeight = isRoughGravel ? 1.65 : (isGravel ? 1.0 : (isDirt ? 0.82 : (isShoulder ? 0.72 : (isMud ? 0.48 : 0.0))));
             const slipBoost = 1.0 + lateralSlip * 0.90;
-            const gravelHz = isGravel
-                ? Math.min(1400, 680 + vNorm * 460 + lateralSlip * 210)
-                : (isShoulder ? Math.min(1200, 520 + vNorm * 360 + lateralSlip * 160) : Math.min(1300, 560 + vNorm * 400 + lateralSlip * 180));
-            const subGritHz = Math.min(1100, 520 + vNorm * 340 + lateralSlip * 140);
-            const crunchRate = Math.max(0.55, Math.min(2.1, 0.68 + vNorm * 0.92 + lateralSlip * 0.28));
-            const gravelVol = gravelWeight * (0.032 + 0.095 * Math.min(1, vNorm * 1.1)) * slipBoost;
+            const gravelHz = isRoughGravel
+                ? Math.min(1150, 520 + vNorm * 380 + lateralSlip * 190)
+                : (isGravel
+                    ? Math.min(1400, 680 + vNorm * 460 + lateralSlip * 210)
+                    : (isShoulder ? Math.min(1200, 520 + vNorm * 360 + lateralSlip * 160) : Math.min(1300, 560 + vNorm * 400 + lateralSlip * 180)));
+            const subGritHz = isRoughGravel
+                ? Math.min(820, 320 + vNorm * 240 + lateralSlip * 120)
+                : Math.min(1100, 520 + vNorm * 340 + lateralSlip * 140);
+            const crunchRate = isRoughGravel
+                ? Math.max(0.48, Math.min(1.85, 0.56 + vNorm * 0.78 + lateralSlip * 0.25))
+                : Math.max(0.55, Math.min(2.1, 0.68 + vNorm * 0.92 + lateralSlip * 0.28));
+            const gravelVol = Math.min(0.26, gravelWeight * (0.032 + 0.095 * Math.min(1, vNorm * 1.1)) * slipBoost);
             this.gravelCrunchSource.playbackRate.setTargetAtTime(crunchRate, now, 0.06);
             this.gravelCrunchBp.frequency.setTargetAtTime(gravelHz, now, 0.05);
             this.gravelSubBp.frequency.setTargetAtTime(subGritHz, now, 0.05);

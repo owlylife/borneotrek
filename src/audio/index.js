@@ -365,7 +365,7 @@ export class BorneoAudio {
                 wheelSurface: st,
                 onVerge: false,
                 lateralSlip: Number(lateralSlipArg) || 0,
-                mudFactor: st === 'mud' ? 0.85 : (st === 'dirt' ? 0.35 : (st === 'river' ? 0.60 : 0)),
+                mudFactor: st === 'mud' ? 0.85 : (st === 'dirt' ? 0.35 : (st === 'river' ? 0.60 : (st === 'rough_gravel' ? 0.22 : 0))),
                 isAirborne: false,
                 airborneTime: 0,
                 spec: this.currentSpec || (isDiesel ? { id: 'toyota_hilux_rogue' } : { id: 'proton_x50' }),

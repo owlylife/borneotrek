@@ -2,12 +2,49 @@
 """BorneoTrek ES Module Graph Verifier & Production Bundler (npm run build equivalent)."""
 import os
 import re
+import shutil
 import sys
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 ENTRY = os.path.join(ROOT, 'src', 'main.js')
 CSS_ENTRY = os.path.join(ROOT, 'src', 'styles', 'main.css')
 DIST_DIR = os.path.join(ROOT, 'dist')
+ASSETS_LAMPS_DIR = os.path.join(ROOT, 'assets', 'lamps')
+DIST_LAMPS_DIR = os.path.join(DIST_DIR, 'assets', 'lamps')
+REQUIRED_LAMP_PNGS = (
+    'headlight_flare.png',
+    'headlight_beam.png',
+    'taillight_flare.png',
+    'brake_flare.png',
+    'reverse_flare.png',
+)
+PNG_MAGIC = b'\x89PNG\r\n\x1a\n'
+
+
+def verify_and_sync_lamp_assets():
+    """Validate local lamp PNG overlays and sync them into dist/assets/lamps."""
+    if not os.path.isdir(ASSETS_LAMPS_DIR):
+        raise FileNotFoundError(f"Missing lamp asset directory: {os.path.relpath(ASSETS_LAMPS_DIR, ROOT)}")
+
+    for name in REQUIRED_LAMP_PNGS:
+        src_path = os.path.join(ASSETS_LAMPS_DIR, name)
+        if not os.path.isfile(src_path):
+            raise FileNotFoundError(f"Missing required lamp PNG: assets/lamps/{name}")
+        size = os.path.getsize(src_path)
+        if size <= 0:
+            raise ValueError(f"Empty lamp PNG: assets/lamps/{name}")
+        with open(src_path, 'rb') as f:
+            header = f.read(8)
+        if header != PNG_MAGIC:
+            raise ValueError(f"Invalid PNG header in assets/lamps/{name}")
+
+    os.makedirs(DIST_LAMPS_DIR, exist_ok=True)
+    for existing in os.listdir(DIST_LAMPS_DIR):
+        if existing not in REQUIRED_LAMP_PNGS:
+            os.remove(os.path.join(DIST_LAMPS_DIR, existing))
+    for name in REQUIRED_LAMP_PNGS:
+        shutil.copy2(os.path.join(ASSETS_LAMPS_DIR, name), os.path.join(DIST_LAMPS_DIR, name))
+    print(f"LAMP ASSETS OK: Verified & synced {len(REQUIRED_LAMP_PNGS)} PNG overlays -> dist/assets/lamps")
 
 
 def strip_js_comments_and_strings(code):
@@ -200,6 +237,7 @@ def main():
     with open(os.path.join(DIST_DIR, 'bundle.js'), 'w', encoding='utf-8') as f:
         f.write(bundle_js)
 
+    verify_and_sync_lamp_assets()
     print(f"BUILD OK: Verified {len(order)} ES modules + CSS ({len(css_code)} bytes) -> dist/bundle.js ({len(bundle_js)} bytes)")
 
 

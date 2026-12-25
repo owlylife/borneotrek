@@ -1,4 +1,4 @@
-# BORNEOTREK — Malaysian Off-Road Educational Rally (Version 3.1)
+# BORNEOTREK — Malaysian Off-Road Educational Rally (Version 4.0)
 
 ## Project Root Directory
 `/home/russeljunior/.gemini/antigravity/scratch/borneotrek`
@@ -10,24 +10,27 @@
 ## File Structure
 ```text
 /home/russeljunior/.gemini/antigravity/scratch/borneotrek/
-├── build.py                # ES module graph verifier, block-comment checker & bundler -> dist/bundle.js
+├── assets/
+│   └── lamps/              # Transparent RGBA PNG headlight/taillight/brake/reverse overlays synced to dist/assets/lamps/
+├── build.py                # ES module graph verifier, PNG lamp asset sync, & flat-IIFE bundler -> dist/bundle.js
 ├── database.rules.json     # Firebase RTDB v3.0 security rules for 6-digit rooms & customPack sync
 ├── index.html              # Entry HTML loading Tailwind, Three.js r128, Google Fonts, main.css & src/main.js
 ├── package.json            # Project metadata ("build": "python3 build.py")
 ├── PROJECT.md              # Project overview & handoff reference
 └── src/
-    ├── main.js             # Multi-stage loader, weather/rain FX, camera/TV director, MP loop & audio hookup
+    ├── main.js             # Multi-stage loader, weather/rain FX, lamp overlay sync, camera/TV director & MP loop
     ├── audio/
-    │   ├── EngineSynth.js  # Zero-sample Web Audio combustion-pulse & clamped EV/hybrid inverter synth
+    │   ├── EngineSynth.js  # Zero-sample Web Audio combustion-pulse, rough-gravel crunch & EV/hybrid inverter synth
     │   ├── index.js        # Procedural Web Audio coordinator (surface, nitro, countdown, gates, draft, lobby music)
     │   └── lobbyMusic.js   # Warm <920Hz low-mid procedural Web Audio lobby music loop (LOBBY_MUSIC_*)
     ├── data/
     │   ├── catalog.js      # Track/physics constants, surface zones, srgb() helper & 22-vehicle VEHICLE_CATALOG
-    │   ├── changelog.js    # Version 3.1 -> 3.0 -> 2.0 -> 1.2 -> 1.0 structured release notes
+    │   ├── changelog.js    # Version 4.0 -> 3.1 -> 3.0 -> 2.0 -> 1.2 -> 1.0 structured release notes
     │   ├── gatePacks.js    # Mandatory classroom gate packs (Math Jr/Sr, English, BM Sains KSSR, Custom Teacher)
     │   ├── matchmaker.js   # Smart rival matchmaker & Sabah 5-bot animated draft lineup generator
-    │   └── stages.js       # 3 Sabah stages (borneo_classic, kundasang_hillclimb, tongod_mud_trail) & weather presets
+    │   └── stages.js       # 4 Sabah stages (borneo_classic, kundasang_hillclimb, tongod_mud_trail, offroad_forest) & weather presets
     ├── models/
+    │   ├── lampOverlays.js # Chassis-attached PNG headlight/taillight/brake/reverse overlay rig (V4_LAMP_*)
     │   ├── lamps.js        # Conformal OEM headlamp & tailbar CanvasTextures across all 22 vehicles
     │   └── vehicles.js     # Procedural Three.js vehicle builder (ExtrudeGeometry, Lathe tires, DRLs, physical glass)
     ├── net/

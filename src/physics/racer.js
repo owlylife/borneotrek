@@ -61,7 +61,10 @@ export class Racer {
     }
 
     _nearestGateLaneCenter() {
-        const laneCenters = [-ROAD_WIDTH / 3, 0, ROAD_WIDTH / 3];
+        const localHalf = (this.track && typeof this.track.getHalfWidthAt === 'function')
+            ? this.track.getHalfWidthAt(this.s)
+            : HALF_ROAD;
+        const laneCenters = [-(localHalf * 2) / 3, 0, (localHalf * 2) / 3];
         let bestLane = 0;
         let bestDist = Infinity;
         for (let i = 0; i < laneCenters.length; i++) {
@@ -337,10 +340,14 @@ export class Racer {
             this.totalDistance = THREE.MathUtils.lerp(this.totalDistance, targetDist, Math.min(1, safeDt * 14));
         }
 
+        const localHalfRoad = (this.track && typeof this.track.getHalfWidthAt === 'function')
+            ? this.track.getHalfWidthAt(this.s)
+            : HALF_ROAD;
+
         const latBlend = Math.min(1, safeDt * 14);
         this.lateral = THREE.MathUtils.lerp(
             this.lateral,
-            THREE.MathUtils.clamp(rawLat, -(HALF_ROAD + 5.0), HALF_ROAD + 5.0),
+            THREE.MathUtils.clamp(rawLat, -(localHalfRoad + 5.0), localHalfRoad + 5.0),
             latBlend
         );
         this.speed = THREE.MathUtils.lerp(this.speed, THREE.MathUtils.clamp(rawSpd, -30, 160), latBlend);
@@ -360,7 +367,7 @@ export class Racer {
         const frame = this.track.getFrameAt(this.s);
         this.currentSurface = frame.surface;
         const surfType = frame.surface.type;
-        this.onVerge = Math.abs(this.lateral) > HALF_ROAD;
+        this.onVerge = Math.abs(this.lateral) > localHalfRoad;
         this.wheelSurface = this.onVerge
             ? 'shoulder'
             : ((surfType === 'dirt' && (frame.surface.mudFactor || 0) >= 0.5) ? 'mud' : surfType);
@@ -395,7 +402,10 @@ export class Racer {
         const frame = this.track.getFrameAt(this.s);
         this.currentSurface = frame.surface;
         const surfType = frame.surface.type;
-        const onVerge = Math.abs(this.lateral) > HALF_ROAD;
+        const localHalfRoad = (this.track && typeof this.track.getHalfWidthAt === 'function')
+            ? this.track.getHalfWidthAt(this.s)
+            : HALF_ROAD;
+        const onVerge = Math.abs(this.lateral) > localHalfRoad;
         this.onVerge = onVerge;
         this.wheelSurface = onVerge
             ? 'shoulder'
@@ -452,6 +462,9 @@ export class Racer {
         const mudFactor = Math.max(0, Number(frame.surface.mudFactor) || 0);
         const mudDragScale = (this.track && this.track.stageConfig && Number(this.track.stageConfig.mudDragScale)) || 1.0;
 
+        const offroadStat = THREE.MathUtils.clamp(Number.isFinite(this.spec.uiOffroad) ? this.spec.uiOffroad : 65, 25, 100);
+        const offNorm = THREE.MathUtils.clamp((offroadStat - 32) / 68, 0, 1);
+
         if (surfType === 'dirt') {
             surfaceSpeedMult = this.spec.dirtMult;
             surfaceGripMult = (this.isAWD ? 0.90 : (this.spec.cat === 'suv' ? 0.78 : 0.65)) * offroadGripScale;
@@ -461,6 +474,10 @@ export class Racer {
                 surfaceSpeedMult *= Math.max(0.65, 1.0 - mudPenaltyBase * mudTraitHelp);
                 surfaceGripMult *= Math.max(0.72, 1.0 - Math.max(0, mudFactor - 0.45) * 0.18 * mudDragScale);
             }
+        } else if (surfType === 'rough_gravel') {
+            const V4_OFFROAD_roughSpeedMult = 0.40 + 0.50 * Math.pow(offNorm, 0.85);
+            surfaceSpeedMult = this.spec.gravelMult * V4_OFFROAD_roughSpeedMult;
+            surfaceGripMult = (0.56 + 0.30 * offNorm) * offroadGripScale;
         } else if (surfType === 'gravel') {
             surfaceSpeedMult = this.spec.gravelMult;
             surfaceGripMult = (this.isAWD ? 0.92 : (this.spec.cat === 'suv' ? 0.82 : 0.69)) * offroadGripScale;
@@ -485,7 +502,7 @@ export class Racer {
             }
             surfaceGripMult *= 0.82;
         }
-        if (inStreakShockwave && (surfType === 'dirt' || surfType === 'gravel' || onVerge)) {
+        if (inStreakShockwave && (surfType === 'dirt' || surfType === 'gravel' || surfType === 'rough_gravel' || onVerge)) {
             surfaceSpeedMult = Math.max(1.0, surfaceSpeedMult);
         }
 
@@ -634,7 +651,9 @@ export class Racer {
                 }
                 if (this.speed < 0) this.speed = 0;
             } else {
-                const decelRate = (surfType === 'river') ? 3.2 : (onVerge ? 2.6 : (uphillGrade > 0.10 ? 2.4 : 1.6));
+                const decelRate = (surfType === 'rough_gravel')
+                    ? (4.4 - 1.4 * offNorm)
+                    : ((surfType === 'river') ? 3.2 : (onVerge ? 2.6 : (uphillGrade > 0.10 ? 2.4 : 1.6)));
                 this.speed = THREE.MathUtils.lerp(this.speed, targetTop, Math.min(1, dt * decelRate));
             }
         } else if (brake > 0) {
@@ -663,7 +682,7 @@ export class Racer {
 
         // Burn Fuel proportionally to real-world L/100km, tank capacity, terrain resistance, climb grade & Nitro load
         if (this.isPlayer && !this.finished && this.fuel > 0) {
-            const terrainFuelMult = surfType === 'river' ? 1.50 : (surfType === 'dirt' ? 1.25 : (surfType === 'gravel' ? 1.15 : 1.0));
+            const terrainFuelMult = surfType === 'river' ? 1.50 : (surfType === 'rough_gravel' ? 1.32 : (surfType === 'dirt' ? 1.25 : (surfType === 'gravel' ? 1.15 : 1.0)));
             const nitroFuelMult = this.nitroState === 2 ? 1.65 : (this.nitroState === 1 ? 1.32 : 1.0);
             const climbFuelMult = 1.0 + Math.max(0, roadGrade) * 1.6;
             const throttleLoad = throttle > 0 ? (0.42 + 0.58 * (Math.abs(this.speed) / Math.max(1, this.topSpeedMs))) : 0.10;
@@ -707,7 +726,7 @@ export class Racer {
         }
         const desiredLatVel = steerCommand * steerPower * speedFactor + netCornerOutward;
 
-        const baseLatResp = (surfType === 'dirt' || surfType === 'gravel') ? 5.6 : 10.2;
+        const baseLatResp = (surfType === 'dirt' || surfType === 'gravel' || surfType === 'rough_gravel') ? 5.4 : 10.2;
         const latResponse = baseLatResp / Math.pow(weightRatio, 0.52);
         this.lateralVel = THREE.MathUtils.lerp(this.lateralVel, desiredLatVel, Math.min(1, dt * latResponse));
 
@@ -719,7 +738,7 @@ export class Racer {
         this.lateralSlip = THREE.MathUtils.clamp(Math.max(0, latRatio - gripThreshold) * 1.65, 0, 1);
 
         // Outer rally shoulder & corner guardrail boundary (zero inward wall-repulsion bounce during manual driving!)
-        const maxVergeLat = HALF_ROAD + 4.8 - this.halfWidth;
+        const maxVergeLat = localHalfRoad + 4.8 - this.halfWidth;
         if (Math.abs(this.lateral) > maxVergeLat) {
             const wallSign = Math.sign(this.lateral) || 1;
             const closingLatSpeed = this.lateralVel * wallSign;
@@ -837,9 +856,16 @@ export class Racer {
         // ---- SPRING-MASS SUSPENSION DYNAMICS (Travel, Stiffness, CoG & Damping) ----
         let bumpForce = 0;
         if (this.speed > 6) {
-            if (surfType === 'dirt' || surfType === 'gravel' || onVerge) {
+            const leafFactor = this.hasTrait('leaf_spring_rear_bounce') ? 1.18 : (this.hasTrait('coil_rear_compliance') ? 0.80 : 1.0);
+            if (surfType === 'rough_gravel') {
+                const chatter = Math.sin(raceTime * 28 + this.totalDistance * 1.45) * 15.0
+                    + Math.cos(raceTime * 43 + this.totalDistance * 2.35) * 7.0;
+                bumpForce = chatter * (1.28 - 0.44 * offNorm) * leafFactor;
+                if (this.isPlayer && this.hooks && typeof this.hooks.triggerCameraShake === 'function') {
+                    this.hooks.triggerCameraShake(THREE.MathUtils.clamp((this.speed / 44) * (0.10 - 0.035 * offNorm), 0.025, 0.115));
+                }
+            } else if (surfType === 'dirt' || surfType === 'gravel' || onVerge) {
                 const roughness = (surfType === 'dirt' || onVerge) ? 10.5 : 7.5;
-                const leafFactor = this.hasTrait('leaf_spring_rear_bounce') ? 1.18 : (this.hasTrait('coil_rear_compliance') ? 0.80 : 1.0);
                 bumpForce = Math.sin(raceTime * 20 + this.totalDistance * 0.9) * roughness * leafFactor;
             } else if (surfType === 'river') {
                 bumpForce = Math.sin(raceTime * 13) * 4.5;
@@ -909,8 +935,9 @@ export class Racer {
                         .addScaledVector(frame.tangent, -this.speed * 0.14);
                     particles.spawn(splashPos, splashVel, Math.random() > 0.35 ? 0xe0f7fa : 0x38bdf8, 0.72, 0.42, 2.0, 18);
                 }
-            } else if (surfType === 'dirt' || surfType === 'gravel') {
-                if (Math.random() < (this.lateralSlip > 0.25 ? 0.78 : 0.48)) {
+            } else if (surfType === 'dirt' || surfType === 'gravel' || surfType === 'rough_gravel') {
+                const pChance = surfType === 'rough_gravel' ? 0.82 : (this.lateralSlip > 0.25 ? 0.78 : 0.48);
+                if (Math.random() < pChance) {
                     const wSide = Math.random() > 0.5 ? this.halfWidth * 0.88 : -this.halfWidth * 0.88;
                     const dustPos = frame.pos.clone()
                         .addScaledVector(frame.right, this.lateral + wSide)
@@ -918,7 +945,7 @@ export class Racer {
                         .addScaledVector(frame.tangent, -this.halfLength * 0.75);
                     const dustVel = frame.up.clone().multiplyScalar(2.0 + Math.random() * 2.2)
                         .addScaledVector(frame.tangent, -3.5);
-                    const dustColor = surfType === 'dirt' ? 0x9a4b21 : 0xb8afa2;
+                    const dustColor = surfType === 'dirt' ? 0x9a4b21 : (surfType === 'rough_gravel' ? 0x78716c : 0xb8afa2);
                     particles.spawn(dustPos, dustVel, dustColor, 0.65, 0.45, 2.4, 2);
                 }
             } else if (this.lateralSlip > 0.35 && this.speed > 18 && Math.random() < 0.45) {
@@ -1151,11 +1178,14 @@ export class Racer {
         }
 
         // Hard seal at mandatory classroom gate plane (no early inward auto-steer funnel during manual driving!)
+        const localHalfRoad = (this.track && typeof this.track.getHalfWidthAt === 'function')
+            ? this.track.getHalfWidthAt(this.s)
+            : HALF_ROAD;
         if (mathGatesRef && mathGatesRef.active && !mathGatesRef.resolved) {
             const gateRem = mathGatesRef.gateDistance - this.totalDistance;
             const checkSpan = !this.isPlayer ? 11.5 : 2.2;
             if (gateRem < checkSpan && gateRem > -2.2) {
-                const maxGateLat = HALF_ROAD - this.halfWidth - 0.15;
+                const maxGateLat = localHalfRoad - this.halfWidth - 0.15;
                 if (Math.abs(this.lateral) > maxGateLat) {
                     const sgn = Math.sign(this.lateral);
                     if (gateRem <= 2.4 || this.isPlayer) {
@@ -1186,7 +1216,7 @@ export class Racer {
         }
 
         // Always keep vehicle cleanly inside the driveable 5.2m grassy shoulder (zero inward bounce bias for manual player)
-        const maxVergeLat = HALF_ROAD + 4.8 - this.halfWidth;
+        const maxVergeLat = localHalfRoad + 4.8 - this.halfWidth;
         if (Math.abs(this.lateral) > maxVergeLat) {
             const vSign = Math.sign(this.lateral) || 1;
             this.lateral = vSign * maxVergeLat;
@@ -1311,14 +1341,17 @@ export class Racer {
         if (gap > 60) this.skill = Math.min(1.10, this.skill + dt * 0.14);
         else if (gap < -80) this.skill = Math.max(0.84, this.skill - dt * 0.12);
 
+        const aiLocalHalf = (this.track && typeof this.track.getHalfWidthAt === 'function')
+            ? this.track.getHalfWidthAt(this.s)
+            : HALF_ROAD;
         if (this.aiLaneTimer <= 0) {
             this.aiLaneTimer = 1.5 + Math.random() * 2.0;
-            this.aiTargetLateral = (Math.random() - 0.5) * (ROAD_WIDTH - 7.5);
+            this.aiTargetLateral = (Math.random() - 0.5) * Math.max(4, aiLocalHalf * 2 - 7.5);
         }
 
         // Stay away from road edges / roadside boulders
-        if (Math.abs(this.lateral) > HALF_ROAD - 2.6) {
-            this.aiTargetLateral = Math.sign(this.lateral) * (HALF_ROAD - 5.2);
+        if (Math.abs(this.lateral) > aiLocalHalf - 2.6) {
+            this.aiTargetLateral = Math.sign(this.lateral) * Math.max(0, aiLocalHalf - 5.2);
         }
 
         // Avoid car directly ahead
