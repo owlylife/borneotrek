@@ -1,4 +1,6 @@
 import { VEHICLE_CATALOG, srgb } from './data/catalog.js';
+import { V4_CAR_preloadRosterAssets } from './data/carAssets.js';
+import { V4_CAR_updateAllBillboards } from './models/vehicles.js';
 import { SABAH_STAGES, WEATHER_PRESETS, getStageById, getWeatherById } from './data/stages.js';
 import {
     GATE_PACKS,
@@ -500,11 +502,13 @@ function bootBorneoTrek() {
 
     function buildCupPayload() {
         const nextIdx = cupState.stageIdx + 1;
+        const playerEntrant = cupState.entrants.find(e => e.isPlayer);
         return {
             stageIdx: cupState.stageIdx,
             hullHp: cupState.hullHp,
             repairCredits: cupState.repairCredits,
             lastStageSummary: cupState.lastStageSummary,
+            playerSpec: (playerEntrant && playerEntrant.spec) || VEHICLE_CATALOG[selectedCarIndex] || VEHICLE_CATALOG[0],
             nextStage: nextIdx < CUP_SCHEDULE.length ? CUP_SCHEDULE[nextIdx] : null,
             standings: getSortedCupStandings()
         };
@@ -852,6 +856,7 @@ function bootBorneoTrek() {
         if (scene.fog && weatherCfg.fogColor !== undefined) {
             scene.fog.color.copy(srgb(weatherCfg.fogColor));
         }
+        V4_CAR_updateAllBillboards(racers, ghostActor, camera, weatherCfg, gameState, cameraMode, isSpectatorMode);
     }
 
     function applyAllSettings(settings = {}) {
@@ -994,11 +999,11 @@ function bootBorneoTrek() {
                     const m = mats[i];
                     if (m && !disposedMats.has(m)) {
                         disposedMats.add(m);
-                        // Preserve shared cached lamp materials from src/models/lamps.js
+                        // Preserve shared cached Nano Banana textures from src/models/vehicles.js
                         if ((m.userData && m.userData.shared) || (m.map && m.emissiveMap)) {
                             continue;
                         }
-                        if (m.userData && m.userData.isNameplateMap && m.map) {
+                        if (m.userData && m.userData.isNameplateMap && m.map && !(m.map.userData && m.map.userData.shared)) {
                             m.map.dispose();
                         }
                         m.dispose();
@@ -2101,6 +2106,7 @@ function bootBorneoTrek() {
         }
 
         if (orientationBlocked || (gameState === 'PAUSED' && !multiplayerSession.isActive())) {
+            V4_CAR_updateAllBillboards(racers, ghostActor, camera, currentWeatherCfg, gameState, cameraMode, isSpectatorMode);
             renderSceneSafely();
             return;
         }
@@ -2374,6 +2380,7 @@ function bootBorneoTrek() {
         }
 
         updateCamera(dt, focusRacer);
+        V4_CAR_updateAllBillboards(racers, ghostActor, camera, currentWeatherCfg, gameState, cameraMode, isSpectatorMode);
         drawSpeedLines(dt, focusRacer);
         renderSceneSafely();
     }
@@ -3009,6 +3016,7 @@ function bootBorneoTrek() {
         setTimeout(handleResize, 150);
         setTimeout(handleResize, 400);
     }
+    V4_CAR_preloadRosterAssets(VEHICLE_CATALOG);
     refreshGarageUI();
     rebuildRacers();
     syncGhostUIFromStore();

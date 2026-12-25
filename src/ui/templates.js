@@ -70,7 +70,7 @@ export function changelogRenderReleasesHtml(filterVersion = 'all') {
             if (kind === 'Improved') return 'is-improved';
             return 'is-fixed';
         };
-        const isLatest = rel.version === '3.1';
+        const isLatest = rel.version === '4.0';
         const sectionsHtml = rel.sections.map(sec => `
             <div class="cl-section flex flex-col gap-1.5">
                 <div class="flex items-center gap-2">
@@ -162,96 +162,6 @@ export function ui3BuildStageTrackSvg(stage) {
     return `<svg class="ui3-stage-svg" viewBox="0 0 ${w} ${h}" aria-hidden="true">
         <path d="${d}" fill="none" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>
         <circle cx="${start[0]}" cy="${start[1]}" r="2.8" fill="#06b6d4" stroke="#0b0f17" stroke-width="1"/>
-    </svg>`;
-}
-
-export function getCarCardThumbSvg(vehicle, className = 'car-thumb-svg') {
-    const v = vehicle || {};
-    const bodyHex = uiSanitizeHex(v.colorHex || v.bodyColor, '#f97316');
-    const roofHex = v.roofColor !== null && v.roofColor !== undefined
-        ? uiSanitizeHex(v.roofColor, bodyHex)
-        : bodyHex;
-    const hasTwoTone = roofHex.toLowerCase() !== bodyHex.toLowerCase();
-    const archetype = v.archetype || (v.cat === 'ute' ? 'ute' : (v.cat === 'suv' ? 'suv' : 'sedan'));
-    const rimHex = v.caliperColor ? uiSanitizeHex(v.caliperColor, '#06b6d4') : '#94a3b8';
-
-    let bodyPaths = '';
-    let wheels = '';
-
-    if (archetype === 'ute') {
-        bodyPaths = `
-            <path d="M9 28 L12 22 L43 22 L47 12 L72 12 L84 20 L107 22 L111 26 L110 31 L100 31 A9 9 0 0 0 82 31 L38 31 A9 9 0 0 0 20 31 L9 31 Z" fill="${bodyHex}" stroke="#0b0e14" stroke-width="1.3" stroke-linejoin="round"/>
-            ${hasTwoTone ? `<path d="M46 13.2 L71.5 13.2 L81 19.5 L47.5 19.5 Z" fill="${roofHex}" stroke="#0b0e14" stroke-width="0.9"/>` : ''}
-            <path d="M49 14.5 L60 14.5 L60 21 L47.5 21 Z" fill="#0d1520" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="0.7"/>
-            <path d="M62.5 14.5 L71 14.5 L79.5 20.5 L62.5 21 Z" fill="#0d1520" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="0.7"/>
-            <path d="M13 22 L43 22 L45 14.5" fill="none" stroke="#1e293b" stroke-width="1.7" stroke-linecap="round"/>
-            <rect x="105" y="23.5" width="5" height="2.4" fill="#fef08a"/>
-            <rect x="9.5" y="23" width="3.5" height="3" fill="#ff2e55"/>
-        `;
-        wheels = `
-            <g><circle cx="29" cy="31.5" r="8.2" fill="#0b0e14" stroke="#334155" stroke-width="1.2"/><circle cx="29" cy="31.5" r="4.3" fill="#475569"/><circle cx="29" cy="31.5" r="1.7" fill="${rimHex}"/></g>
-            <g><circle cx="91" cy="31.5" r="8.2" fill="#0b0e14" stroke="#334155" stroke-width="1.2"/><circle cx="91" cy="31.5" r="4.3" fill="#475569"/><circle cx="91" cy="31.5" r="1.7" fill="${rimHex}"/></g>
-        `;
-    } else if (archetype === 'offroad_box') {
-        bodyPaths = `
-            <rect x="11" y="18" width="5" height="10" rx="1" fill="#111827" stroke="#334155" stroke-width="0.9"/>
-            <path d="M16 30 L17 12 L75 11.5 L83 20.5 L105 22 L108 26 L107 31 L98 31 A8.5 8.5 0 0 0 81 31 L39 31 A8.5 8.5 0 0 0 22 31 L16 31 Z" fill="${bodyHex}" stroke="#0b0e14" stroke-width="1.3" stroke-linejoin="round"/>
-            ${hasTwoTone ? `<path d="M17.5 12 L74.5 11.8 L79 16 L17.5 16 Z" fill="${roofHex}"/>` : ''}
-            <rect x="21" y="14.2" width="16" height="6.8" fill="#0d1520" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="0.7"/>
-            <rect x="40" y="14.2" width="16" height="6.8" fill="#0d1520" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="0.7"/>
-            <path d="M59 14.2 L73.5 14.2 L79.5 21 L59 21 Z" fill="#0d1520" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="0.7"/>
-            <rect x="103" y="23.5" width="4.5" height="2.6" fill="#fef08a"/>
-            <rect x="16" y="24" width="3.5" height="2.8" fill="#ff2e55"/>
-        `;
-        wheels = `
-            <g><circle cx="30.5" cy="31.5" r="8" fill="#0b0e14" stroke="#334155" stroke-width="1.2"/><circle cx="30.5" cy="31.5" r="4.1" fill="#475569"/><circle cx="30.5" cy="31.5" r="1.6" fill="${rimHex}"/></g>
-            <g><circle cx="89.5" cy="31.5" r="8" fill="#0b0e14" stroke="#334155" stroke-width="1.2"/><circle cx="89.5" cy="31.5" r="4.1" fill="#475569"/><circle cx="89.5" cy="31.5" r="1.6" fill="${rimHex}"/></g>
-        `;
-    } else if (archetype === 'suv') {
-        bodyPaths = `
-            <path d="M12 29 L14 21 L23 12.5 L67 12 L84 20 L107 22.5 L110 27 L108 31.5 L99 31.5 A8 8 0 0 0 83 31.5 L38 31.5 A8 8 0 0 0 22 31.5 L12 31.5 Z" fill="${bodyHex}" stroke="#0b0e14" stroke-width="1.3" stroke-linejoin="round"/>
-            ${hasTwoTone ? `<path d="M23.5 12.5 L67 12 L81 19.5 L18 19.5 Z" fill="${roofHex}" stroke="#0b0e14" stroke-width="0.8"/>` : ''}
-            <path d="M21 19.5 L26 14.5 L42 14.5 L42 20.5 Z" fill="#0d1520" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="0.7"/>
-            <path d="M44.5 14.5 L65.5 14.5 L78.5 20.2 L44.5 20.5 Z" fill="#0d1520" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="0.7"/>
-            <rect x="103" y="23.8" width="5.5" height="2.2" fill="#fef08a"/>
-            <rect x="12.5" y="22.5" width="4" height="2.4" fill="#ff2e55"/>
-        `;
-        wheels = `
-            <g><circle cx="30" cy="32" r="7.4" fill="#0b0e14" stroke="#334155" stroke-width="1.2"/><circle cx="30" cy="32" r="4" fill="#475569"/><circle cx="30" cy="32" r="1.5" fill="${rimHex}"/></g>
-            <g><circle cx="91" cy="32" r="7.4" fill="#0b0e14" stroke="#334155" stroke-width="1.2"/><circle cx="91" cy="32" r="4" fill="#475569"/><circle cx="91" cy="32" r="1.5" fill="${rimHex}"/></g>
-        `;
-    } else if (archetype === 'hatchback') {
-        bodyPaths = `
-            <path d="M16 30 L17 21 L27 13.5 L64 13 L82 21 L104 23.5 L106 28 L104 32 L95 32 A7.5 7.5 0 0 0 80 32 L40 32 A7.5 7.5 0 0 0 25 32 L16 32 Z" fill="${bodyHex}" stroke="#0b0e14" stroke-width="1.3" stroke-linejoin="round"/>
-            ${hasTwoTone ? `<path d="M27.5 13.5 L64 13 L79 20.5 L22 20.5 Z" fill="${roofHex}"/>` : ''}
-            <path d="M25 20.2 L30 15.2 L45 15.2 L45 21 Z" fill="#0d1520" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="0.7"/>
-            <path d="M47.5 15.2 L62.5 15.2 L76 20.8 L47.5 21 Z" fill="#0d1520" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="0.7"/>
-            <rect x="99.5" y="24.5" width="5" height="2" fill="#fef08a"/>
-            <rect x="16.5" y="23" width="3.5" height="2.4" fill="#ff2e55"/>
-        `;
-        wheels = `
-            <g><circle cx="32.5" cy="32.5" r="6.8" fill="#0b0e14" stroke="#334155" stroke-width="1.2"/><circle cx="32.5" cy="32.5" r="3.6" fill="#475569"/><circle cx="32.5" cy="32.5" r="1.4" fill="${rimHex}"/></g>
-            <g><circle cx="87.5" cy="32.5" r="6.8" fill="#0b0e14" stroke="#334155" stroke-width="1.2"/><circle cx="87.5" cy="32.5" r="3.6" fill="#475569"/><circle cx="87.5" cy="32.5" r="1.4" fill="${rimHex}"/></g>
-        `;
-    } else {
-        bodyPaths = `
-            <path d="M10 30 L12 22.5 L25 21.5 L39 13.5 L69 13.5 L86 21 L108 23.5 L111 27.5 L108 32 L98 32 A7.5 7.5 0 0 0 83 32 L38 32 A7.5 7.5 0 0 0 23 32 L10 32 Z" fill="${bodyHex}" stroke="#0b0e14" stroke-width="1.3" stroke-linejoin="round"/>
-            ${hasTwoTone ? `<path d="M39.5 13.5 L69 13.5 L82 20.5 L29 20.5 Z" fill="${roofHex}" stroke="#0b0e14" stroke-width="0.7"/>` : ''}
-            <path d="M31 20.5 L41 15.3 L54 15.3 L54 21 Z" fill="#0d1520" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="0.7"/>
-            <path d="M56.5 15.3 L68 15.3 L81.5 21 L56.5 21 Z" fill="#0d1520" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="0.7"/>
-            <rect x="104" y="24.5" width="5.5" height="2" fill="#fef08a"/>
-            <rect x="10.5" y="23.5" width="4" height="2.3" fill="#ff2e55"/>
-        `;
-        wheels = `
-            <g><circle cx="30.5" cy="32.5" r="6.8" fill="#0b0e14" stroke="#334155" stroke-width="1.2"/><circle cx="30.5" cy="32.5" r="3.6" fill="#475569"/><circle cx="30.5" cy="32.5" r="1.4" fill="${rimHex}"/></g>
-            <g><circle cx="90.5" cy="32.5" r="6.8" fill="#0b0e14" stroke="#334155" stroke-width="1.2"/><circle cx="90.5" cy="32.5" r="3.6" fill="#475569"/><circle cx="90.5" cy="32.5" r="1.4" fill="${rimHex}"/></g>
-        `;
-    }
-
-    return `<svg class="${className}" viewBox="0 0 120 42" aria-hidden="true">
-        <ellipse cx="60" cy="38.5" rx="46" ry="2.6" fill="rgba(0,0,0,0.48)"/>
-        ${bodyPaths}
-        ${wheels}
     </svg>`;
 }
 
@@ -696,9 +606,9 @@ export function getUITemplate() {
                 <h1 class="font-display italic text-xl sm:text-2xl font-black tracking-wide leading-none uppercase">
                     <span class="text-white">BORNEO</span><span class="text-[#f97316]">TREK</span>
                 </h1>
-                <button id="app-version-badge" type="button" class="a8-version-badge a8-version-btn text-[11px] font-semibold text-[#22d3ee] bg-white/[0.08] px-2.5 py-1 shrink-0" title="View Changelog (v3.1 · v3.0 · v2.0 · v1.2 · v1.0)" aria-label="View Changelog Version 3.1">
+                <button id="app-version-badge" type="button" class="a8-version-badge a8-version-btn text-[11px] font-semibold text-[#22d3ee] bg-white/[0.08] px-2.5 py-1 shrink-0" title="View Changelog (v4.0 Trial · v3.1 · v3.0 · v2.0 · v1.2 · v1.0)" aria-label="View Changelog Version 4.0 Trial">
                     <span class="inline-flex items-center gap-1">
-                        <span>Version 3.1</span>
+                        <span>Version 4.0 (Trial)</span>
                         ${ICONS.history}
                     </span>
                 </button>
@@ -1633,7 +1543,7 @@ export function getUITemplate() {
                     <span class="text-[#22d3ee]">${ICONS.history}</span>
                     <div class="flex flex-col leading-tight min-w-0">
                         <h2 id="changelog-modal-title" class="font-display italic text-xl font-black text-white tracking-wide uppercase truncate">CHANGELOG</h2>
-                        <span class="text-[11px] text-slate-400 truncate">BorneoTrek release history · v1.0 &#8594; v3.1</span>
+                        <span class="text-[11px] text-slate-400 truncate">BorneoTrek release history · v1.0 &#8594; v4.0 (Trial)</span>
                     </div>
                 </div>
                 <button id="btn-close-changelog" type="button" title="Close Changelog (Esc)" aria-label="Close Changelog" class="a8-btn px-2.5 py-1.5 text-xs shrink-0">
@@ -1641,9 +1551,12 @@ export function getUITemplate() {
                 </button>
             </div>
 
-            <div id="changelog-tabs" class="grid grid-cols-6 gap-1.5 shrink-0">
+            <div id="changelog-tabs" class="grid grid-cols-7 gap-1.5 shrink-0">
                 <button type="button" data-cl-version="all" class="a8-btn cl-tab-btn is-active py-1.5 text-xs">
                     <span class="a8-unskew">All</span>
+                </button>
+                <button type="button" data-cl-version="4.0" class="a8-btn cl-tab-btn py-1.5 text-xs">
+                    <span class="a8-unskew">v4.0</span>
                 </button>
                 <button type="button" data-cl-version="3.1" class="a8-btn cl-tab-btn py-1.5 text-xs">
                     <span class="a8-unskew">v3.1</span>
@@ -1795,7 +1708,14 @@ export function getUITemplate() {
 
                 <!-- RIGHT: Hull Integrity, Gate-Accuracy Credits & Repair Action -->
                 <div class="sm:col-span-5 sm:pl-4 sm:border-l sm:border-white/[0.08] pt-3 sm:pt-0 border-t sm:border-t-0 border-white/[0.08] flex flex-col justify-between gap-3">
-                    <div class="flex flex-col gap-2.5">
+                    <div class="flex flex-col gap-2">
+                        <div id="sp-car-bay" class="v4-sp-car-bay p-2 flex items-center justify-between gap-2.5">
+                            <div id="sp-car-thumb" class="shrink-0 flex items-center justify-center"></div>
+                            <div class="flex flex-col min-w-0 flex-1 leading-tight">
+                                <span id="sp-car-name" class="font-display italic text-xs sm:text-sm font-extrabold text-white uppercase truncate">TOYOTA HILUX 2.8 ROGUE</span>
+                                <span id="sp-car-status" class="font-mono-tech text-[10px] font-bold text-emerald-300 uppercase">HULL OPTIMAL</span>
+                            </div>
+                        </div>
                         <div class="flex items-center justify-between">
                             <span class="text-xs font-semibold text-emerald-400 flex items-center gap-1.5">${ICONS.shield}<span>Vehicle Hull HP</span></span>
                             <span id="sp-hull-pct" class="font-mono-tech text-base font-extrabold text-white">100%</span>
