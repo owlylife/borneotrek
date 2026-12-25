@@ -1,4 +1,4 @@
-# BORNEOTREK — Malaysian Off-Road Educational Rally (Version 4.0 Trial)
+# BORNEOTREK — Malaysian Off-Road Educational Rally (Version 3.1)
 
 ## Project Root Directory
 `/home/russeljunior/.gemini/antigravity/scratch/borneotrek`
@@ -10,9 +10,7 @@
 ## File Structure
 ```text
 /home/russeljunior/.gemini/antigravity/scratch/borneotrek/
-├── assets/
-│   └── cars/               # Nano Banana 22-vehicle multi-angle transparent PNGs (rear, rear34, side, front34) + _shadow.png
-├── build.py                # ES module graph verifier, PNG asset verifier, block-comment checker & bundler -> dist/bundle.js
+├── build.py                # ES module graph verifier, block-comment checker & bundler -> dist/bundle.js
 ├── database.rules.json     # Firebase RTDB v3.0 security rules for 6-digit rooms & customPack sync
 ├── index.html              # Entry HTML loading Tailwind, Three.js r128, Google Fonts, main.css & src/main.js
 ├── package.json            # Project metadata ("build": "python3 build.py")
@@ -25,13 +23,13 @@
     │   └── lobbyMusic.js   # Warm <920Hz low-mid procedural Web Audio lobby music loop (LOBBY_MUSIC_*)
     ├── data/
     │   ├── catalog.js      # Track/physics constants, surface zones, srgb() helper & 22-vehicle VEHICLE_CATALOG
-    │   ├── carAssets.js    # v4.0 Trial Nano Banana asset manifest (ASSET_CAR_* / V4_CAR_*), weather tints & flat Metro img helper
-    │   ├── changelog.js    # Version 4.0 (Trial) -> 3.1 -> 3.0 -> 2.0 -> 1.2 -> 1.0 structured release notes
+    │   ├── changelog.js    # Version 3.1 -> 3.0 -> 2.0 -> 1.2 -> 1.0 structured release notes
     │   ├── gatePacks.js    # Mandatory classroom gate packs (Math Jr/Sr, English, BM Sains KSSR, Custom Teacher)
     │   ├── matchmaker.js   # Smart rival matchmaker & Sabah 5-bot animated draft lineup generator
     │   └── stages.js       # 3 Sabah stages (borneo_classic, kundasang_hillclimb, tongod_mud_trail) & weather presets
     ├── models/
-    │   └── vehicles.js     # v4.0 Trial Nano Banana multi-angle grounded billboard sprite rig & weather tinting
+    │   ├── lamps.js        # Conformal OEM headlamp & tailbar CanvasTextures across all 22 vehicles
+    │   └── vehicles.js     # Procedural Three.js vehicle builder (ExtrudeGeometry, Lathe tires, DRLs, physical glass)
     ├── net/
     │   └── multiplayer.js  # Firebase RTDB 6-digit rooms, interpolation, rematch & auto-delete lifecycle
     ├── physics/
@@ -92,8 +90,3 @@
 - **Kundasang Uphill Under-Track Seal (`src/world/track.js`, `src/main.js`)**: Continuous opaque 3D roadbed sub-base hull, curvature-clamped full-depth opaque mountain apron down to `y = -6.8 m` below the valley floor, `0.55 m` tucked road-to-shoulder seam overlap, `DoubleSide` surface materials, and bank-aware uphill camera surface clearance.
 - **10% Wrong-Answer Speed Clamp & True Manual Cornering (`src/physics/racer.js`, `src/world/track.js`, `src/ui/`)**: Wrong classroom gate answers drop forward speed to `speed * 0.10` with a `1.5s` reduced-throttle & nitro-lockout `STALL` window (`tabular-nums` HUD readout, zero reverse-gear glitches); normal manual driving removes implicit spline corner auto-turning, wall-repulsion bounce, and centerline stuck-glide while keeping explicit `Auto-Drive` (`Auto: OFF` default) manual-only.
 - **Procedural Web Audio Lobby Music (`src/audio/lobbyMusic.js`, `src/audio/index.js`, `src/ui/`)**: Zero-asset `LOBBY_MUSIC_*` warm low-mid pad & mellow arpeggio synth loop with auto-unlock on first user gesture, automatic fade-out when racing starts, and flat Metro Garage/Settings mute & volume persistence in `localStorage`.
-
-### 10. Version 4.0 (Trial) — Nano Banana Multi-Angle Vehicle Assets
-- **Nano Banana Roster (`assets/cars/`, `src/data/carAssets.js`)**: 88 transparent RGBA PNG sprites (`rear.png`, `rear34.png`, `side.png`, `front34.png`) + `_shadow.png` across all 22 Malaysian vehicles, replacing all procedural SVG thumbnails, `lamps.js`, procedural car decals/emblems/plates, and `ExtrudeGeometry`/`LatheGeometry` 3D meshes.
-- **Grounded Multi-Angle Billboard Rig (`src/models/vehicles.js`, `src/physics/ghost.js`)**: Cylindrical road-grounded Y-billboarding with smooth angle selection, per-instance mirroring, weather-matched tinting (`Dusk`, `Morning Mist`, `Tropical Rain`), and holographic Ghost styling.
-- **Flat `0px` Metro UI & Asset Build Pipeline (`src/ui/`, `build.py`)**: Wired Nano Banana PNGs into Garage dock, Starting Grid, Multiplayer lobby, Service Park `#sp-car-bay`, and Sabah Cup Podium, with `verify_and_sync_car_assets()` validating and copying `assets/cars/` into `dist/assets/cars/`.

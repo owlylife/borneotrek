@@ -2,17 +2,12 @@
 """BorneoTrek ES Module Graph Verifier & Production Bundler (npm run build equivalent)."""
 import os
 import re
-import shutil
 import sys
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 ENTRY = os.path.join(ROOT, 'src', 'main.js')
 CSS_ENTRY = os.path.join(ROOT, 'src', 'styles', 'main.css')
-CATALOG_FILE = os.path.join(ROOT, 'src', 'data', 'catalog.js')
-CAR_ASSETS_DIR = os.path.join(ROOT, 'assets', 'cars')
 DIST_DIR = os.path.join(ROOT, 'dist')
-PNG_MAGIC = b'\x89PNG\r\n\x1a\n'
-REQUIRED_CAR_ANGLES = ('rear', 'rear34', 'side', 'front34')
 
 
 def strip_js_comments_and_strings(code):
@@ -132,39 +127,6 @@ def parse_imports(code):
     return imports
 
 
-def verify_and_sync_car_assets():
-    if not os.path.isfile(CATALOG_FILE):
-        raise FileNotFoundError(f"Missing vehicle catalog: {os.path.relpath(CATALOG_FILE, ROOT)}")
-    with open(CATALOG_FILE, 'r', encoding='utf-8') as f:
-        catalog_code = f.read()
-    car_ids = re.findall(r"rosterIndex\s*:\s*\d+\s*,\s*id\s*:\s*['\"]([a-z0-9_]+)['\"]", catalog_code)
-    if not car_ids:
-        raise RuntimeError("Could not parse vehicle IDs from src/data/catalog.js")
-
-    shadow_path = os.path.join(CAR_ASSETS_DIR, '_shadow.png')
-    if not os.path.isfile(shadow_path) or os.path.getsize(shadow_path) <= 0:
-        raise FileNotFoundError("Missing or empty assets/cars/_shadow.png")
-    with open(shadow_path, 'rb') as sf:
-        if sf.read(8) != PNG_MAGIC:
-            raise ValueError("Invalid PNG header in assets/cars/_shadow.png")
-
-    verified_count = 0
-    for cid in car_ids:
-        for angle in REQUIRED_CAR_ANGLES:
-            p = os.path.join(CAR_ASSETS_DIR, cid, f'{angle}.png')
-            if not os.path.isfile(p) or os.path.getsize(p) <= 0:
-                raise FileNotFoundError(f"Missing or empty Nano Banana asset: assets/cars/{cid}/{angle}.png")
-            with open(p, 'rb') as af:
-                if af.read(8) != PNG_MAGIC:
-                    raise ValueError(f"Invalid PNG header in assets/cars/{cid}/{angle}.png")
-            verified_count += 1
-
-    dist_cars_dir = os.path.join(DIST_DIR, 'assets', 'cars')
-    os.makedirs(dist_cars_dir, exist_ok=True)
-    shutil.copytree(CAR_ASSETS_DIR, dist_cars_dir, dirs_exist_ok=True)
-    print(f"ASSETS OK: Verified {verified_count} vehicle PNG sprites + _shadow.png across {len(car_ids)} vehicles -> dist/assets/cars/")
-
-
 def main():
     if not os.path.exists(ENTRY):
         print(f"ERROR: Missing entry module {ENTRY}", file=sys.stderr)
@@ -238,7 +200,6 @@ def main():
     with open(os.path.join(DIST_DIR, 'bundle.js'), 'w', encoding='utf-8') as f:
         f.write(bundle_js)
 
-    verify_and_sync_car_assets()
     print(f"BUILD OK: Verified {len(order)} ES modules + CSS ({len(css_code)} bytes) -> dist/bundle.js ({len(bundle_js)} bytes)")
 
 

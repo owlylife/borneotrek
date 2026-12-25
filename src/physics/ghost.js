@@ -1,6 +1,6 @@
 import { HALF_ROAD, VEHICLE_CATALOG, srgb } from '../data/catalog.js';
 import { SABAH_STAGES } from '../data/stages.js';
-import { createMalaysianVehicleMesh, V4_CAR_applyGhostStyle } from '../models/vehicles.js';
+import { createMalaysianVehicleMesh } from '../models/vehicles.js';
 
 export const GHOST_SAMPLE_INTERVAL_S = 0.15;
 export const GHOST_MAX_SAMPLES = 3600;
@@ -568,15 +568,68 @@ export class GHOST_Actor {
         this.visualQuatInit = false;
 
         const spec = VEHICLE_CATALOG.find(v => v.id === ghostData.carId) || VEHICLE_CATALOG[0];
-        const isTeacher = Boolean(ghostData.isImported);
         this.halfW = ((spec && spec.dimensionsMm && spec.dimensionsMm.width) ? spec.dimensionsMm.width / 1000 : 1.85) * 0.5;
         this.halfL = ((spec && spec.dimensionsMm && spec.dimensionsMm.length) ? spec.dimensionsMm.length / 1000 : 4.6) * 0.5;
         this.halfWb = ((spec && spec.dimensionsMm && spec.dimensionsMm.wheelbase) ? spec.dimensionsMm.wheelbase / 1000 : 2.8) * 0.5;
-        const visual = createMalaysianVehicleMesh(spec, false, {
-            isGhost: true,
-            isTeacherGhost: isTeacher
+        const visual = createMalaysianVehicleMesh(spec, false);
+        const isTeacher = Boolean(ghostData.isImported);
+
+        this.holoPrimaryMat = new THREE.MeshStandardMaterial({
+            color: srgb(isTeacher ? 0xf59e0b : 0x06b6d4),
+            emissive: srgb(isTeacher ? 0xf97316 : 0x06b6d4),
+            emissiveIntensity: 0.65,
+            transparent: true,
+            opacity: 0.34,
+            roughness: 0.16,
+            metalness: 0.22,
+            depthWrite: false
         });
-        V4_CAR_applyGhostStyle(visual, isTeacher);
+        this.holoAccentMat = new THREE.MeshStandardMaterial({
+            color: srgb(isTeacher ? 0x06b6d4 : 0xf59e0b),
+            emissive: srgb(isTeacher ? 0x06b6d4 : 0xf97316),
+            emissiveIntensity: 0.55,
+            transparent: true,
+            opacity: 0.44,
+            roughness: 0.22,
+            metalness: 0.25,
+            depthWrite: false
+        });
+
+        const wheelSet = new Set(visual.wheels || []);
+        const disposeOldMats = new Set();
+
+        visual.root.traverse(obj => {
+            if (!obj.isMesh) return;
+            obj.castShadow = false;
+            obj.receiveShadow = false;
+            obj.renderOrder = 4;
+
+            if (obj.geometry && obj.geometry.type === 'PlaneGeometry' && obj.position.y < 0.025) {
+                obj.visible = false;
+                return;
+            }
+            if (obj === visual.flameL || obj === visual.flameR) {
+                obj.visible = false;
+                return;
+            }
+
+            if (obj.material) {
+                const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+                for (let i = 0; i < mats.length; i++) {
+                    const m = mats[i];
+                    if (m && !(m.userData && m.userData.shared) && !(m.map && m.emissiveMap)) {
+                        disposeOldMats.add(m);
+                    }
+                }
+            }
+
+            const isWheel = wheelSet.has(obj) || (obj.parent && wheelSet.has(obj.parent));
+            obj.material = isWheel ? this.holoAccentMat : this.holoPrimaryMat;
+        });
+
+        disposeOldMats.forEach(m => {
+            try { m.dispose(); } catch (_) {}
+        });
 
         // Clean flat 0px Metro GHOST label sprite
         const canvas = document.createElement('canvas');
@@ -706,8 +759,8 @@ export class GHOST_Actor {
             this.visual.frontPivots[i].rotation.y = -pose.yaw * 0.36;
         }
 
-        if (this.visual && this.visual.v4Rig && this.visual.v4Rig.spriteMat) {
-            this.visual.v4Rig.spriteMat.opacity = 0.46 + 0.08 * Math.sin(raceTime * 5.0);
+        if (this.holoPrimaryMat) {
+            this.holoPrimaryMat.opacity = 0.31 + 0.05 * Math.sin(raceTime * 5.0);
         }
 
         this.state = {
@@ -727,24 +780,10 @@ export class GHOST_Actor {
     dispose(scene) {
         if (this.visual && this.visual.root) {
             const geos = new Set();
-            const mats = new Set();
             this.visual.root.traverse(obj => {
                 if (obj.geometry && !geos.has(obj.geometry)) {
                     geos.add(obj.geometry);
                     try { obj.geometry.dispose(); } catch (_) {}
-                }
-                if (obj.material) {
-                    const arr = Array.isArray(obj.material) ? obj.material : [obj.material];
-                    for (let i = 0; i < arr.length; i++) {
-                        const m = arr[i];
-                        if (m && !mats.has(m)) {
-                            mats.add(m);
-                            if (m.map && !(m.map.userData && m.map.userData.shared)) {
-                                try { m.map.dispose(); } catch (_) {}
-                            }
-                            try { m.dispose(); } catch (_) {}
-                        }
-                    }
                 }
             });
             if (scene && typeof scene.remove === 'function') {

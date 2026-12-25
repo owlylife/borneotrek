@@ -1,57 +1,11 @@
 // Flat-IIFE safe release changelog data (newest first)
 export const CHANGELOG_RELEASES = [
     {
-        version: '4.0',
-        tag: 'VERSION 4.0 (TRIAL)',
-        date: '2026-12-25',
-        title: 'NANO BANANA MULTI-ANGLE VEHICLE ASSETS & FLAT METRO SPRITE INTEGRATION',
-        badge: 'TRIAL',
-        accent: '#f97316',
-        summary: 'Version 4.0 (Trial) replaces all procedural HTML/SVG/Canvas/3D-extruded vehicle bodies, liveries, lamps, and garage thumbnails with genuine Nano Banana multi-angle transparent PNG sprites across the entire 22-vehicle Malaysian roster, preserving all physics, classroom gates, Auto-Gas, Sabah Cup, and 6-digit RTDB multiplayer.',
-        sections: [
-            {
-                kind: 'Added',
-                items: [
-                    {
-                        lead: 'Nano Banana Multi-Angle Vehicle Roster (assets/cars/)',
-                        text: 'Generated 88 transparent RGBA PNG sprites (rear, rear34, side, front34) plus _shadow.png across all 22 Malaysian vehicles with clean alpha cutouts, uniform studio lighting, zero baked-in text/watermarks, and flat 0px Metro UI card presentation.'
-                    },
-                    {
-                        lead: 'Asset Manifest & Weather-Matched Sprite Rig (src/data/carAssets.js, src/models/vehicles.js)',
-                        text: 'Added ASSET_CAR_* / V4_CAR_* asset resolution, preloading, cylindrical road-grounded Y-billboarding, and stage weather tinting (Dusk, Morning Mist, Tropical Rain) without harsh V-shaped contrast.'
-                    },
-                    {
-                        lead: 'Service Park Vehicle Inspection Bay & Build Asset Sync',
-                        text: 'Added #sp-car-bay in Sabah Cup Service Park displaying the player vehicle sprite and hull status, plus verify_and_sync_car_assets() in build.py validating all 88 PNGs and syncing dist/assets/cars/.'
-                    }
-                ]
-            },
-            {
-                kind: 'Improved',
-                items: [
-                    {
-                        lead: 'Garage Dock, Starting Grid, Ghost & Sabah Cup Podium',
-                        text: 'Wired Nano Banana PNG sprites into the single-row Garage dock, 3D Garage showcase, Starting Grid P2–P6 draft cards, in-race player/AI/holographic Ghost actors, Multiplayer lobby roster, and Sabah Cup Podium while keeping zero-corner-auto-steer, 10% wrong-gate stall, and independent Auto-Gas intact.'
-                    }
-                ]
-            },
-            {
-                kind: 'Fixed',
-                items: [
-                    {
-                        lead: 'Procedural Car Code Removal',
-                        text: 'Removed getCarCardThumbSvg, src/models/lamps.js, and procedural car emblem/plate/decal Canvas helpers from src/world/textures.js.'
-                    }
-                ]
-            }
-        ]
-    },
-    {
         version: '3.1',
         tag: 'VERSION 3.1',
         date: '2026-12-21',
         title: 'SAINS KSSR BAHASA MELAYU, KUNDASANG UPHILL SEAL, 10% GATE PENALTY, MANUAL CORNERING & LOBBY MUSIC',
-        badge: 'MILESTONE',
+        badge: 'LATEST',
         accent: '#f97316',
         summary: 'Version 3.1 classroom & driving physics upgrade: localized Bahasa Melayu Sains KSSR question pack, full-depth opaque mountain sub-base sealing Kundasang uphill switchbacks, punishing 10% wrong-answer speed clamp with stall/nitro lockout, true unassisted manual cornering (with explicit Auto-Drive toggle), and warm procedural Web Audio lobby music.',
         sections: [
