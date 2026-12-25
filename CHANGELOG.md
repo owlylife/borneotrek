@@ -1,6 +1,21 @@
 # BORNEOTREK Changelog
 
-All notable changes to **BorneoTrek** across **Version 3.1**, **Version 3.0**, **Version 2.0**, **Version 1.2**, and **Version 1.0** are documented in this file (newest first).
+All notable changes to **BorneoTrek** across **Version 4.0 (Trial)**, **Version 3.1**, **Version 3.0**, **Version 2.0**, **Version 1.2**, and **Version 1.0** are documented in this file (newest first).
+
+---
+
+## Version 4.0 (Trial) (2026-12-25)
+
+### Added
+- **Nano Banana Multi-Angle Vehicle Assets (`assets/cars/`):** Generated 88 transparent RGBA PNG sprites (`rear.png`, `rear34.png`, `side.png`, `front34.png`) plus `_shadow.png` across all 22 Malaysian vehicles with clean alpha cutouts, uniform studio lighting, zero baked-in text/watermarks, and flat `0px` Metro UI card presentation (`border-radius: 0`).
+- **Asset Manifest & Weather-Matched 3D Sprite Rig (`src/data/carAssets.js`, `src/models/vehicles.js`):** Added `ASSET_CAR_*` / `V4_CAR_*` path resolution, asset preloading, road-grounded cylindrical Y-billboarding, and stage weather tinting (`Dusk`, `Morning Mist`, `Tropical Rain`) without harsh V-shaped contrast.
+- **Service Park Vehicle Inspection Bay & Build Asset Verification (`src/ui/`, `build.py`):** Added `#sp-car-bay` in Sabah Cup Service Park displaying the player's Nano Banana vehicle sprite and hull integrity status, and added `verify_and_sync_car_assets()` in `build.py` to validate PNG headers and sync `assets/cars/` into `dist/assets/cars/`.
+
+### Improved
+- **Unified UI & Race Wiring:** Replaced all Garage dock, Starting Grid (`P2`–`P6`), Multiplayer lobby roster, Sabah Cup Podium, in-race chase/AI, and holographic Ghost visuals with Nano Banana PNG assets while preserving suspension/slope grounding, 10% wrong-answer speed penalty, independent `Auto-Gas` (`ON`/`OFF`) with zero corner auto-steer, mandatory classroom gates, and 6-digit RTDB (`asia-southeast1`) multiplayer.
+
+### Removed
+- **Procedural Car Visuals:** Removed `getCarCardThumbSvg` from `src/ui/templates.js`, deleted `src/models/lamps.js`, and removed unused procedural car emblem/plate/decal Canvas generators from `src/world/textures.js`.
 
 ---
 

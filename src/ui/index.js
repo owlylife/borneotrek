@@ -16,7 +16,8 @@ import {
     CUSTOM_PACK_getActivePackSummary
 } from '../data/gatePacks.js';
 import { generateSmartBotLineup } from '../data/matchmaker.js';
-import { ICONS, getUITemplate, getCarCardThumbSvg, uiHexToRgba, changelogRenderReleasesHtml } from './templates.js';
+import { ICONS, getUITemplate, uiHexToRgba, changelogRenderReleasesHtml } from './templates.js';
+import { V4_CAR_renderCardImgHtml } from '../data/carAssets.js';
 import { leaderboardStore, createCurrentRaceMockupRivals, sanitizeDriverTag } from './leaderboard.js';
 import { LOBBY_MUSIC_loadPrefs, LOBBY_MUSIC_savePrefs } from '../audio/lobbyMusic.js';
 
@@ -319,6 +320,7 @@ class BorneoUI {
             'btn-custom-pack-json-copy', 'custom-pack-feedback',
             'btn-custom-pack-cancel', 'btn-custom-pack-save',
             'service-park-overlay', 'service-park-modal-card', 'sp-scholar-bonus',
+            'sp-car-bay', 'sp-car-thumb', 'sp-car-name', 'sp-car-status',
             'sp-stage-subtitle', 'sp-credits-badge', 'sp-standings-list',
             'sp-hull-pct', 'sp-hull-bar', 'sp-gate-note',
             'btn-cup-repair-step', 'btn-cup-repair-max', 'sp-next-stage-label',
@@ -1986,7 +1988,7 @@ class BorneoUI {
                     <span class="text-[10px] font-semibold text-slate-400">${driveShort}</span>
                 </div>
                 <div class="flex items-center justify-center">
-                    ${getCarCardThumbSvg(v)}
+                    ${V4_CAR_renderCardImgHtml(v, 'side', 'v4-car-thumb v4-car-thumb-dock')}
                 </div>
                 <div class="font-display italic text-xs font-extrabold tracking-wide truncate uppercase text-white leading-none">
                     ${v.shortName || v.name}
@@ -2678,7 +2680,7 @@ class BorneoUI {
                 badgeEl.textContent = badgeText;
             }
             const thumbEl = card.querySelector('[data-opp-thumb]');
-            if (thumbEl) thumbEl.innerHTML = getCarCardThumbSvg(displayV);
+            if (thumbEl) thumbEl.innerHTML = V4_CAR_renderCardImgHtml(displayV, 'front34', 'v4-car-thumb v4-car-thumb-grid');
             const titleEl = card.querySelector('[data-opp-title]');
             if (titleEl) {
                 titleEl.innerHTML = `<span class="font-mono-tech text-[#fb923c]">[${numStr}]</span> ${escapeUIHtml(displayV.shortName || displayV.name)}`;
@@ -2841,7 +2843,7 @@ class BorneoUI {
                 </div>
 
                 <div class="flex flex-col items-center gap-1 py-0.5">
-                    <div data-opp-thumb class="w-full flex justify-center">${getCarCardThumbSvg(displayV)}</div>
+                    <div data-opp-thumb class="w-full flex justify-center">${V4_CAR_renderCardImgHtml(displayV, 'front34', 'v4-car-thumb v4-car-thumb-grid')}</div>
                     <div class="w-full text-center leading-tight">
                         <div data-opp-title class="font-display italic text-xs font-extrabold text-white truncate uppercase">
                             <span class="font-mono-tech text-[#fb923c]">[${numStr}]</span> ${escapeUIHtml(displayV.shortName || displayV.name)}
@@ -3079,7 +3081,7 @@ class BorneoUI {
                         </div>
                         <div class="font-mono-tech text-xs font-extrabold text-white truncate">${escapeUIHtml(p.driverName || 'RACER')}</div>
                         <div class="flex items-center gap-1.5 text-[9px] font-mono-tech text-slate-300 truncate">
-                            <span class="w-2.5 h-1.5 a8-skew inline-block shrink-0 border border-white/25" style="background:${escapeUIHtml(v.colorHex || '#00e5ff')};"></span>
+                            ${V4_CAR_renderCardImgHtml(v, 'side', 'v4-car-thumb v4-car-thumb-mp shrink-0')}
                             <span class="text-[#ff4d00] font-bold">[${carNum}]</span>
                             <span class="truncate">${escapeUIHtml(v.shortName || v.name)}</span>
                         </div>
@@ -3401,6 +3403,27 @@ class BorneoUI {
             this.els['sp-credits-badge'].textContent = `${cupData.repairCredits || 0} CR AVAILABLE`;
         }
         const hull = Math.max(0, Math.min(100, Math.round(cupData.hullHp || 100)));
+        const playerSpec = cupData.playerSpec
+            || (Array.isArray(cupData.standings) ? (cupData.standings.find(r => r.isPlayer)?.spec) : null)
+            || VEHICLE_CATALOG[this._selectedCarIndex]
+            || VEHICLE_CATALOG[0];
+        if (this.els['sp-car-thumb'] && playerSpec) {
+            this.els['sp-car-thumb'].innerHTML = V4_CAR_renderCardImgHtml(playerSpec, 'front34', 'v4-car-thumb v4-car-thumb-sp');
+        }
+        if (this.els['sp-car-name'] && playerSpec) {
+            this.els['sp-car-name'].textContent = playerSpec.name || playerSpec.shortName || 'VEHICLE';
+        }
+        if (this.els['sp-car-status']) {
+            const stEl = this.els['sp-car-status'];
+            stEl.textContent = hull >= 90 ? 'HULL OPTIMAL' : (hull <= 35 ? 'HULL CRITICAL' : 'SERVICE NEEDED');
+            stEl.classList.toggle('text-emerald-300', hull >= 90);
+            stEl.classList.toggle('text-[#fbbf24]', hull > 35 && hull < 90);
+            stEl.classList.toggle('text-rose-400', hull <= 35);
+        }
+        if (this.els['sp-car-bay']) {
+            this.els['sp-car-bay'].classList.toggle('is-damaged', hull < 90);
+            this.els['sp-car-bay'].classList.toggle('is-optimal', hull >= 90);
+        }
         if (this.els['sp-hull-pct']) {
             this.els['sp-hull-pct'].textContent = `${hull}%`;
         }
@@ -3466,7 +3489,7 @@ class BorneoUI {
                 return `
                     <div class="cup-podium-tile ${slot.cls} p-2.5 flex flex-col items-center text-center gap-1">
                         <span class="font-display italic text-xs font-black tracking-wider text-white uppercase">${slot.label}</span>
-                        ${getCarCardThumbSvg(r.spec || VEHICLE_CATALOG[0])}
+                        ${V4_CAR_renderCardImgHtml(r.spec || VEHICLE_CATALOG[0], 'front34', 'v4-car-thumb v4-car-thumb-podium')}
                         <span class="font-mono-tech text-xs font-extrabold ${r.isPlayer ? 'text-[#fbbf24]' : 'text-white'} truncate w-full">${escapeUIHtml(r.driverTag)}</span>
                         <span class="font-mono-tech text-[11px] font-bold text-[#22d3ee]">${r.totalPoints} PTS</span>
                     </div>
