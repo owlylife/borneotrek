@@ -305,7 +305,7 @@ class BorneoUI {
             'multiplayer-overlay', 'multiplayer-modal-card', 'btn-mp-close',
             'mp-driver-input', 'mp-your-car-pill', 'mp-error-banner',
             'mp-setup-view', 'mp-room-view', 'mp-spectator-toggle', 'mp-spectator-state',
-            'mp-create-stage', 'mp-create-weather', 'mp-create-gatepack', 'mp-create-laps',
+            'mp-create-stage', 'mp-create-weather', 'mp-create-gatepack', 'mp-create-laps', 'mp-create-aicount',
             'btn-mp-create', 'mp-join-code-input', 'btn-mp-join',
             'mp-room-code-display', 'btn-mp-copy-code', 'mp-copy-label', 'mp-room-meta',
             'mp-roster-grid', 'btn-mp-leave', 'btn-mp-ready', 'btn-mp-start', 'mp-wait-host-note',
@@ -1249,6 +1249,7 @@ class BorneoUI {
             const weatherId = this.els['mp-create-weather'] ? this.els['mp-create-weather'].value : this._selectedWeatherId;
             const gatePackId = this.els['mp-create-gatepack'] ? this.els['mp-create-gatepack'].value : this._selectedGatePackId;
             const laps = this.els['mp-create-laps'] ? (parseInt(this.els['mp-create-laps'].value, 10) || this._lastTotalLaps) : this._lastTotalLaps;
+            const aiCount = this.els['mp-create-aicount'] ? this.els['mp-create-aicount'].value : 'auto';
             if (cb.onCreateMpRoom) {
                 cb.onCreateMpRoom({
                     driverName,
@@ -1256,7 +1257,8 @@ class BorneoUI {
                     stageId,
                     weatherId,
                     gatePackId,
-                    laps
+                    laps,
+                    aiCount
                 });
             }
         });
@@ -3079,11 +3081,15 @@ class BorneoUI {
             const gateLabel = (room.gatePackId === 'custom_teacher' && room.customPack && room.customPack.title)
                 ? `CUSTOM · ${room.customPack.title}${Array.isArray(room.customPack.items) ? ` (${room.customPack.items.length}Q)` : ''}`
                 : uiGetGatePackShortLabel(room.gatePackId);
+            const aiCount = Number.isFinite(Number(room.aiCount)) ? Math.max(0, Math.round(Number(room.aiCount))) : 0;
             const pills = [
                 `<span class="bg-white/[0.07] px-2 py-0.5">${escapeUIHtml(uiGetStageShortLabel(room.stageId))}</span>`,
                 `<span class="bg-white/[0.07] px-2 py-0.5">${escapeUIHtml(uiGetWeatherShortLabel(room.weatherId))}</span>`,
                 `<span class="bg-white/[0.07] px-2 py-0.5 text-[#00e5ff]">${escapeUIHtml(gateLabel)}</span>`,
-                `<span class="bg-white/[0.07] px-2 py-0.5 text-[#ffb300]">${Number(room.laps) || 3}L</span>`
+                `<span class="bg-white/[0.07] px-2 py-0.5 text-[#ffb300]">${Number(room.laps) || 3}L</span>`,
+                aiCount > 0
+                    ? `<span class="bg-white/[0.07] px-2 py-0.5 text-slate-200">AI: ${aiCount}</span>`
+                    : `<span class="bg-white/[0.07] px-2 py-0.5 text-slate-400">HUMANS ONLY</span>`
             ];
             if (room.spectatorHost) {
                 pills.push('<span class="bg-[#ff4d00]/20 text-[#ff4d00] px-2 py-0.5">PROJECTOR TV HOST</span>');
@@ -3135,14 +3141,25 @@ class BorneoUI {
                         </div>
                     `;
                 } else {
+                    const roomAiCount = Number.isFinite(Number(room.aiCount)) ? Math.max(0, Math.round(Number(room.aiCount))) : 0;
+                    const showAiSlot = roomAiCount > 0 && (i - entries.length) < roomAiCount;
                     slot.className = 'mp-roster-slot p-2 flex flex-col justify-between gap-1 opacity-75';
-                    slot.innerHTML = `
+                    slot.innerHTML = showAiSlot
+                        ? `
                         <div class="flex items-center justify-between gap-1">
                             <span class="font-mono-tech text-[9px] font-bold text-[#8b9bb4]">SLOT ${i + 1}</span>
                             <span class="font-mono-tech text-[8px] font-extrabold px-1 py-0.5 bg-white/[0.07] text-slate-300">AI BOT</span>
                         </div>
                         <div class="font-mono-tech text-[10px] font-bold text-[#8b9bb4]">OPEN SLOT</div>
                         <div class="font-mono-tech text-[8px] text-slate-400">AUTO-FILLED AT START</div>
+                    `
+                        : `
+                        <div class="flex items-center justify-between gap-1">
+                            <span class="font-mono-tech text-[9px] font-bold text-[#8b9bb4]">SLOT ${i + 1}</span>
+                            <span class="font-mono-tech text-[8px] font-extrabold px-1 py-0.5 bg-white/[0.05] text-slate-500">EMPTY</span>
+                        </div>
+                        <div class="font-mono-tech text-[10px] font-bold text-slate-500">OPEN SLOT</div>
+                        <div class="font-mono-tech text-[8px] text-slate-500">WAITING FOR HUMAN</div>
                     `;
                 }
                 frag.appendChild(slot);

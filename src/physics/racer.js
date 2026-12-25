@@ -40,6 +40,7 @@ export class Racer {
         this.traitSet = new Set(spec.traits || []);
         this.rivalName = '';
         this.isRemoteHuman = false;
+        this.isRemoteAi = false;
         this.nameplateSprite = null;
         this.maxHealth = Math.max(100, Number(spec.maxHealth) || 100);
         this.gateHistory = [];
@@ -380,7 +381,7 @@ export class Racer {
     }
 
     update(dt, input, features, particles, allRacers, totalLaps, raceTime, mathGates, gameState, weatherGripMult = 1.0) {
-        if (this.isRemoteHuman) return;
+        if (this.isRemoteHuman || this.isRemoteAi) return;
         this._sanitizePhysicsState();
         if (!Number.isFinite(dt) || dt <= 0) return;
 

@@ -1323,6 +1323,20 @@ export function getUITemplate() {
                         </label>
                     </div>
 
+                    <label class="flex items-center justify-between gap-2">
+                        <span class="text-[11px] font-medium text-slate-400 shrink-0">AI Backfill</span>
+                        <select id="mp-create-aicount" class="a8-opp-select w-40">
+                            <option value="auto" selected>Auto (Fill to 6)</option>
+                            <option value="0">0 (Humans Only)</option>
+                            <option value="1">1 AI Bot</option>
+                            <option value="2">2 AI Bots</option>
+                            <option value="3">3 AI Bots</option>
+                            <option value="4">4 AI Bots</option>
+                            <option value="5">5 AI Bots</option>
+                            <option value="6">6 AI Bots</option>
+                        </select>
+                    </label>
+
                     <button id="btn-open-custom-pack-mp" type="button" class="a8-btn w-full justify-between px-3 py-1.5 text-xs text-[#22d3ee]">
                         <span class="a8-unskew flex items-center justify-between w-full gap-2">
                             <span class="flex items-center gap-1.5">${ICONS.edit}<span>Custom Pack Builder</span></span>

@@ -387,6 +387,10 @@ function bootBorneoTrek() {
     let mpHostFinishWaitTimer = 0;
     let mpRoomClosedForRace = false;
     let mpSlotMap = new Map();
+    const mpAiSlotMap = new Map();
+    let mpAiBroadcastAccum = 0;
+    let mpAutoAiFill = true;
+    let mpRequestedAiCount = 5;
     let isSpectatorMode = false;
     let spectatorCamMode = 'auto'; // 'auto' | 'heli' | 'driver'
     let spectatorTargetSlot = 0;
@@ -1121,6 +1125,7 @@ function bootBorneoTrek() {
         });
         racers = [];
         mpSlotMap.clear();
+        mpAiSlotMap.clear();
         playerRacer = null;
         spectatorAutoFocusRacer = null;
     }
@@ -1165,6 +1170,11 @@ function bootBorneoTrek() {
                     // Soft-ghost pass-through between human cars: no solid lateral bounce or damage
                     continue;
                 }
+                const isRemoteA = a.isRemoteHuman || a.isRemoteAi;
+                const isRemoteB = b.isRemoteHuman || b.isRemoteAi;
+                if (isRemoteA && isRemoteB) {
+                    continue;
+                }
 
                 const ds = a.totalDistance - b.totalDistance;
                 const dLat = a.lateral - b.lateral;
@@ -1175,12 +1185,12 @@ function bootBorneoTrek() {
                     const push = dLat >= 0 ? 1 : -1;
                     const overlap = (minWid + 0.06) - Math.abs(dLat);
 
-                    if (a.isRemoteHuman && !b.isRemoteHuman) {
+                    if (isRemoteA && !isRemoteB) {
                         b.lateral -= push * overlap * 1.05;
                         b.lateralVel -= push * 6;
                         continue;
                     }
-                    if (b.isRemoteHuman && !a.isRemoteHuman) {
+                    if (isRemoteB && !isRemoteA) {
                         a.lateral += push * overlap * 1.05;
                         a.lateralVel += push * 6;
                         continue;
@@ -1203,7 +1213,7 @@ function bootBorneoTrek() {
             }
         }
         for (let i = 0; i < racers.length; i++) {
-            if (!racers[i].isRemoteHuman) {
+            if (!racers[i].isRemoteHuman && !racers[i].isRemoteAi) {
                 racers[i].resolveObstacleCollisions(worldFeatures, mathGates, particles);
                 racers[i].syncVisual(0);
             }
@@ -1414,6 +1424,10 @@ function bootBorneoTrek() {
                 if (gameState === 'MENU' && typeof ui.setMultiplayerError === 'function') {
                     ui.setMultiplayerError('Room closed by host');
                 } else if (gameState === 'RACING' || gameState === 'COUNTDOWN') {
+                    mpAiSlotMap.forEach(r => {
+                        if (r) r.isRemoteAi = false;
+                    });
+                    mpAiSlotMap.clear();
                     ui.showEventBanner('HOST CLOSED ROOM · FINISHING SOLO', 'text-amber-300', 'border-amber-400');
                 }
                 return;
@@ -1463,6 +1477,41 @@ function bootBorneoTrek() {
                 startMultiplayerRace(roomState);
             }
         });
+    }
+
+    function buildMpAiRoster(roomState) {
+        const playersMap = (roomState && roomState.players && typeof roomState.players === 'object')
+            ? roomState.players
+            : {};
+        const playerIds = Object.keys(playersMap);
+        const humanCount = playerIds.length;
+        const targetCount = mpAutoAiFill
+            ? Math.max(0, 6 - humanCount)
+            : (Number.isFinite(Number(roomState && roomState.aiCount))
+                ? Math.max(0, Math.min(12, Math.round(Number(roomState.aiCount))))
+                : Math.max(0, Math.min(12, mpRequestedAiCount)));
+
+        if (targetCount <= 0) return [];
+
+        const usedCarIds = new Set();
+        playerIds.forEach(pid => {
+            const p = playersMap[pid];
+            if (p && p.carId) usedCarIds.add(p.carId);
+        });
+
+        const fallbackSpecs = VEHICLE_CATALOG.filter(v => !usedCarIds.has(v.id));
+        const roster = [];
+        for (let b = 0; b < targetCount; b++) {
+            const pool = fallbackSpecs.length > 0 ? fallbackSpecs : VEHICLE_CATALOG;
+            const botSpec = pool[(b * 3) % pool.length] || VEHICLE_CATALOG[b % VEHICLE_CATALOG.length];
+            usedCarIds.add(botSpec.id);
+            roster.push({
+                botId: `ai_${b + 1}`,
+                driverName: `AI BOT ${b + 1}`,
+                carId: botSpec.id
+            });
+        }
+        return roster;
     }
 
     function startMultiplayerRace(roomState) {
@@ -1528,19 +1577,23 @@ function bootBorneoTrek() {
             racers.push(r);
         });
 
-        // Drill 3C: Backfill remaining slots up to 6 total cars with balanced AI bots
+        // Host-authoritative AI backfill synced via RTDB aiPlayers
         const botSkills = [0.97, 0.94, 0.91, 0.89, 0.86, 0.84];
-        const botsNeeded = Math.max(0, 6 - racers.length);
-        const fallbackSpecs = VEHICLE_CATALOG.filter(v => !usedCarIds.has(v.id));
-        for (let b = 0; b < botsNeeded; b++) {
-            const pool = fallbackSpecs.length > 0 ? fallbackSpecs : VEHICLE_CATALOG;
-            const botSpec = pool[(b * 3) % pool.length] || VEHICLE_CATALOG[b % VEHICLE_CATALOG.length];
-            usedCarIds.add(botSpec.id);
+        const aiMap = (roomState.aiPlayers && typeof roomState.aiPlayers === 'object') ? roomState.aiPlayers : {};
+        const botIds = Object.keys(aiMap).sort();
+        const isHostClient = multiplayerSession.isHost();
+        for (let b = 0; b < botIds.length; b++) {
+            const botId = botIds[b];
+            const botData = aiMap[botId] || {};
+            const botSpec = VEHICLE_CATALOG.find(v => v.id === botData.carId) || VEHICLE_CATALOG[b % VEHICLE_CATALOG.length];
             const gridIdx = racers.length;
             const botRacer = new Racer(scene, track, botSpec, false, gridIdx, botSkills[b % botSkills.length], lifecycleHooks);
-            botRacer.rivalName = `AI BOT ${b + 1}`;
+            botRacer.rivalName = String(botData.driverName || `AI BOT ${b + 1}`).trim();
             botRacer.isRemoteHuman = false;
+            botRacer.isRemoteAi = !isHostClient;
+            botRacer.setDriverNameplate(botRacer.rivalName);
             botRacer.visual.root.visible = true;
+            mpAiSlotMap.set(botId, botRacer);
             racers.push(botRacer);
         }
 
@@ -1562,6 +1615,7 @@ function bootBorneoTrek() {
         ui.clearBanners();
         raceTime = 0;
         mpBroadcastAccum = 0;
+        mpAiBroadcastAccum = 0;
         mpFinishedSent = false;
         mpHostFinishWaitTimer = 0;
         mpRoomClosedForRace = false;
@@ -2289,12 +2343,22 @@ function bootBorneoTrek() {
         } else if (gameState === 'RACING' || gameState === 'FINISHED' || ((gameState === 'PAUSED' || gameState === 'WRECKED') && multiplayerSession.isActive())) {
             const mpActive = multiplayerSession.isActive();
             if (mpActive) {
-                const remoteMap = multiplayerSession.getRemoteStates(Date.now());
+                const nowMs = Date.now();
+                const remoteMap = multiplayerSession.getRemoteStates(nowMs);
                 if (remoteMap && typeof remoteMap === 'object') {
                     Object.keys(remoteMap).forEach(pid => {
                         const r = mpSlotMap.get(pid);
                         if (r) r.applyRemoteState(remoteMap[pid], dt);
                     });
+                }
+                if (!multiplayerSession.isHost() && mpAiSlotMap.size > 0) {
+                    const remoteAiMap = multiplayerSession.getRemoteAiStates(nowMs);
+                    if (remoteAiMap && typeof remoteAiMap === 'object') {
+                        Object.keys(remoteAiMap).forEach(botId => {
+                            const r = mpAiSlotMap.get(botId);
+                            if (r) r.applyRemoteState(remoteAiMap[botId], dt);
+                        });
+                    }
                 }
             }
 
@@ -2308,12 +2372,38 @@ function bootBorneoTrek() {
                 if (gameState === 'RACING' || ((gameState === 'PAUSED' || gameState === 'WRECKED') && mpActive)) raceTime += physDt;
 
                 for (let i = 0; i < racers.length; i++) {
-                    if (!racers[i].isRemoteHuman && !(gameState === 'WRECKED' && racers[i] === playerRacer)) {
+                    if (!racers[i].isRemoteHuman && !racers[i].isRemoteAi && !(gameState === 'WRECKED' && racers[i] === playerRacer)) {
                         racers[i].update(physDt, input, worldFeatures, particles, racers, totalLaps, raceTime, mathGates, gameState, weatherGripMult);
                     }
                 }
 
                 resolveCarCollisions();
+            }
+
+            if (mpActive && multiplayerSession.isHost() && mpAiSlotMap.size > 0) {
+                mpAiBroadcastAccum += dt;
+                let anyBotFinished = false;
+                mpAiSlotMap.forEach(r => {
+                    if (r && r.finished) anyBotFinished = true;
+                });
+                if (mpAiBroadcastAccum >= 0.1 || anyBotFinished) {
+                    mpAiBroadcastAccum = 0;
+                    const aiBatch = {};
+                    mpAiSlotMap.forEach((r, botId) => {
+                        if (!r) return;
+                        aiBatch[botId] = {
+                            s: r.totalDistance,
+                            lateral: r.lateral,
+                            speed: r.speed,
+                            yaw: r.steerInput,
+                            nitroState: r.nitroState,
+                            lap: r.currentLap,
+                            finished: r.finished,
+                            finishTime: r.finishTime
+                        };
+                    });
+                    multiplayerSession.broadcastAiStates(aiBatch);
+                }
             }
 
             if (mpActive && !isSpectatorMode && playerRacer) {
@@ -2879,6 +2969,17 @@ function bootBorneoTrek() {
                 }
 
                 lastMpStartAt = 0;
+                const rawAiCount = opts.aiCount;
+                let initialAiCount;
+                if (rawAiCount === undefined || rawAiCount === null || rawAiCount === 'auto') {
+                    mpAutoAiFill = true;
+                    mpRequestedAiCount = opts.spectatorHost ? 6 : 5;
+                    initialAiCount = mpRequestedAiCount;
+                } else {
+                    mpAutoAiFill = false;
+                    mpRequestedAiCount = Math.max(0, Math.min(12, parseInt(rawAiCount, 10) || 0));
+                    initialAiCount = mpRequestedAiCount;
+                }
                 const customPayload = currentGatePackId === 'custom_teacher' ? CUSTOM_PACK_buildRoomPayload() : null;
                 if (currentGatePackId === 'custom_teacher' && !customPayload) {
                     currentGatePackId = 'math_junior';
@@ -2893,7 +2994,8 @@ function bootBorneoTrek() {
                     stageId: currentStageId,
                     weatherId: currentWeatherId,
                     gatePackId: currentGatePackId,
-                    customPack: customPayload
+                    customPack: customPayload,
+                    aiCount: initialAiCount
                 });
                 bindMpRoomUpdates();
                 if (typeof ui.updateMultiplayerLobby === 'function') {
@@ -2909,8 +3011,14 @@ function bootBorneoTrek() {
                     });
                 }
             } catch (err) {
+                const errPath = (err && err.mpPath) || 'unknown';
+                const errOp = (err && err.mpOp) || 'unknown';
+                const errCode = (err && err.code) || 'ERROR';
+                const errMsg = (err && err.message) || 'Failed to create multiplayer room';
+                console.error('[MP lobby]', { path: errPath, operation: errOp, code: errCode, message: errMsg });
                 if (typeof ui.setMultiplayerError === 'function') {
-                    ui.setMultiplayerError((err && err.message) || 'Failed to create multiplayer room');
+                    const detail = (err && err.mpPath) ? ` — ${errOp} ${errPath}` : '';
+                    ui.setMultiplayerError(`${errCode}: ${errMsg}${detail}`);
                 }
             }
         },
@@ -2959,8 +3067,14 @@ function bootBorneoTrek() {
                     });
                 }
             } catch (err) {
+                const errPath = (err && err.mpPath) || 'unknown';
+                const errOp = (err && err.mpOp) || 'unknown';
+                const errCode = (err && err.code) || 'ERROR';
+                const errMsg = (err && err.message) || 'Failed to join room';
+                console.error('[MP lobby]', { path: errPath, operation: errOp, code: errCode, message: errMsg });
                 if (typeof ui.setMultiplayerError === 'function') {
-                    ui.setMultiplayerError((err && err.message) || 'Failed to join room');
+                    const detail = (err && err.mpPath) ? ` — ${errOp} ${errPath}` : '';
+                    ui.setMultiplayerError(`${errCode}: ${errMsg}${detail}`);
                 }
             }
         },
@@ -3003,7 +3117,8 @@ function bootBorneoTrek() {
         },
         onStartMpRace: async () => {
             try {
-                await multiplayerSession.startMatch();
+                const aiRoster = buildMpAiRoster(multiplayerSession.getRoomState());
+                await multiplayerSession.startMatch(aiRoster);
             } catch (err) {
                 if (typeof ui.setMultiplayerError === 'function') {
                     ui.setMultiplayerError((err && err.message) || 'Failed to start multiplayer race');
@@ -3012,7 +3127,8 @@ function bootBorneoTrek() {
         },
         onRematchMpRace: async () => {
             try {
-                const ok = await multiplayerSession.requestRematch();
+                const aiRoster = buildMpAiRoster(multiplayerSession.getRoomState());
+                const ok = await multiplayerSession.requestRematch(aiRoster);
                 if (!ok && typeof ui.setMultiplayerError === 'function') {
                     ui.setMultiplayerError('Rematch unavailable');
                 }
