@@ -1,6 +1,7 @@
 import { SABAH_STAGES, WEATHER_PRESETS } from '../data/stages.js';
 import { GATE_PACKS } from '../data/gatePacks.js';
 import { CHANGELOG_RELEASES } from '../data/changelog.js';
+import { EXTREME_GFX_WARNING_MESSAGE } from '../world/extremeGraphics.js';
 
 export const ICONS = {
     ute: `<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 15h2m16 0h2v-4l-4-1-3-4H8L6 10H2v5"/><path d="M9 15h6"/><circle cx="6.5" cy="16.5" r="2.2"/><circle cx="17.5" cy="16.5" r="2.2"/></svg>`,
@@ -67,10 +68,13 @@ export function changelogRenderReleasesHtml(filterVersion = 'all') {
     return list.map(rel => {
         const kindClass = kind => {
             if (kind === 'Added') return 'is-added';
-            if (kind === 'Improved') return 'is-improved';
+            if (kind === 'Improved' || kind === 'Changed') return 'is-improved';
             return 'is-fixed';
         };
-        const isLatest = rel.version === '3.1';
+        const latestVersion = (Array.isArray(CHANGELOG_RELEASES) && CHANGELOG_RELEASES[0])
+            ? CHANGELOG_RELEASES[0].version
+            : '4.1';
+        const isLatest = rel.version === latestVersion;
         const sectionsHtml = rel.sections.map(sec => `
             <div class="cl-section flex flex-col gap-1.5">
                 <div class="flex items-center gap-2">
@@ -388,9 +392,47 @@ function uiBuildGatePackOptionsHtml() {
     return list.map(g => `<option value="${g.id}">${g.shortLabel || g.label}</option>`).join('');
 }
 
+function EXTREME_GFX_buildQualitySelectorHtml(groupId) {
+    const presets = [
+        { id: 'low', label: 'LOW' },
+        { id: 'medium', label: 'MEDIUM' },
+        { id: 'high', label: 'HIGH' },
+        { id: 'ultra', label: 'ULTRA' },
+        { id: 'extreme', label: 'EXTREME' }
+    ];
+    return `<div id="${groupId}" class="extreme-gfx-selector-grid grid grid-cols-5 gap-1.5">
+        ${presets.map(p => `
+            <button type="button" data-gfx-quality="${p.id}" aria-pressed="${p.id === 'medium' ? 'true' : 'false'}" class="a8-btn a8-quality-btn ${p.id === 'extreme' ? 'a8-quality-btn-extreme' : ''} ${p.id === 'medium' ? 'is-active' : ''} py-1.5 px-1 text-[11px] sm:text-xs">
+                <span class="a8-unskew">${p.label}</span>
+            </button>
+        `).join('')}
+    </div>`;
+}
+
 export function getUITemplate() {
     return `    <div id="shockwave-vignette"></div>
     <div id="impact-flash"></div>
+
+    <!-- COMPACT NON-BLOCKING FLAT METRO EXTREME PRE-ACTIVATION WARNING STRIP -->
+    <div id="extreme-gfx-warning" class="fixed top-2 sm:top-3 left-1/2 -translate-x-1/2 z-[60] hidden w-[calc(100vw-16px)] max-w-2xl pointer-events-none" role="region" aria-live="polite" aria-label="EXTREME Graphics Preset Warning">
+        <div id="extreme-gfx-warning-strip" class="extreme-gfx-warning-strip w-full px-3 py-2 sm:px-3.5 sm:py-2.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 pointer-events-auto">
+            <div class="flex items-center gap-2 min-w-0 flex-1">
+                <span class="font-display italic text-xs font-black tracking-wider text-[#fbbf24] uppercase shrink-0">EXTREME</span>
+                <span class="h-3.5 w-px bg-white/20 shrink-0"></span>
+                <p id="extreme-gfx-warning-text" class="text-[11px] sm:text-xs text-slate-200 leading-snug min-w-0">
+                    ${changelogEscHtml(EXTREME_GFX_WARNING_MESSAGE)}
+                </p>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0 ml-auto">
+                <button id="btn-extreme-gfx-cancel" type="button" class="a8-btn-secondary px-2.5 py-1.5 text-xs">
+                    <span>Cancel</span>
+                </button>
+                <button id="btn-extreme-gfx-confirm" type="button" class="a8-btn-race w-auto px-3 py-1.5 text-xs">
+                    <span>Activate EXTREME</span>
+                </button>
+            </div>
+        </div>
+    </div>
 
     <!-- =====================================================================
          IN-RACE MOTORSPORT HUD + PROJECTOR SPECTATOR OVERLAY
@@ -528,6 +570,17 @@ export function getUITemplate() {
                 <!-- Optional FPS Counter -->
                 <div id="hud-fps-badge" class="hidden a8-tile a8-fps-badge px-2 py-0.5">
                     <span class="a8-unskew font-mono-tech text-[10px] font-bold">60 FPS</span>
+                </div>
+
+                <!-- Automatic One-Click Step-Down Pill when FPS tanks on EXTREME -->
+                <div id="hud-extreme-stepdown" class="hidden extreme-gfx-hud-stepdown px-2 py-1 items-center gap-1.5 pointer-events-auto">
+                    <span class="font-mono-tech text-[10px] font-bold text-[#fbbf24]">FPS LOW</span>
+                    <button type="button" data-gfx-stepdown="ultra" class="a8-btn px-1.5 py-0.5 text-[10px] text-[#22d3ee]">
+                        <span class="a8-unskew">ULTRA</span>
+                    </button>
+                    <button type="button" data-gfx-stepdown="high" class="a8-btn px-1.5 py-0.5 text-[10px] text-slate-200">
+                        <span class="a8-unskew">HIGH</span>
+                    </button>
                 </div>
             </div>
         </div>
@@ -696,9 +749,9 @@ export function getUITemplate() {
                 <h1 class="font-display italic text-xl sm:text-2xl font-black tracking-wide leading-none uppercase">
                     <span class="text-white">BORNEO</span><span class="text-[#f97316]">TREK</span>
                 </h1>
-                <button id="app-version-badge" type="button" class="a8-version-badge a8-version-btn text-[11px] font-semibold text-[#22d3ee] bg-white/[0.08] px-2.5 py-1 shrink-0" title="View Changelog (v4.0 · v3.1 · v3.0 · v2.0 · v1.2 · v1.0)" aria-label="View Changelog Version 4.0">
+                <button id="app-version-badge" type="button" class="a8-version-badge a8-version-btn text-[11px] font-semibold text-[#22d3ee] bg-white/[0.08] px-2.5 py-1 shrink-0" title="View Changelog (v4.1 · v4.0 · v3.1 · v3.0 · v2.0 · v1.2 · v1.0)" aria-label="View Changelog Version 4.1">
                     <span class="inline-flex items-center gap-1">
-                        <span>Version 4.0</span>
+                        <span>Version 4.1</span>
                         ${ICONS.history}
                     </span>
                 </button>
@@ -1111,6 +1164,28 @@ export function getUITemplate() {
                 </div>
             </div>
 
+            <!-- 6. GRAPHICS QUALITY PRESET -->
+            <div class="flex flex-col gap-1.5">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <span class="flex items-center gap-1.5 text-xs font-semibold text-[#fb923c]">
+                        ${ICONS.settings}<span>Graphics quality</span>
+                    </span>
+                    <span class="text-[11px] text-slate-400">Draw distance · Shadows · Foliage</span>
+                </div>
+                ${EXTREME_GFX_buildQualitySelectorHtml('race-quality-grid')}
+                <div data-extreme-stepdown-bar class="hidden items-center justify-between gap-2 pt-0.5">
+                    <span class="text-[11px] text-[#fbbf24] font-medium">EXTREME active · Drop if FPS lags:</span>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <button type="button" data-gfx-stepdown="ultra" class="a8-btn px-2 py-1 text-[10px] text-[#22d3ee]">
+                            <span class="a8-unskew">Step down &#8594; ULTRA</span>
+                        </button>
+                        <button type="button" data-gfx-stepdown="high" class="a8-btn px-2 py-1 text-[10px] text-slate-200">
+                            <span class="a8-unskew">Step down &#8594; HIGH</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
             <div class="a8-hairline-h shrink-0"></div>
 
             <div class="flex items-center justify-end gap-2 shrink-0">
@@ -1341,6 +1416,18 @@ export function getUITemplate() {
                 <button id="btn-recover-hud" title="Reset Car to Track (R)" aria-label="Reset Car to Track" class="a8-btn py-2 text-xs text-[#fbbf24] flex-col gap-1">
                     <span class="a8-unskew">${ICONS.recover}</span>
                 </button>
+            </div>
+
+            <div data-extreme-stepdown-bar class="hidden items-center justify-between gap-2 py-1 border-b border-white/[0.08]">
+                <span class="text-[11px] font-semibold text-[#fbbf24]">EXTREME GFX</span>
+                <div class="flex items-center gap-1.5">
+                    <button type="button" data-gfx-stepdown="ultra" class="a8-btn px-2 py-1 text-[10px] text-[#22d3ee]">
+                        <span class="a8-unskew">Step &#8594; ULTRA</span>
+                    </button>
+                    <button type="button" data-gfx-stepdown="high" class="a8-btn px-2 py-1 text-[10px] text-slate-200">
+                        <span class="a8-unskew">Step &#8594; HIGH</span>
+                    </button>
+                </div>
             </div>
 
             <div class="flex flex-col gap-2">
@@ -1574,18 +1661,19 @@ export function getUITemplate() {
                 <div class="flex flex-col gap-2 py-2 border-b border-white/[0.06]">
                     <div class="flex items-center justify-between gap-2">
                         <span class="text-xs font-semibold text-white">Quality preset</span>
-                        <span class="text-[11px] text-slate-400">DPR · Fog · Detail</span>
+                        <span class="text-[11px] text-slate-400">DPR · Draw · Foliage</span>
                     </div>
-                    <div class="grid grid-cols-3 gap-2">
-                        <button type="button" data-gfx-quality="low" class="a8-btn a8-quality-btn py-1.5 text-xs">
-                            <span class="a8-unskew">Low</span>
-                        </button>
-                        <button type="button" data-gfx-quality="medium" class="a8-btn a8-quality-btn is-active py-1.5 text-xs">
-                            <span class="a8-unskew">Medium</span>
-                        </button>
-                        <button type="button" data-gfx-quality="high" class="a8-btn a8-quality-btn py-1.5 text-xs">
-                            <span class="a8-unskew">High</span>
-                        </button>
+                    ${EXTREME_GFX_buildQualitySelectorHtml('settings-quality-grid')}
+                    <div data-extreme-stepdown-bar class="hidden items-center justify-between gap-2 pt-1">
+                        <span class="text-[11px] text-[#fbbf24] font-medium">EXTREME active · Quick step-down:</span>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            <button type="button" data-gfx-stepdown="ultra" class="a8-btn px-2 py-1 text-[10px] text-[#22d3ee]">
+                                <span class="a8-unskew">ULTRA</span>
+                            </button>
+                            <button type="button" data-gfx-stepdown="high" class="a8-btn px-2 py-1 text-[10px] text-slate-200">
+                                <span class="a8-unskew">HIGH</span>
+                            </button>
+                        </div>
                     </div>
                 </div>
 
@@ -1625,7 +1713,7 @@ export function getUITemplate() {
     </div>
 
     <!-- =====================================================================
-         RELEASE CHANGELOG MODAL OVERLAY (V3.1 -> V3.0 -> V2.0 -> V1.2 -> V1.0)
+         RELEASE CHANGELOG MODAL OVERLAY (V4.1 -> V4.0 -> V3.1 -> V3.0 -> V2.0 -> V1.2 -> V1.0)
          ===================================================================== -->
     <div id="changelog-overlay" class="fixed inset-0 z-40 hidden items-center justify-center bg-[#0b0f17]/82 backdrop-blur-md p-2 sm:p-4 pointer-events-auto" role="dialog" aria-modal="true" aria-labelledby="changelog-modal-title">
         <div id="changelog-modal-card" class="a8-panel-solid max-w-2xl w-full max-h-[92vh] flex flex-col overflow-hidden p-3.5 sm:p-5 gap-2.5 sm:gap-3">
@@ -1634,7 +1722,7 @@ export function getUITemplate() {
                     <span class="text-[#22d3ee]">${ICONS.history}</span>
                     <div class="flex flex-col leading-tight min-w-0">
                         <h2 id="changelog-modal-title" class="font-display italic text-xl font-black text-white tracking-wide uppercase truncate">CHANGELOG</h2>
-                        <span class="text-[11px] text-slate-400 truncate">BorneoTrek release history · v1.0 &#8594; v3.1</span>
+                        <span class="text-[11px] text-slate-400 truncate">BorneoTrek release history · v1.0 &#8594; v4.1</span>
                     </div>
                 </div>
                 <button id="btn-close-changelog" type="button" title="Close Changelog (Esc)" aria-label="Close Changelog" class="a8-btn px-2.5 py-1.5 text-xs shrink-0">
@@ -1642,9 +1730,15 @@ export function getUITemplate() {
                 </button>
             </div>
 
-            <div id="changelog-tabs" class="grid grid-cols-6 gap-1.5 shrink-0">
+            <div id="changelog-tabs" class="grid grid-cols-4 sm:grid-cols-8 gap-1.5 shrink-0">
                 <button type="button" data-cl-version="all" class="a8-btn cl-tab-btn is-active py-1.5 text-xs">
                     <span class="a8-unskew">All</span>
+                </button>
+                <button type="button" data-cl-version="4.1" class="a8-btn cl-tab-btn py-1.5 text-xs">
+                    <span class="a8-unskew">v4.1</span>
+                </button>
+                <button type="button" data-cl-version="4.0" class="a8-btn cl-tab-btn py-1.5 text-xs">
+                    <span class="a8-unskew">v4.0</span>
                 </button>
                 <button type="button" data-cl-version="3.1" class="a8-btn cl-tab-btn py-1.5 text-xs">
                     <span class="a8-unskew">v3.1</span>

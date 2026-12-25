@@ -19,6 +19,7 @@ import { generateSmartBotLineup } from '../data/matchmaker.js';
 import { ICONS, getUITemplate, getCarCardThumbSvg, uiHexToRgba, changelogRenderReleasesHtml } from './templates.js';
 import { leaderboardStore, createCurrentRaceMockupRivals, sanitizeDriverTag } from './leaderboard.js';
 import { LOBBY_MUSIC_loadPrefs, LOBBY_MUSIC_savePrefs } from '../audio/lobbyMusic.js';
+import { EXTREME_GFX_QUALITY_ORDER, EXTREME_GFX_normalizeQuality } from '../world/extremeGraphics.js';
 
 const SETTINGS_STORAGE_KEY = 'borneotrek_settings_v1';
 const OPPONENT_RIVAL_TAGS = Object.freeze([
@@ -201,6 +202,8 @@ class BorneoUI {
         this._ghostHasTeacher = false;
         this._ghostCanExport = false;
         this._finishExportTimer = null;
+        this._extremeWarningPending = false;
+        this._extremeLowFpsHintVisible = false;
     }
 
     _detectTouchDevice() {
@@ -288,7 +291,9 @@ class BorneoUI {
             'hud-speed-cluster', 'desktop-key-hints', 'touch-brake',
             'touch-boost', 'touch-boost-bar', 'touch-boost-sub',
             'rotate-overlay', 'btn-lock-landscape',
-            'btn-settings-garage', 'btn-settings-hud', 'btn-settings-pause', 'hud-fps-badge',
+            'btn-settings-garage', 'btn-settings-hud', 'btn-settings-pause', 'hud-fps-badge', 'hud-extreme-stepdown',
+            'extreme-gfx-warning', 'extreme-gfx-warning-strip', 'extreme-gfx-warning-text',
+            'btn-extreme-gfx-cancel', 'btn-extreme-gfx-confirm',
             'settings-overlay', 'settings-modal-card', 'btn-close-settings',
             'setting-master-mute', 'setting-engine-vol', 'setting-engine-vol-val',
             'setting-env-vol', 'setting-env-vol-val',
@@ -673,7 +678,11 @@ class BorneoUI {
         });
         window.addEventListener('keydown', e => {
             if (e.code === 'Escape' && !e.repeat) {
-                if (this._customPackOpen) {
+                if (this._extremeWarningPending) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    this.cancelExtremeQualityWarning();
+                } else if (this._customPackOpen) {
                     e.preventDefault();
                     e.stopPropagation();
                     this.closeCustomPackModal();
@@ -1557,13 +1566,37 @@ class BorneoUI {
 
         document.querySelectorAll('[data-gfx-quality]').forEach(btn => {
             btn.addEventListener('click', () => {
-                const q = btn.dataset.gfxQuality;
-                if (!['low', 'medium', 'high'].includes(q)) return;
-                this._settings.quality = q;
-                this._settings.shadows = q !== 'low';
-                this._saveSettings();
-                this._syncSettingsUI();
-                this._emitSettingsChange();
+                const q = EXTREME_GFX_normalizeQuality(btn.dataset.gfxQuality, '');
+                if (!EXTREME_GFX_QUALITY_ORDER.includes(q)) return;
+                if (q === 'extreme' && this._settings.quality !== 'extreme') {
+                    this.openExtremeQualityWarning();
+                    return;
+                }
+                this.cancelExtremeQualityWarning();
+                this._applyQualityPresetConfirmed(q);
+            });
+        });
+
+        onClick('btn-extreme-gfx-cancel', () => {
+            this.cancelExtremeQualityWarning();
+        });
+
+        onClick('btn-extreme-gfx-confirm', () => {
+            this.confirmExtremeQualityActivation();
+        });
+
+        const extremeWarnStrip = this.els['extreme-gfx-warning-strip'];
+        if (extremeWarnStrip) {
+            extremeWarnStrip.addEventListener('pointerdown', e => e.stopPropagation());
+        }
+
+        document.querySelectorAll('[data-gfx-stepdown]').forEach(btn => {
+            btn.addEventListener('click', e => {
+                e.stopPropagation();
+                const targetQ = EXTREME_GFX_normalizeQuality(btn.dataset.gfxStepdown, 'high');
+                this.cancelExtremeQualityWarning();
+                this.setExtremeLowFpsHint(false);
+                this._applyQualityPresetConfirmed(targetQ);
             });
         });
 
@@ -1766,12 +1799,16 @@ class BorneoUI {
         this.setWeatherSelection(this._selectedWeatherId);
         this.setLapsLabel(this._lastTotalLaps);
         this.setGatePackSelection(this._selectedGatePackId);
+        this._syncSettingsUI();
         overlay.classList.remove('hidden');
         overlay.classList.add('flex');
         this.clearTouchInputs();
     }
 
     closeRaceSetting() {
+        if (this._extremeWarningPending) {
+            this.cancelExtremeQualityWarning();
+        }
         const overlay = this.els['race-setting-overlay'];
         this._raceSettingOpen = false;
         if (overlay) {
@@ -2306,8 +2343,8 @@ class BorneoUI {
 
     _sanitizeSettings(raw) {
         const src = raw && typeof raw === 'object' ? raw : {};
-        const quality = (typeof src.quality === 'string' && ['low', 'medium', 'high'].includes(src.quality))
-            ? src.quality
+        const quality = (typeof src.quality === 'string' && EXTREME_GFX_QUALITY_ORDER.includes(src.quality.toLowerCase()))
+            ? src.quality.toLowerCase()
             : DEFAULT_SETTINGS.quality;
 
         const clampVol = (val, fallback) => {
@@ -2447,10 +2484,22 @@ class BorneoUI {
         }
 
         document.querySelectorAll('[data-gfx-quality]').forEach(btn => {
-            const active = (btn.dataset.gfxQuality || '') === s.quality;
+            const q = (btn.dataset.gfxQuality || '').toLowerCase();
+            const active = q === s.quality;
+            const pending = Boolean(this._extremeWarningPending && q === 'extreme' && !active);
             btn.classList.toggle('is-active', active);
+            btn.classList.toggle('is-pending', pending);
             btn.setAttribute('aria-pressed', active ? 'true' : 'false');
         });
+
+        const isExtremeActive = s.quality === 'extreme';
+        document.querySelectorAll('[data-extreme-stepdown-bar]').forEach(bar => {
+            bar.classList.toggle('hidden', !isExtremeActive);
+            bar.classList.toggle('flex', isExtremeActive);
+        });
+        if (!isExtremeActive) {
+            this.setExtremeLowFpsHint(false);
+        }
 
         const shadowsBtn = this.els['setting-shadows'];
         if (shadowsBtn) {
@@ -3522,6 +3571,72 @@ class BorneoUI {
         }
     }
 
+    isExtremeWarningOpen() {
+        return Boolean(this._extremeWarningPending);
+    }
+
+    openExtremeQualityWarning() {
+        this._extremeWarningPending = true;
+        const warnEl = this.els['extreme-gfx-warning'];
+        if (warnEl) {
+            warnEl.classList.remove('hidden');
+            warnEl.classList.add('flex');
+        }
+        this._syncSettingsUI();
+    }
+
+    cancelExtremeQualityWarning() {
+        if (!this._extremeWarningPending && this.els['extreme-gfx-warning'] && this.els['extreme-gfx-warning'].classList.contains('hidden')) {
+            return;
+        }
+        this._extremeWarningPending = false;
+        const warnEl = this.els['extreme-gfx-warning'];
+        if (warnEl) {
+            warnEl.classList.add('hidden');
+            warnEl.classList.remove('flex');
+        }
+        this._syncSettingsUI();
+    }
+
+    confirmExtremeQualityActivation() {
+        this._extremeWarningPending = false;
+        const warnEl = this.els['extreme-gfx-warning'];
+        if (warnEl) {
+            warnEl.classList.add('hidden');
+            warnEl.classList.remove('flex');
+        }
+        this._applyQualityPresetConfirmed('extreme');
+    }
+
+    _applyQualityPresetConfirmed(quality) {
+        const cleanQ = EXTREME_GFX_normalizeQuality(quality, 'medium');
+        this._settings.quality = cleanQ;
+        this._settings.shadows = cleanQ !== 'low';
+        this._saveSettings();
+        this._syncSettingsUI();
+        this._emitSettingsChange();
+    }
+
+    forceStepDownQuality(targetQuality = 'high', reason = '') {
+        const cleanQ = EXTREME_GFX_normalizeQuality(targetQuality, 'high');
+        this.cancelExtremeQualityWarning();
+        this.setExtremeLowFpsHint(false);
+        this._applyQualityPresetConfirmed(cleanQ);
+        if (reason) {
+            this.showEventBanner(reason, 'text-[#fbbf24]', 'border-[#f59e0b]');
+        }
+    }
+
+    setExtremeLowFpsHint(visible) {
+        const show = Boolean(visible && this._settings && this._settings.quality === 'extreme');
+        this._extremeLowFpsHintVisible = show;
+        const el = this.els['hud-extreme-stepdown'];
+        if (el) {
+            el.classList.toggle('hidden', !show);
+            el.classList.toggle('flex', show);
+        }
+    }
+
     openSettings() {
         const overlay = this.els['settings-overlay'];
         if (!overlay) return;
@@ -3537,6 +3652,9 @@ class BorneoUI {
     }
 
     closeSettings() {
+        if (this._extremeWarningPending) {
+            this.cancelExtremeQualityWarning();
+        }
         const overlay = this.els['settings-overlay'];
         const wasOpen = this._settingsOpen;
         this._settingsOpen = false;

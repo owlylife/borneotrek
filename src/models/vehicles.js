@@ -2,6 +2,10 @@ import { srgb } from '../data/catalog.js';
 import { createTritonSideDecalTexture, createEmblemTexture, createPlateTexture } from '../world/textures.js';
 import { addOemConformalLamp, addOemRoundHeadlamp } from './lamps.js';
 import { V4_LAMP_attachVehicleOverlays } from './lampOverlays.js';
+import {
+    EXTREME_GFX_getVehicleDetailConfig,
+    EXTREME_GFX_applyVehicleQualityToRoot
+} from '../world/extremeGraphics.js';
 
 /* =====================================================================
    BESPOKE SCULPTED MALAYSIAN 3D VEHICLE BUILDER (21 HOMOLOGATED MODELS)
@@ -364,16 +368,17 @@ function computeCreasedNormals(geo, cosThreshold = 0.68) {
  * transverse crown), and return { geo, centerY, centerZ } for explicit Y/Z placement.
  */
 function createCenteredSculptedSection(shape, fullWidth, opts) {
+    const detailCfg = EXTREME_GFX_getVehicleDetailConfig();
     const bevSize = opts.bevelSize !== undefined ? opts.bevelSize : 0.038;
     const bevThick = opts.bevelThickness !== undefined ? opts.bevelThickness : 0.038;
     const depth = Math.max(0.06, fullWidth - bevThick * 2);
     const geo = new THREE.ExtrudeGeometry(shape, {
         depth,
         bevelEnabled: true,
-        bevelSegments: opts.bevelSegments || 4,
+        bevelSegments: opts.bevelSegments || detailCfg.bevelSegments || 4,
         bevelSize: bevSize,
         bevelThickness: bevThick,
-        curveSegments: 16
+        curveSegments: detailCfg.curveSegments || 16
     });
 
     // Capture original 2D profile center (Shape X -> World Z, Shape Y -> World Y), then .center()!
@@ -385,7 +390,7 @@ function createCenteredSculptedSection(shape, fullWidth, opts) {
     geo.center();
     geo.rotateY(-Math.PI / 2);
 
-    subdivideLongTriangles(geo, opts.maxEdge || 0.22, opts.subdivPasses || 5);
+    subdivideLongTriangles(geo, opts.maxEdge || detailCfg.maxEdge || 0.22, opts.subdivPasses || detailCfg.subdivPasses || 5);
 
     const {
         beltY, roofY, groundY, noseZ, tailZ,
@@ -498,14 +503,15 @@ function createCurvedBevelPanelGeo(w, h, thickness = 0.026, cornerR = 0.022, cur
         shape.holes.push(hole);
     }
 
+    const detailCfg = EXTREME_GFX_getVehicleDetailConfig();
     const bev = Math.min(0.007, thickness * 0.28);
     const geo = new THREE.ExtrudeGeometry(shape, {
         depth: Math.max(0.006, thickness - bev * 2),
         bevelEnabled: true,
-        bevelSegments: 2,
+        bevelSegments: detailCfg.tier >= 2 ? 3 : 2,
         bevelSize: bev,
         bevelThickness: bev,
-        curveSegments: 10
+        curveSegments: detailCfg.panelCurveSegments || 10
     });
 
     geo.center();
@@ -548,8 +554,9 @@ function createFlushWindshieldGeo(opts) {
     const nz = isRear ? (-dy / len) : (dy / len);
     const ny = dz / len;
 
-    const segX = 12;
-    const segY = 6;
+    const detailCfg = EXTREME_GFX_getVehicleDetailConfig();
+    const segX = detailCfg.windshieldSegX || 12;
+    const segY = detailCfg.windshieldSegY || 6;
     const vertCount = (segX + 1) * (segY + 1);
     const positions = new Float32Array(vertCount * 3);
     const uvs = new Float32Array(vertCount * 2);
@@ -648,7 +655,8 @@ function createGroovedTireGeo(wheelRadius, wheelWidth, rimRadius) {
         new THREE.Vector2(rimRadius, hw * 0.78)
     ];
 
-    const geo = new THREE.LatheGeometry(pts, 28);
+    const detailCfg = EXTREME_GFX_getVehicleDetailConfig();
+    const geo = new THREE.LatheGeometry(pts, detailCfg.tireRadialSegs || 28);
     geo.rotateZ(Math.PI / 2);
     geo.computeVertexNormals();
     return geo;
@@ -2378,6 +2386,8 @@ export function createMalaysianVehicleMesh(spec, isPlayer = false) {
     // =================================================================
     // CONCENTRIC SEMICIRCULAR WHEEL WELLS, LATHEGEOMETRY TIRES & ALLOY RIMS
     // =================================================================
+    const detailCfg = EXTREME_GFX_getVehicleDetailConfig();
+    const rimSegs = detailCfg.rimSegs || 22;
     const rimRadius = wheelRadius * (spec.archetype === 'ute' || spec.archetype === 'offroad_box' ? 0.60 : 0.66);
     const tireGeo = createGroovedTireGeo(wheelRadius, wheelWidth, rimRadius);
 
@@ -2460,10 +2470,20 @@ export function createMalaysianVehicleMesh(spec, isPlayer = false) {
         const pivot = new THREE.Group();
         pivot.position.set(wp.x, wp.y, wp.z);
 
-        const rotor = new THREE.Mesh(new THREE.CylinderGeometry(wheelRadius * 0.56, wheelRadius * 0.56, 0.028, 22), rotorMat);
+        const rotor = new THREE.Mesh(new THREE.CylinderGeometry(wheelRadius * 0.56, wheelRadius * 0.56, 0.028, rimSegs), rotorMat);
         rotor.rotation.z = Math.PI / 2;
         rotor.position.x = wp.side * (wheelWidth * 0.14);
         pivot.add(rotor);
+
+        if (detailCfg.ventedRotors) {
+            const hatBell = new THREE.Mesh(
+                new THREE.CylinderGeometry(wheelRadius * 0.25, wheelRadius * 0.27, 0.036, Math.max(16, rimSegs - 6)),
+                gunmetalMat
+            );
+            hatBell.rotation.z = Math.PI / 2;
+            hatBell.position.x = wp.side * (wheelWidth * 0.155);
+            pivot.add(hatBell);
+        }
 
         const caliper = new THREE.Mesh(new THREE.BoxGeometry(0.062, 0.110, 0.105), caliperMat);
         caliper.position.set(wp.side * (wheelWidth * 0.17), wheelRadius * 0.10, wp.front ? -wheelRadius * 0.34 : wheelRadius * 0.34);
@@ -2476,7 +2496,7 @@ export function createMalaysianVehicleMesh(spec, isPlayer = false) {
         spin.add(tireMesh);
 
         const barrel = new THREE.Mesh(
-            new THREE.CylinderGeometry(rimRadius * 0.96, rimRadius * 0.96, wheelWidth * 0.72, 22, 1, true),
+            new THREE.CylinderGeometry(rimRadius * 0.96, rimRadius * 0.96, wheelWidth * 0.72, rimSegs, 1, true),
             rimDarkMat
         );
         barrel.rotation.z = Math.PI / 2;
@@ -2484,22 +2504,24 @@ export function createMalaysianVehicleMesh(spec, isPlayer = false) {
 
         const outerFaceX = wp.side * (wheelWidth * 0.40);
         const hubFaceX = wp.side * (wheelWidth * 0.28);
-        const rimLip = new THREE.Mesh(new THREE.TorusGeometry(rimRadius * 0.97, 0.017, 8, 26), spokeMat);
+        const rimLip = new THREE.Mesh(new THREE.TorusGeometry(rimRadius * 0.97, 0.017, detailCfg.tier >= 2 ? 10 : 8, Math.max(24, rimSegs + 4)), spokeMat);
         rimLip.rotation.y = Math.PI / 2;
         rimLip.position.x = outerFaceX;
         spin.add(rimLip);
 
-        const hub = new THREE.Mesh(new THREE.CylinderGeometry(rimRadius * 0.26, rimRadius * 0.30, 0.06, 16), rimDarkMat);
+        const hub = new THREE.Mesh(new THREE.CylinderGeometry(rimRadius * 0.26, rimRadius * 0.30, 0.06, Math.max(16, rimSegs - 4)), rimDarkMat);
         hub.rotation.z = Math.PI / 2;
         hub.position.x = hubFaceX;
         spin.add(hub);
 
-        const cap = new THREE.Mesh(new THREE.CylinderGeometry(rimRadius * 0.14, rimRadius * 0.14, 0.03, 14), chromeMat);
+        const cap = new THREE.Mesh(new THREE.CylinderGeometry(rimRadius * 0.14, rimRadius * 0.14, 0.03, Math.max(14, rimSegs - 6)), chromeMat);
         cap.rotation.z = Math.PI / 2;
         cap.position.x = hubFaceX + wp.side * 0.025;
         spin.add(cap);
 
         const spokeMidR = rimRadius * 0.58;
+        const spokeTubSegs = detailCfg.spokeTubularSegs || 6;
+        const spokeRadSegs = detailCfg.spokeRadialSegs || 5;
         for (let s = 0; s < spokeCount; s++) {
             const baseAng = (s / spokeCount) * Math.PI * 2;
             [-0.075, 0.075].forEach(splitOff => {
@@ -2509,7 +2531,7 @@ export function createMalaysianVehicleMesh(spec, isPlayer = false) {
                         [hubFaceX, Math.cos(baseAng) * rimRadius * 0.20, Math.sin(baseAng) * rimRadius * 0.20],
                         [(hubFaceX + outerFaceX) * 0.55, Math.cos(ang) * spokeMidR, Math.sin(ang) * spokeMidR],
                         [outerFaceX, Math.cos(ang) * (rimRadius * 0.94), Math.sin(ang) * (rimRadius * 0.94)]
-                    ], 0.014, 6, 5),
+                    ], 0.014, spokeTubSegs, spokeRadSegs),
                     spokeMat
                 );
                 spin.add(spoke);
@@ -2560,8 +2582,11 @@ export function createMalaysianVehicleMesh(spec, isPlayer = false) {
         bodyRoot: chassisGroup,
         brakeLights,
         headlights,
-        lampOverlayRig
+        lampOverlayRig,
+        vehicleDetailTier: detailCfg.tier
     };
+
+    EXTREME_GFX_applyVehicleQualityToRoot(root, isPlayer, true, null);
 
     return {
         root,

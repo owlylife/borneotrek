@@ -1,4 +1,4 @@
-# BORNEOTREK — Malaysian Off-Road Educational Rally (Version 4.0)
+# BORNEOTREK — Malaysian Off-Road Educational Rally (Version 4.1)
 
 ## Project Root Directory
 `/home/russeljunior/.gemini/antigravity/scratch/borneotrek`
@@ -25,28 +25,29 @@
     │   └── lobbyMusic.js   # Warm <920Hz low-mid procedural Web Audio lobby music loop (LOBBY_MUSIC_*)
     ├── data/
     │   ├── catalog.js      # Track/physics constants, surface zones, srgb() helper & 22-vehicle VEHICLE_CATALOG
-    │   ├── changelog.js    # Version 4.0 -> 3.1 -> 3.0 -> 2.0 -> 1.2 -> 1.0 structured release notes
+    │   ├── changelog.js    # Version 4.1 -> 4.0 -> 3.1 -> 3.0 -> 2.0 -> 1.2 -> 1.0 structured release notes
     │   ├── gatePacks.js    # Mandatory classroom gate packs (Math Jr/Sr, English, BM Sains KSSR, Custom Teacher)
     │   ├── matchmaker.js   # Smart rival matchmaker & Sabah 5-bot animated draft lineup generator
     │   └── stages.js       # 4 Sabah stages (borneo_classic, kundasang_hillclimb, tongod_mud_trail, offroad_forest) & weather presets
     ├── models/
     │   ├── lampOverlays.js # Chassis-attached PNG headlight/taillight/brake/reverse overlay rig (V4_LAMP_*)
     │   ├── lamps.js        # Conformal OEM headlamp & tailbar CanvasTextures across all 22 vehicles
-    │   └── vehicles.js     # Procedural Three.js vehicle builder (ExtrudeGeometry, Lathe tires, DRLs, physical glass)
+    │   └── vehicles.js     # Procedural Three.js vehicle builder (quality-scaled Extrude/Lathe, DRLs, vented rotors)
     ├── net/
     │   └── multiplayer.js  # Firebase RTDB 6-digit rooms, interpolation, rematch & auto-delete lifecycle
     ├── physics/
     │   ├── ghost.js        # Phase 2 Ghost telemetry (~150ms), PB/import storage, Export/Import & 3D holographic actor
     │   └── racer.js        # Racer entity: durability, pothole/obstacle caps, 3x+ Shockwave Overdrive & AI
     ├── styles/
-    │   └── main.css        # v3.0 Flat 0px Metro motorsport CSS (#0b0f17, #f97316, #06b6d4, Barlow Condensed + Inter)
+    │   └── main.css        # Flat 0px Metro motorsport CSS (#0b0f17, #f97316, #06b6d4, Barlow Condensed + Inter)
     ├── ui/
-    │   ├── index.js        # UI controller (single-row dock, Starting Grid switcher, SVG speed arc, MP lobby, settings)
+    │   ├── index.js        # UI controller (Garage, Race Setup, Starting Grid, HUD, EXTREME warning & step-down)
     │   ├── leaderboard.js  # Stage-aware Firestore + localStorage global leaderboard store
-    │   └── templates.js    # Garage, Race Setup SVGs, Starting Grid, HUD, Pause utilities, MP lobby & changelog templates
+    │   └── templates.js    # Garage, Race Setup, Starting Grid, HUD, Settings, EXTREME warning & changelog templates
     └── world/
-        ├── textures.js     # Procedural sRGB surface textures, adaptive gate signs, fuel bottle & 3D repair gear mesh
-        └── track.js        # Stage-aware TrackSystem, weather-driven world builder with dispose(), gates & particles
+        ├── extremeGraphics.js # 5-tier quality profiles (LOW..EXTREME), DPR/pixel-budget & WebGL capability guards (EXTREME_GFX_*)
+        ├── textures.js     # Procedural sRGB surface textures, linear micro-bump/roughness maps, adaptive gate signs & 3D pickups
+        └── track.js        # Stage-aware TrackSystem, multi-tier foliage/boulder builder with dispose(), gates & 640-particle pool
 ```
 
 ---
@@ -93,3 +94,11 @@
 - **Kundasang Uphill Under-Track Seal (`src/world/track.js`, `src/main.js`)**: Continuous opaque 3D roadbed sub-base hull, curvature-clamped full-depth opaque mountain apron down to `y = -6.8 m` below the valley floor, `0.55 m` tucked road-to-shoulder seam overlap, `DoubleSide` surface materials, and bank-aware uphill camera surface clearance.
 - **10% Wrong-Answer Speed Clamp & True Manual Cornering (`src/physics/racer.js`, `src/world/track.js`, `src/ui/`)**: Wrong classroom gate answers drop forward speed to `speed * 0.10` with a `1.5s` reduced-throttle & nitro-lockout `STALL` window (`tabular-nums` HUD readout, zero reverse-gear glitches); normal manual driving removes implicit spline corner auto-turning, wall-repulsion bounce, and centerline stuck-glide while keeping explicit `Auto-Drive` (`Auto: OFF` default) manual-only.
 - **Procedural Web Audio Lobby Music (`src/audio/lobbyMusic.js`, `src/audio/index.js`, `src/ui/`)**: Zero-asset `LOBBY_MUSIC_*` warm low-mid pad & mellow arpeggio synth loop with auto-unlock on first user gesture, automatic fade-out when racing starts, and flat Metro Garage/Settings mute & volume persistence in `localStorage`.
+
+### 10. Version 4.0 — Procedural Cars + Chassis-Attached PNG Lamp Overlays & `OFF ROAD` Forest Trail
+- **4th Stage `OFF ROAD` (`offroad_forest`) & Super-Rough Gravel (`src/data/stages.js`, `src/world/track.js`, `src/physics/racer.js`)**: 5.0 km Sabah rainforest trail with dynamic `8.4 m`–`15.6 m` corridor widths, grounded mossy boulders, and `offRoadGrip`-scaled `rough_gravel` zones.
+- **Procedural 3D Vehicles + PNG Lamp Overlays (`src/models/vehicles.js`, `src/models/lampOverlays.js`, `assets/lamps/*.png`)**: Full sculpted procedural 3D chassis meshes paired with yaw/pitch/roll-tracked transparent PNG headlight flare/beam and taillight/brake/reverse overlays.
+
+### 11. Version 4.1 — `EXTREME` & `ULTRA` Graphics Presets, Flat Metro Warning Strip & Guarded GPU Ceilings
+- **5-Tier Quality Selector & Pre-Activation Metro Warning (`src/world/extremeGraphics.js`, `src/ui/`)**: `LOW` / `MEDIUM` / `HIGH` / `ULTRA` / `EXTREME` presets in both Settings and Race Setup (`localStorage` persisted once confirmed), gated by a compact non-blocking flat `0px` Metro warning strip (`#extreme-gfx-warning`) with **Cancel** and **Activate EXTREME**, plus one-click step-down controls back to `ULTRA` or `HIGH` in Settings, Race Setup, Pause, and low-FPS HUD.
+- **Maxed Visual Ceilings & Context Safety (`EXTREME_GFX_*`)**: `6,800 m` draw distance, `4096 px` wide-frustum soft shadows, procedural micro-bump & specular roughness terrain maps, multi-tier emergent rainforest crowns, tropical understory ferns, high-subdivision mossy boulders & crushed-shale cobbles across all 4 tracks (especially `OFF ROAD`), finer procedural vehicle subdivision with vented brake rotor hats, and 640-particle multi-plume pools—clamped against hardware DPR/pixel-budget/texture-unit limits with graceful WebGL context-loss step-down recovery.

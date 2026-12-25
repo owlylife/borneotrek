@@ -1,11 +1,48 @@
 // Flat-IIFE safe release changelog data (newest first)
 export const CHANGELOG_RELEASES = [
     {
+        version: '4.1',
+        tag: 'VERSION 4.1',
+        date: '2026-12-25',
+        title: 'EXTREME & ULTRA GRAPHICS PRESETS, METRO WARNING STRIP & MAXED BIOME CEILINGS',
+        badge: 'LATEST',
+        accent: '#f97316',
+        summary: 'Version 4.1 introduces a 5-tier graphics preset system (LOW / MEDIUM / HIGH / ULTRA / EXTREME) across Settings and Race Setup with a compact non-blocking flat Metro pre-activation warning for EXTREME, quick one-click step-down back to ULTRA or HIGH, maxed draw distance, shadows, terrain micro-textures, procedural vehicle subdivision, 640-particle plumes, and lush multi-tier Sabah rainforest foliage & boulders (especially on OFF ROAD) guarded for GPU and WebGL context safety.',
+        sections: [
+            {
+                kind: 'Added',
+                items: [
+                    {
+                        lead: '5-Tier Graphics Quality Selector (LOW / MEDIUM / HIGH / ULTRA / EXTREME)',
+                        text: 'Expanded graphics quality selection in both Settings (#settings-overlay) and Race Setup (#race-setting-overlay) with ULTRA and EXTREME presets, persisting confirmed presets cleanly in localStorage.'
+                    },
+                    {
+                        lead: 'Subtle Flat Metro Pre-Activation Warning & One-Click Step-Down',
+                        text: 'Added a compact, non-blocking flat 0px Metro warning strip (#extreme-gfx-warning) before activating EXTREME with Cancel and Activate EXTREME actions, plus one-click step-down buttons back to ULTRA or HIGH in Settings, Race Setup, Pause, and an automatic low-FPS HUD strip.'
+                    },
+                    {
+                        lead: 'Maxed Biome Foliage, Boulders, Terrain Micro-Textures & Vehicle Detail (EXTREME_GFX_*)',
+                        text: 'Pushed visual ceilings up to 6,800m draw distance, wide-frustum 4096px soft shadows, procedural linear micro-bump & specular roughness terrain maps, multi-tier emergent rainforest crowns, tropical understory ferns, high-subdivision mossy outcrop boulders & crushed-shale cobbles across all 4 tracks (especially OFF ROAD), finer procedural vehicle sculpting with vented brake rotor hats, and 640-particle multi-plume pools.'
+                    }
+                ]
+            },
+            {
+                kind: 'Improved',
+                items: [
+                    {
+                        lead: 'Guarded DPR, Texture-Unit & WebGL Context-Loss Recovery',
+                        text: 'Clamped DPR against device renderbuffer dimensions and 4K framebuffer pixel budgets, guarded micro-bump/roughness maps against fragment texture-unit limits, and added automatic graceful step-down recovery on WebGL context loss or render exceptions.'
+                    }
+                ]
+            }
+        ]
+    },
+    {
         version: '4.0',
         tag: 'VERSION 4.0',
         date: '2026-12-25',
         title: 'PROCEDURAL VEHICLES + PNG LAMP OVERLAYS & OFF ROAD SABAH FOREST TRAIL',
-        badge: 'LATEST',
+        badge: 'STABLE',
         accent: '#22c55e',
         summary: 'Version 4.0 scraps the experimental Nano Banana cutout car sprites in favor of full procedural 3D chassis vehicles with chassis-attached PNG headlight & taillight overlays, and introduces a 4th stage: OFF ROAD (Borneo Off-Road Trail) with a dense Sabah rainforest biome, dynamic trail widths, boulders, and offRoadGrip-scaled super-rough gravel.',
         sections: [

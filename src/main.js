@@ -10,6 +10,15 @@ import {
 import { multiplayerSession } from './net/multiplayer.js';
 import { audio } from './audio/index.js';
 import { setMaxTextureAnisotropy } from './world/textures.js';
+import {
+    EXTREME_GFX_normalizeQuality,
+    EXTREME_GFX_getProfile,
+    EXTREME_GFX_probeCapabilities,
+    EXTREME_GFX_computeSafeDpr,
+    EXTREME_GFX_setActiveQuality,
+    EXTREME_GFX_getVehicleDetailConfig,
+    EXTREME_GFX_applyVehicleQualityToRoot
+} from './world/extremeGraphics.js';
 import { V4_LAMP_updateOverlayRig } from './models/lampOverlays.js';
 import { TrackSystem, buildBorneoWorld, MathGateSystem, ParticleSystem } from './world/track.js';
 import { Racer } from './physics/racer.js';
@@ -403,6 +412,8 @@ function bootBorneoTrek() {
     let fpsAccumMs = 0;
     let fpsFrames = 0;
     let fpsSmoothed = 60;
+    let extremeLowFpsAccumSec = 0;
+    let degradeOnContextRestore = false;
 
     const camPosSmooth = new THREE.Vector3();
     const camLookSmooth = new THREE.Vector3();
@@ -414,7 +425,7 @@ function bootBorneoTrek() {
         speed: 1.2 + Math.random() * 1.8
     }));
 
-    const rainDrops = Array.from({ length: 120 }, () => ({
+    const rainDrops = Array.from({ length: 200 }, () => ({
         x: Math.random() * 1.2,
         y: Math.random(),
         len: 16 + Math.random() * 22,
@@ -832,7 +843,7 @@ function bootBorneoTrek() {
 
     let track = new TrackSystem(currentStageCfg);
     let worldFeatures = buildBorneoWorld(scene, track, currentStageCfg, currentWeatherCfg);
-    const particles = new ParticleSystem(scene, 320);
+    const particles = new ParticleSystem(scene, 640);
     const mathGates = new MathGateSystem(scene, track, lifecycleHooks);
 
     function applyWeatherLighting(weatherCfg) {
@@ -857,16 +868,27 @@ function bootBorneoTrek() {
 
     function applyAllSettings(settings = {}) {
         const prevSound = activeSettings.soundEnabled;
+        const prevDetailTier = EXTREME_GFX_getVehicleDetailConfig().tier;
         activeSettings = {
             ...activeSettings,
             ...(settings && typeof settings === 'object' ? settings : {})
         };
+        activeSettings.quality = EXTREME_GFX_normalizeQuality(activeSettings.quality, 'medium');
         activeSettings.soundEnabled = Boolean(activeSettings.soundEnabled);
         activeSettings.autoGas = settings.autoGas !== undefined ? Boolean(settings.autoGas) : Boolean(activeSettings.autoGas);
         activeSettings.shadows = Boolean(activeSettings.shadows);
         activeSettings.showFps = Boolean(activeSettings.showFps);
         autoGas = activeSettings.autoGas;
         syncCombinedInput();
+
+        EXTREME_GFX_setActiveQuality(activeSettings.quality);
+        const nextDetailTier = EXTREME_GFX_getVehicleDetailConfig().tier;
+        if (activeSettings.quality !== 'extreme') {
+            extremeLowFpsAccumSec = 0;
+            if (typeof ui.setExtremeLowFpsHint === 'function') {
+                ui.setExtremeLowFpsHint(false);
+            }
+        }
 
         if (typeof audio.applyAudioSettings === 'function') {
             audio.applyAudioSettings({
@@ -882,6 +904,8 @@ function bootBorneoTrek() {
             particles.setQuality(activeSettings.quality);
         }
 
+        const vpNow = getSafeViewportSize();
+        const caps = EXTREME_GFX_probeCapabilities(renderer, isTouchDevice());
         if (worldFeatures && typeof worldFeatures.applyGraphicsSettings === 'function') {
             const gfxResult = worldFeatures.applyGraphicsSettings(activeSettings, {
                 renderer,
@@ -890,10 +914,29 @@ function bootBorneoTrek() {
                 hemiLight,
                 sunLight,
                 fillLight,
-                isTouch: isTouchDevice()
+                isTouch: isTouchDevice(),
+                viewportWidth: vpNow.width,
+                viewportHeight: vpNow.height
             });
             if (gfxResult && Number.isFinite(gfxResult.dprCap)) {
                 activeDprCap = gfxResult.dprCap;
+            }
+        }
+
+        if (gameState === 'MENU' && prevDetailTier !== nextDetailTier && racers.length > 0) {
+            rebuildRacers(currentBotEntries);
+        } else {
+            for (let i = 0; i < racers.length; i++) {
+                const r = racers[i];
+                if (r && r.visual && r.visual.root) {
+                    EXTREME_GFX_applyVehicleQualityToRoot(
+                        r.visual.root,
+                        Boolean(r.isPlayer),
+                        activeSettings.shadows,
+                        activeSettings.quality,
+                        caps.maxAnisotropy
+                    );
+                }
             }
         }
 
@@ -1224,10 +1267,8 @@ function bootBorneoTrek() {
         fxCtx.clearRect(0, 0, w, h);
 
         if (currentWeatherCfg && currentWeatherCfg.rainEnabled) {
-            const rainScale = activeSettings.quality === 'low'
-                ? 0.40
-                : (activeSettings.quality === 'high' ? 1.0 : 0.75);
-            const dropCount = Math.round(rainDrops.length * rainScale);
+            const rainProf = EXTREME_GFX_getProfile(activeSettings.quality);
+            const dropCount = Math.min(rainDrops.length, Math.round(120 * rainProf.rainScale));
             fxCtx.lineCap = 'round';
             fxCtx.lineWidth = 1.2;
             for (let i = 0; i < dropCount; i++) {
@@ -2046,32 +2087,46 @@ function bootBorneoTrek() {
         camera.lookAt(camLookSmooth);
     }
 
+    function degradeExtremeGraphicsOnError(reason = 'GPU limit reached — stepped down to HIGH') {
+        const curQ = EXTREME_GFX_normalizeQuality(activeSettings.quality, 'medium');
+        const fallbackQ = (curQ === 'extreme' || curQ === 'ultra') ? 'high' : 'low';
+        if (typeof ui.forceStepDownQuality === 'function') {
+            ui.forceStepDownQuality(fallbackQ, reason);
+        } else {
+            applyAllSettings({ ...activeSettings, quality: fallbackQ, shadows: fallbackQ !== 'low' });
+        }
+    }
+
     function renderSceneSafely() {
         if (webglContextLost) return;
-        if (!firstFrameChecked) {
-            try {
-                renderer.render(scene, camera);
-                firstFrameChecked = true;
-            } catch (_) {
-                firstFrameChecked = true;
+        try {
+            renderer.render(scene, camera);
+            firstFrameChecked = true;
+        } catch (_) {
+            firstFrameChecked = true;
+            if (activeSettings.quality === 'extreme' || activeSettings.quality === 'ultra') {
+                degradeExtremeGraphicsOnError('Render error under high ceiling — stepped down to HIGH');
+            } else {
                 scene.environment = null;
                 renderer.shadowMap.enabled = false;
                 sunLight.castShadow = false;
-                scene.traverse(obj => {
-                    if (obj.material) {
-                        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-                        for (let i = 0; i < mats.length; i++) {
-                            if (mats[i]) mats[i].needsUpdate = true;
+            }
+            scene.traverse(obj => {
+                if (obj.material) {
+                    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+                    for (let i = 0; i < mats.length; i++) {
+                        if (mats[i]) {
+                            mats[i].bumpMap = null;
+                            mats[i].roughnessMap = null;
+                            mats[i].needsUpdate = true;
                         }
                     }
-                });
-                try {
-                    renderer.render(scene, camera);
-                } catch (_err) {}
-            }
-            return;
+                }
+            });
+            try {
+                renderer.render(scene, camera);
+            } catch (_err) {}
         }
-        renderer.render(scene, camera);
     }
 
     let lastFrameTime = performance.now();
@@ -2084,7 +2139,8 @@ function bootBorneoTrek() {
         const dt = Math.min(0.033, Math.max(0.001, rawFrameMs * 0.001));
         lastFrameTime = now;
 
-        if (activeSettings.showFps && typeof ui.updateFps === 'function') {
+        const trackFps = activeSettings.showFps || activeSettings.quality === 'extreme';
+        if (trackFps) {
             if (rawFrameMs < 1000) {
                 fpsAccumMs += rawFrameMs;
                 fpsFrames++;
@@ -2092,7 +2148,22 @@ function bootBorneoTrek() {
             if (fpsAccumMs >= 250 && fpsFrames > 0) {
                 const instantFps = (fpsFrames * 1000) / fpsAccumMs;
                 fpsSmoothed = fpsSmoothed * 0.35 + instantFps * 0.65;
-                ui.updateFps(Math.round(fpsSmoothed));
+                if (activeSettings.showFps && typeof ui.updateFps === 'function') {
+                    ui.updateFps(Math.round(fpsSmoothed));
+                }
+                if (activeSettings.quality === 'extreme' && gameState === 'RACING' && !orientationBlocked) {
+                    if (fpsSmoothed < 32) {
+                        extremeLowFpsAccumSec += fpsAccumMs * 0.001;
+                        if (extremeLowFpsAccumSec >= 1.75 && typeof ui.setExtremeLowFpsHint === 'function') {
+                            ui.setExtremeLowFpsHint(true);
+                        }
+                    } else if (fpsSmoothed > 44 && extremeLowFpsAccumSec > 0) {
+                        extremeLowFpsAccumSec = 0;
+                        if (typeof ui.setExtremeLowFpsHint === 'function') {
+                            ui.setExtremeLowFpsHint(false);
+                        }
+                    }
+                }
                 fpsAccumMs = 0;
                 fpsFrames = 0;
             }
@@ -2375,6 +2446,7 @@ function bootBorneoTrek() {
         }
 
         // Update chassis-attached PNG headlight & taillight overlays (yaw, pitch, roll, weather, braking, reverse)
+        const lampProf = EXTREME_GFX_getProfile(activeSettings.quality);
         for (let i = 0; i < racers.length; i++) {
             const r = racers[i];
             if (!r || !r.visual || !r.visual.root || !r.visual.root.userData) continue;
@@ -2388,6 +2460,7 @@ function bootBorneoTrek() {
                 braking,
                 reversing,
                 wrecked: r.isWrecked,
+                beamReachMult: lampProf.lampBeamReachMult,
                 dt
             });
         }
@@ -2401,7 +2474,8 @@ function bootBorneoTrek() {
         isHandlingResize = true;
         try {
             const { width: w, height: h } = getSafeViewportSize();
-            renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, activeDprCap));
+            activeDprCap = EXTREME_GFX_computeSafeDpr(activeSettings.quality, w, h, renderer, isTouchDevice());
+            renderer.setPixelRatio(activeDprCap);
             camera.aspect = w / h;
             camera.updateProjectionMatrix();
             renderer.setSize(w, h, false);
@@ -2451,15 +2525,24 @@ function bootBorneoTrek() {
     gameCanvas.addEventListener('webglcontextlost', e => {
         e.preventDefault();
         webglContextLost = true;
+        if (activeSettings.quality === 'extreme' || activeSettings.quality === 'ultra') {
+            degradeOnContextRestore = true;
+        }
     });
     gameCanvas.addEventListener('webglcontextrestored', () => {
         const touchNow = isTouchDevice();
         renderer.outputEncoding = THREE.sRGBEncoding;
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
         renderer.toneMappingExposure = 1.14;
+        if (degradeOnContextRestore) {
+            degradeOnContextRestore = false;
+            degradeExtremeGraphicsOnError('WebGL context restored — stepped down to HIGH');
+        }
         renderer.shadowMap.enabled = Boolean(activeSettings.shadows);
         renderer.shadowMap.type = touchNow ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, activeDprCap));
+        const vpRestored = getSafeViewportSize();
+        activeDprCap = EXTREME_GFX_computeSafeDpr(activeSettings.quality, vpRestored.width, vpRestored.height, renderer, touchNow);
+        renderer.setPixelRatio(activeDprCap);
         webglContextLost = false;
         firstFrameChecked = false;
         scene.traverse(obj => {
@@ -2469,6 +2552,9 @@ function bootBorneoTrek() {
                     const m = mats[i];
                     if (!m) continue;
                     if (m.map) m.map.needsUpdate = true;
+                    if (m.bumpMap) m.bumpMap.needsUpdate = true;
+                    if (m.roughnessMap) m.roughnessMap.needsUpdate = true;
+                    if (m.alphaMap) m.alphaMap.needsUpdate = true;
                     if (m.envMap) m.envMap.needsUpdate = true;
                     m.needsUpdate = true;
                 }
@@ -2611,6 +2697,10 @@ function bootBorneoTrek() {
         if (e.code === 'KeyM' && !e.repeat) toggleSound();
         if (e.code === 'KeyF' && !e.repeat) toggleFullscreen();
         if (e.code === 'Escape' && !e.repeat) {
+            if (typeof ui.isExtremeWarningOpen === 'function' && ui.isExtremeWarningOpen()) {
+                if (typeof ui.cancelExtremeQualityWarning === 'function') ui.cancelExtremeQualityWarning();
+                return;
+            }
             if (typeof ui.isChangelogOpen === 'function' && ui.isChangelogOpen()) {
                 if (typeof ui.closeChangelog === 'function') ui.closeChangelog();
                 return;

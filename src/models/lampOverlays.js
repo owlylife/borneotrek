@@ -205,9 +205,10 @@ export function V4_LAMP_updateOverlayRig(rig, opts = {}) {
 
     const braking = Boolean(opts.braking);
     const reversing = Boolean(opts.reversing);
+    const beamReach = Number.isFinite(opts.beamReachMult) ? Math.max(0.8, Math.min(1.3, opts.beamReachMult)) : 1.0;
 
-    V4_LAMP_applyListState(rig.frontFlares, preset.flare, 1.0, lerpAlpha);
-    V4_LAMP_applyListState(rig.frontBeams, preset.beam, 1.0, lerpAlpha);
+    V4_LAMP_applyListState(rig.frontFlares, Math.min(1.0, preset.flare * (0.96 + (beamReach - 1.0) * 0.35)), 1.0, lerpAlpha);
+    V4_LAMP_applyListState(rig.frontBeams, Math.min(0.85, preset.beam * beamReach), beamReach, lerpAlpha);
     V4_LAMP_applyListState(rig.tailGlows, braking ? Math.min(1.0, preset.tail + 0.16) : preset.tail, braking ? 1.08 : 1.0, lerpAlpha);
     V4_LAMP_applyListState(rig.brakeFlares, braking ? 0.96 : 0.0, braking ? 1.24 : 0.92, lerpAlpha);
     V4_LAMP_applyListState(rig.reverseFlares, reversing ? 0.94 : 0.0, reversing ? 1.12 : 0.85, lerpAlpha);

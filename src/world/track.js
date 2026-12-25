@@ -21,6 +21,15 @@ import {
     EDGE_BLEND_createVergeSeamTexture,
     EDGE_BLEND_createOuterFeatherAlphaTexture
 } from './textures.js';
+import {
+    EXTREME_GFX_normalizeQuality,
+    EXTREME_GFX_getProfile,
+    EXTREME_GFX_probeCapabilities,
+    EXTREME_GFX_computeSafeDpr,
+    EXTREME_GFX_resolveSafeShadowSize,
+    EXTREME_GFX_createMicroReliefTexture,
+    EXTREME_GFX_createMicroRoughnessTexture
+} from './extremeGraphics.js';
 import { audio } from '../audio/index.js';
 import { ui } from '../ui/index.js';
 import {
@@ -30,6 +39,57 @@ import {
     GATE_WRONG_SPEED_MULT,
     GATE_WRONG_STALL_DURATION_S
 } from '../physics/racer.js';
+
+function EXTREME_GFX_buildTropicalFernGeo() {
+    const positions = [];
+    const normals = [];
+    const uvs = [];
+    const indices = [];
+    const frondCount = 7;
+
+    for (let f = 0; f < frondCount; f++) {
+        const yaw = (f / frondCount) * Math.PI * 2 + (f % 2) * 0.16;
+        const cosY = Math.cos(yaw);
+        const sinY = Math.sin(yaw);
+        const len = 1.65 + (f % 3) * 0.28;
+        const halfW = 0.24 + (f % 2) * 0.05;
+        const archH = 0.78 + (f % 3) * 0.14;
+        const segs = 3;
+        const baseVert = positions.length / 3;
+
+        for (let s = 0; s <= segs; s++) {
+            const t = s / segs;
+            const r = 0.08 + t * len;
+            const y = Math.sin(t * Math.PI * 0.82) * archH - t * t * 0.22;
+            const w = halfW * Math.sin(Math.max(0.12, t) * Math.PI * 0.88);
+            const lx = cosY * r - sinY * w;
+            const lz = sinY * r + cosY * w;
+            const rx = cosY * r + sinY * w;
+            const rz = sinY * r - cosY * w;
+
+            positions.push(lx, y, lz, rx, y, rz);
+            normals.push(0, 1, 0, 0, 1, 0);
+            uvs.push(0, t, 1, t);
+        }
+
+        for (let s = 0; s < segs; s++) {
+            const a = baseVert + s * 2;
+            const b = a + 1;
+            const c = a + 2;
+            const d = a + 3;
+            indices.push(a, b, c, b, d, c);
+        }
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+    geo.computeBoundingSphere();
+    return geo;
+}
 
 function V4_OFFROAD_evalHalfWidth(stageCfg, frac) {
     if (!stageCfg || !stageCfg.dynamicWidth || !Array.isArray(stageCfg.widthKnots) || stageCfg.widthKnots.length < 2) {
@@ -560,6 +620,23 @@ export function buildBorneoWorld(scene, track, stageConfig = null, weatherConfig
     }
 
     // High-res Multi-Surface Materials (vivid sRGB textures, DoubleSide to prevent low-angle backface culling on steep climbs)
+    const microBumpMaps = {
+        asphalt:      EXTREME_GFX_createMicroReliefTexture('asphalt'),
+        dirt:         EXTREME_GFX_createMicroReliefTexture('dirt'),
+        gravel:       EXTREME_GFX_createMicroReliefTexture('gravel'),
+        rough_gravel: EXTREME_GFX_createMicroReliefTexture('rough_gravel'),
+        rock:         EXTREME_GFX_createMicroReliefTexture('rock')
+    };
+    const microRoughMaps = {
+        asphalt:      EXTREME_GFX_createMicroRoughnessTexture('asphalt'),
+        dirt:         EXTREME_GFX_createMicroRoughnessTexture('dirt'),
+        rough_gravel: EXTREME_GFX_createMicroRoughnessTexture('rough_gravel')
+    };
+    const ownedExtraTextures = [
+        ...Object.values(microBumpMaps),
+        ...Object.values(microRoughMaps)
+    ].filter(Boolean);
+
     const surfMaterials = {
         asphalt:      new THREE.MeshStandardMaterial({ map: createPotholeAsphaltTexture(),      vertexColors: true, roughness: 0.76, metalness: 0.12, side: THREE.DoubleSide }),
         dirt:         new THREE.MeshStandardMaterial({ map: createDirtTexture(),                roughness: 0.90, metalness: 0.04, side: THREE.DoubleSide }),
@@ -1231,34 +1308,43 @@ export function buildBorneoWorld(scene, track, stageConfig = null, weatherConfig
 
     const isForestBiome = Boolean(stageCfg && stageCfg.isForestBiome);
     const treeDensity = (stageCfg && Number.isFinite(stageCfg.treeDensity)) ? stageCfg.treeDensity : 1.0;
-    const treeCount = Math.max(200, Math.round(680 * treeDensity));
+    const baseTreeTarget = Math.max(200, Math.round(680 * treeDensity));
+    const maxTreeAlloc = Math.max(baseTreeTarget, Math.round(baseTreeTarget * (isForestBiome ? 1.88 : 1.72)));
     const barkTex = createBarkTexture();
     const trunkInst = new THREE.InstancedMesh(
         new THREE.CylinderGeometry(0.42, 0.80, 12.4, 12),
         new THREE.MeshStandardMaterial({ map: barkTex, color: srgb(0x8c5830), roughness: 0.92 }),
-        treeCount
+        maxTreeAlloc
     );
     const canopy1Inst = new THREE.InstancedMesh(
         makeOrganicSphereGeo(4.8, 2, 0.14),
         new THREE.MeshStandardMaterial({ color: srgb(0xffffff), roughness: 0.74, metalness: 0.04 }),
-        treeCount
+        maxTreeAlloc
     );
     const canopy2Inst = new THREE.InstancedMesh(
         makeOrganicSphereGeo(3.4, 2, 0.16),
         new THREE.MeshStandardMaterial({ color: srgb(0xffffff), roughness: 0.70, metalness: 0.04 }),
-        treeCount
+        maxTreeAlloc
+    );
+    const maxEmergentAlloc = Math.max(120, Math.ceil(maxTreeAlloc * 0.55));
+    const emergentCrownInst = new THREE.InstancedMesh(
+        makeOrganicSphereGeo(6.1, 2, 0.15),
+        new THREE.MeshStandardMaterial({ color: srgb(0xffffff), roughness: 0.68, metalness: 0.04 }),
+        maxEmergentAlloc
     );
     trunkInst.castShadow = true;
     canopy1Inst.castShadow = true;
 
     const vividTreeGreens1 = [0x15803d, 0x16a34a, 0x059669, 0x166534, 0x1d8a3f];
     const vividTreeGreens2 = [0x22c55e, 0x4ade80, 0x10b981, 0x34d399, 0x65a30d];
+    const emergentGreens = [0x16a34a, 0x15803d, 0x22c55e, 0x0d9488, 0x4d7c0f];
 
     const dummy = new THREE.Object3D();
     let tIdx = 0;
+    let emIdx = 0;
     const treePassCount = isForestBiome ? 2 : 1;
-    for (let pass = 0; pass < treePassCount && tIdx < treeCount; pass++) {
-        for (let i = 0; i < TRACK_SAMPLES && tIdx < treeCount; i++) {
+    for (let pass = 0; pass < treePassCount && tIdx < baseTreeTarget; pass++) {
+        for (let i = 0; i < TRACK_SAMPLES && tIdx < baseTreeTarget; i++) {
             if (!isForestBiome && i % 3 === 1) continue;
             const f = track.frames[i];
             const hw = f.halfWidth || HALF_ROAD;
@@ -1293,23 +1379,135 @@ export function buildBorneoWorld(scene, track, stageConfig = null, weatherConfig
             canopy2Inst.setMatrixAt(tIdx, dummy.matrix);
             canopy2Inst.setColorAt(tIdx, srgb(vividTreeGreens2[(tIdx * 3) % vividTreeGreens2.length]));
 
+            if (emIdx < maxEmergentAlloc && sc >= 1.05 && (tIdx % 2 === 0)) {
+                dummy.position.set(base.x - 0.9 * sc, groundY + 16.9 * sc - 1.2, base.z + 0.8 * sc);
+                dummy.scale.set(sc * 1.08, sc * 0.82, sc * 1.08);
+                dummy.updateMatrix();
+                emergentCrownInst.setMatrixAt(emIdx, dummy.matrix);
+                emergentCrownInst.setColorAt(emIdx, srgb(emergentGreens[emIdx % emergentGreens.length]));
+                emIdx++;
+            }
+
             registerObstacle(base.x, base.z, 0.80 * sc + 0.14, 'tree');
             tIdx++;
         }
     }
-    finalizeInstancedMesh(trunkInst, tIdx);
-    finalizeInstancedMesh(canopy1Inst, tIdx);
-    finalizeInstancedMesh(canopy2Inst, tIdx);
-    world.add(trunkInst, canopy1Inst, canopy2Inst);
+    const baseTreePlacedCount = tIdx;
+
+    // Extended ULTRA / EXTREME deep-forest & ridge-line canopy trees (visual-only beyond shoulder corridor for multiplayer parity)
+    const extraTreePasses = isForestBiome ? 3 : 2;
+    for (let ePass = 0; ePass < extraTreePasses && tIdx < maxTreeAlloc; ePass++) {
+        for (let i = 0; i < TRACK_SAMPLES && tIdx < maxTreeAlloc; i++) {
+            if (!isForestBiome && (i + ePass) % 2 !== 0) continue;
+            const f = track.frames[i];
+            const hw = f.halfWidth || HALF_ROAD;
+            const side = ((i + ePass * 3) % 2 === 0) ? 1 : -1;
+            const isRiver = f.surface.type === 'river';
+            const bandBase = isRiver
+                ? 28
+                : (isForestBiome ? (7.4 + ePass * 11.5) : (12.0 + ePass * 14.0));
+            const dist = hw + bandBase + Math.random() * (isForestBiome ? 38 : 34);
+            const sc = isForestBiome ? (1.02 + Math.random() * 1.48) : (0.94 + Math.random() * 1.28);
+            const jitterAlong = (Math.random() - 0.5) * 4.5;
+            const base = f.pos.clone()
+                .addScaledVector(f.right, side * dist)
+                .addScaledVector(f.tangent, jitterAlong);
+
+            const minClear = hw + (isForestBiome ? 6.4 : 8.2) + 0.85 * sc;
+            if (minTrackDistSq(base.x, base.z) < minClear * minClear) continue;
+
+            const groundY = base.y + getVergeDropAt(dist, hw);
+            dummy.position.set(base.x, groundY + 4.6 * sc - 1.2, base.z);
+            dummy.rotation.set(0, Math.random() * Math.PI * 2, (Math.random() - 0.5) * 0.07);
+            dummy.scale.set(sc, sc, sc);
+            dummy.updateMatrix();
+            trunkInst.setMatrixAt(tIdx, dummy.matrix);
+
+            dummy.position.set(base.x, groundY + 11.2 * sc - 1.2, base.z);
+            dummy.updateMatrix();
+            canopy1Inst.setMatrixAt(tIdx, dummy.matrix);
+            canopy1Inst.setColorAt(tIdx, srgb(vividTreeGreens1[tIdx % vividTreeGreens1.length]));
+
+            dummy.position.set(base.x + 1.5 * sc, groundY + 14.0 * sc - 1.2, base.z - 1.2 * sc);
+            dummy.updateMatrix();
+            canopy2Inst.setMatrixAt(tIdx, dummy.matrix);
+            canopy2Inst.setColorAt(tIdx, srgb(vividTreeGreens2[(tIdx * 3) % vividTreeGreens2.length]));
+
+            if (emIdx < maxEmergentAlloc && (isForestBiome || ePass > 0 || tIdx % 2 === 0)) {
+                dummy.position.set(base.x - 1.0 * sc, groundY + 17.1 * sc - 1.2, base.z + 0.9 * sc);
+                dummy.scale.set(sc * 1.12, sc * 0.84, sc * 1.12);
+                dummy.updateMatrix();
+                emergentCrownInst.setMatrixAt(emIdx, dummy.matrix);
+                emergentCrownInst.setColorAt(emIdx, srgb(emergentGreens[emIdx % emergentGreens.length]));
+                emIdx++;
+            }
+            tIdx++;
+        }
+    }
+    const maxTreePlacedCount = tIdx;
+    const maxEmergentPlacedCount = emIdx;
+
+    finalizeInstancedMesh(trunkInst, maxTreePlacedCount);
+    finalizeInstancedMesh(canopy1Inst, maxTreePlacedCount);
+    finalizeInstancedMesh(canopy2Inst, maxTreePlacedCount);
+    finalizeInstancedMesh(emergentCrownInst, maxEmergentPlacedCount);
+    world.add(trunkInst, canopy1Inst, canopy2Inst, emergentCrownInst);
+
+    // F1b. TROPICAL RAINFOREST UNDERSTORY FERNS & PALM ROSETTES (SCALED UP TO EXTREME CEILING)
+    const maxFernAlloc = isForestBiome
+        ? 1360
+        : (stageId === 'tongod_mud_trail' ? 860 : (stageId === 'kundasang_hillclimb' ? 580 : 680));
+    const fernInst = new THREE.InstancedMesh(
+        EXTREME_GFX_buildTropicalFernGeo(),
+        new THREE.MeshStandardMaterial({
+            color: srgb(0xffffff),
+            roughness: 0.72,
+            metalness: 0.03,
+            side: THREE.DoubleSide
+        }),
+        maxFernAlloc
+    );
+    fernInst.receiveShadow = true;
+    const fernPalette = [0x22c55e, 0x16a34a, 0x4ade80, 0x15803d, 0x65a30d, 0x10b981];
+    let fnIdx = 0;
+    const fernPasses = isForestBiome ? 3 : 2;
+    for (let fp = 0; fp < fernPasses && fnIdx < maxFernAlloc; fp++) {
+        for (let i = 0; i < TRACK_SAMPLES && fnIdx < maxFernAlloc; i++) {
+            const f = track.frames[i];
+            if (f.surface && f.surface.type === 'river') continue;
+            const hw = f.halfWidth || HALF_ROAD;
+            const side = ((i + fp) % 2 === 0) ? -1 : 1;
+            const dist = hw + (isForestBiome ? 2.3 : 2.8) + fp * 4.2 + Math.random() * (isForestBiome ? 13.5 : 10.5);
+            const p = f.pos.clone()
+                .addScaledVector(f.right, side * dist)
+                .addScaledVector(f.tangent, (Math.random() - 0.5) * 3.8);
+            const minClear = hw + (isForestBiome ? 2.1 : 2.5);
+            if (minTrackDistSq(p.x, p.z) < minClear * minClear) continue;
+
+            const sc = (isForestBiome ? 0.92 : 0.78) + Math.random() * 0.88;
+            const fy = p.y + getVergeDropAt(dist, hw) - 0.06;
+            dummy.position.set(p.x, fy, p.z);
+            dummy.rotation.set((Math.random() - 0.5) * 0.16, Math.random() * Math.PI * 2, (Math.random() - 0.5) * 0.16);
+            dummy.scale.set(sc, sc * (0.85 + Math.random() * 0.35), sc);
+            dummy.updateMatrix();
+            fernInst.setMatrixAt(fnIdx, dummy.matrix);
+            fernInst.setColorAt(fnIdx, srgb(fernPalette[fnIdx % fernPalette.length]));
+            fnIdx++;
+        }
+    }
+    const maxFernPlacedCount = fnIdx;
+    finalizeInstancedMesh(fernInst, maxFernPlacedCount);
+    world.add(fernInst);
 
     // High-Detail Organic Mossy Rainforest Boulders (Instanced + Solid Colliders)
     const rockDensity = (stageCfg && Number.isFinite(stageCfg.rockDensity)) ? stageCfg.rockDensity : 1.0;
     const rockCount = Math.max(0, Math.round(380 * rockDensity));
     const rockStep = rockCount > 580 ? 1 : (rockCount > 380 ? 2 : 3);
     const rockTex = createRockTexture();
+    const rockMat = new THREE.MeshStandardMaterial({ map: rockTex, color: srgb(0x94a3b8), roughness: 0.86, metalness: 0.08 });
     const rockInst = new THREE.InstancedMesh(
         makeOrganicSphereGeo(1.72, 1, 0.18),
-        new THREE.MeshStandardMaterial({ map: rockTex, color: srgb(0x94a3b8), roughness: 0.86, metalness: 0.08 }),
+        rockMat,
         Math.max(1, rockCount)
     );
     rockInst.castShadow = true;
@@ -1341,6 +1539,87 @@ export function buildBorneoWorld(scene, track, stageConfig = null, weatherConfig
     }
     finalizeInstancedMesh(rockInst, rIdx);
     world.add(rockInst);
+
+    // Extended ULTRA / EXTREME High-Subdivision Mossy Outcrop Boulders & Roadside Crushed-Shale Cobbles
+    const maxExtraRockAlloc = isForestBiome ? 900 : Math.max(220, Math.round(420 * rockDensity));
+    const extraRockMat = new THREE.MeshStandardMaterial({ map: rockTex, color: srgb(0xffffff), roughness: 0.85, metalness: 0.08 });
+    const extraRockInst = new THREE.InstancedMesh(
+        makeOrganicSphereGeo(1.94, 2, 0.21),
+        extraRockMat,
+        maxExtraRockAlloc
+    );
+    extraRockInst.receiveShadow = true;
+    const boulderTintPalette = [0x94a3b8, 0x78866b, 0x64748b, 0x849679, 0xa1a1aa];
+    let erIdx = 0;
+    const extraRockPasses = isForestBiome ? 2 : 1;
+    for (let ep = 0; ep < extraRockPasses && erIdx < maxExtraRockAlloc; ep++) {
+        for (let i = 0; i < TRACK_SAMPLES && erIdx < maxExtraRockAlloc; i++) {
+            if (!isForestBiome && ep === 0 && i % 2 === 1) continue;
+            const f = track.frames[i];
+            const hw = f.halfWidth || HALF_ROAD;
+            const side = ((i + ep) % 2 === 0) ? 1 : -1;
+            const sx = 0.85 + Math.random() * 1.65;
+            const sy = 0.70 + Math.random() * 1.35;
+            const sz = 0.85 + Math.random() * 1.65;
+            const dist = hw + (isForestBiome ? 5.6 : 6.2) + ep * 7.5 + Math.random() * (isForestBiome ? 19.0 : 16.0);
+            const p = f.pos.clone()
+                .addScaledVector(f.right, side * dist)
+                .addScaledVector(f.tangent, (Math.random() - 0.5) * 3.2);
+
+            const minOutcropClear = hw + (isForestBiome ? 4.8 : 5.2) + Math.max(sx, sz) * 1.35;
+            if (minTrackDistSq(p.x, p.z) < minOutcropClear * minOutcropClear) continue;
+
+            const gy = p.y + getVergeDropAt(dist, hw);
+            dummy.position.set(p.x, gy - 0.38 * sy, p.z);
+            dummy.rotation.set(Math.random() * 3.1, Math.random() * 3.1, Math.random() * 3.1);
+            dummy.scale.set(sx, sy, sz);
+            dummy.updateMatrix();
+            extraRockInst.setMatrixAt(erIdx, dummy.matrix);
+            extraRockInst.setColorAt(erIdx, srgb(boulderTintPalette[erIdx % boulderTintPalette.length]));
+            erIdx++;
+        }
+    }
+    const maxExtraRockPlacedCount = erIdx;
+    finalizeInstancedMesh(extraRockInst, maxExtraRockPlacedCount);
+    world.add(extraRockInst);
+
+    const maxShaleCobbleAlloc = isForestBiome ? 980 : 480;
+    const shaleCobbleInst = new THREE.InstancedMesh(
+        new THREE.DodecahedronGeometry(0.36, 1),
+        new THREE.MeshStandardMaterial({ color: srgb(0xffffff), roughness: 0.92, metalness: 0.05 }),
+        maxShaleCobbleAlloc
+    );
+    shaleCobbleInst.receiveShadow = true;
+    const shalePalette = [0x78716c, 0x9ca3af, 0x92400e, 0x6b7280, 0xa8a29e, 0x57534e];
+    let scIdx = 0;
+    for (let pass = 0; pass < 2 && scIdx < maxShaleCobbleAlloc; pass++) {
+        for (let i = 0; i < TRACK_SAMPLES && scIdx < maxShaleCobbleAlloc; i++) {
+            const f = track.frames[i];
+            const st = f.surface ? f.surface.type : 'dirt';
+            if (st !== 'rough_gravel' && st !== 'gravel' && st !== 'river' && !(isForestBiome && i % 2 === 0)) {
+                continue;
+            }
+            const hw = f.halfWidth || HALF_ROAD;
+            const side = ((i + pass) % 2 === 0) ? -1 : 1;
+            const lat = hw + 0.85 + Math.random() * 3.9;
+            const p = f.pos.clone()
+                .addScaledVector(f.right, side * lat)
+                .addScaledVector(f.tangent, (Math.random() - 0.5) * 3.4);
+            if (minTrackDistSq(p.x, p.z) < (hw + 0.55) * (hw + 0.55)) continue;
+            const gy = p.y + getVergeDropAt(lat, hw);
+            const cScale = (st === 'rough_gravel' ? 0.85 : 0.65) + Math.random() * 0.95;
+            dummy.position.set(p.x, gy - 0.11 * cScale, p.z);
+            dummy.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
+            dummy.scale.set(cScale * 1.15, cScale * 0.58, cScale);
+            dummy.updateMatrix();
+            shaleCobbleInst.setMatrixAt(scIdx, dummy.matrix);
+            shaleCobbleInst.setColorAt(scIdx, srgb(shalePalette[scIdx % shalePalette.length]));
+            scIdx++;
+        }
+    }
+    const maxShaleCobblePlacedCount = scIdx;
+    finalizeInstancedMesh(shaleCobbleInst, maxShaleCobblePlacedCount);
+    world.add(shaleCobbleInst);
 
     // Glowing Evening Reflective Orange Rally Guide Posts lining corners (deep base embed)
     const postStep = 8;
@@ -1587,16 +1866,17 @@ export function buildBorneoWorld(scene, track, stageConfig = null, weatherConfig
     const fullSpecCount = spIdx;
     let activeSpecCount = fullSpecCount;
     let spectatorsEnabled = true;
+    let spectatorAnimDistSq = 12100;
 
     function updateSpectators(timeSec, focusPos) {
-        if (!spectatorsEnabled || !focusPos || !Number.isFinite(timeSec) || !Number.isFinite(focusPos.x) || !Number.isFinite(focusPos.z) || spectatorClusters.length === 0) return;
+        if (!spectatorsEnabled || spectatorAnimDistSq <= 0 || !focusPos || !Number.isFinite(timeSec) || !Number.isFinite(focusPos.x) || !Number.isFinite(focusPos.z) || spectatorClusters.length === 0) return;
         let touched = false;
         for (let c = 0; c < spectatorClusters.length; c++) {
             const cl = spectatorClusters[c];
             const dx = cl.center.x - focusPos.x;
             const dz = cl.center.z - focusPos.z;
             const distSq = dx * dx + dz * dz;
-            if (distSq > 12100) continue; // > 110m: skip matrix updates
+            if (distSq > spectatorAnimDistSq) continue;
 
             const excited = distSq < 3025 ? 1.55 : 0.75; // Intensify cheer within 55m
             const items = cl.items;
@@ -1699,92 +1979,133 @@ export function buildBorneoWorld(scene, track, stageConfig = null, weatherConfig
     }
 
     const defaultSkyVisible = skyDome.visible;
-    const fullCanopy2Count = tIdx;
+    const allWorldDiffuseTextures = [
+        grassTex,
+        vergeTex,
+        seamTex,
+        barkTex,
+        rockTex,
+        riverWaterTex,
+        bannerTex,
+        surfMaterials.asphalt.map,
+        surfMaterials.dirt.map,
+        surfMaterials.gravel.map,
+        surfMaterials.rough_gravel.map,
+        surfMaterials.river.map,
+        ...ownedExtraTextures
+    ].filter(Boolean);
 
     function applyGraphicsSettings(settings = {}, ctx = {}) {
-        const rawQuality = typeof settings.quality === 'string' ? settings.quality.toLowerCase() : 'medium';
-        const quality = (rawQuality === 'low' || rawQuality === 'medium' || rawQuality === 'high') ? rawQuality : 'medium';
-        const shadowsRequested = settings.shadows !== undefined ? Boolean(settings.shadows) : true;
+        const quality = EXTREME_GFX_normalizeQuality(settings.quality, 'medium');
+        const prof = EXTREME_GFX_getProfile(quality);
+        const shadowsRequested = settings.shadows !== undefined ? Boolean(settings.shadows) : (quality !== 'low');
         const showFps = Boolean(settings.showFps);
 
         const renderer = ctx.renderer || null;
         const camera = ctx.camera || null;
         const targetScene = ctx.scene || scene || null;
         const sunLight = ctx.sunLight || null;
+        const isTouch = Boolean(ctx.isTouch);
+        const caps = EXTREME_GFX_probeCapabilities(renderer, isTouch);
 
-        let dprCap = 1.5;
-        let far = 2400;
-        let fogDensity = weatherFogDensity * 1.08;
-        let shadowSize = 1024;
-        let shadowType = (typeof THREE !== 'undefined' && THREE.PCFShadowMap !== undefined) ? THREE.PCFShadowMap : 1;
+        const dprCap = EXTREME_GFX_computeSafeDpr(
+            quality,
+            ctx.viewportWidth || (typeof window !== 'undefined' ? window.innerWidth : 1280),
+            ctx.viewportHeight || (typeof window !== 'undefined' ? window.innerHeight : 720),
+            renderer,
+            isTouch
+        );
+        const far = prof.drawDistance;
+        const fogDensity = weatherFogDensity * prof.fogMult;
+        const shadowSize = EXTREME_GFX_resolveSafeShadowSize(prof.shadowMapSize, caps, isTouch);
+        const shadowType = prof.softShadows && !isTouch
+            ? ((typeof THREE !== 'undefined' && THREE.PCFSoftShadowMap !== undefined) ? THREE.PCFSoftShadowMap : 2)
+            : ((typeof THREE !== 'undefined' && THREE.PCFShadowMap !== undefined) ? THREE.PCFShadowMap : 1);
 
-        if (quality === 'low') {
-            dprCap = 1.0;
-            far = 1400;
-            fogDensity = weatherFogDensity * 1.48;
-            shadowSize = 512;
-            shadowType = (typeof THREE !== 'undefined' && THREE.PCFShadowMap !== undefined) ? THREE.PCFShadowMap : 1;
+        // 1. Biome foliage, emergent 3rd canopy, tropical ferns, boulders & shale cobble density scaling
+        const desiredTrees = Math.min(
+            maxTreePlacedCount,
+            Math.max(0, Math.round(baseTreePlacedCount * prof.treeRatio))
+        );
+        trunkInst.count = desiredTrees;
+        canopy1Inst.count = desiredTrees;
+        trunkInst.visible = desiredTrees > 0;
+        canopy1Inst.visible = desiredTrees > 0;
 
-            spectatorsEnabled = false;
-            activeSpecCount = 0;
-            specBodyInst.visible = false;
-            specHeadInst.visible = false;
-            specArmInst.visible = false;
+        canopy2Inst.count = prof.canopyTier2 ? desiredTrees : 0;
+        canopy2Inst.visible = Boolean(prof.canopyTier2 && desiredTrees > 0);
 
-            canopy2Inst.visible = false;
-            for (let i = 0; i < canopyTents.length; i++) {
-                canopyTents[i].visible = false;
-            }
-        } else if (quality === 'medium') {
-            dprCap = 1.5;
-            far = 2400;
-            fogDensity = weatherFogDensity * 1.08;
-            shadowSize = 1024;
-            shadowType = (typeof THREE !== 'undefined' && THREE.PCFShadowMap !== undefined) ? THREE.PCFShadowMap : 1;
+        const desiredEmergent = Math.min(maxEmergentPlacedCount, Math.round(maxEmergentPlacedCount * prof.emergentCanopyRatio));
+        emergentCrownInst.count = desiredEmergent;
+        emergentCrownInst.visible = desiredEmergent > 0;
 
-            const medSpecCount = Math.min(fullSpecCount, Math.ceil(fullSpecCount * 0.55));
-            spectatorsEnabled = medSpecCount > 0;
-            activeSpecCount = medSpecCount;
-            specBodyInst.count = medSpecCount;
-            specHeadInst.count = medSpecCount;
-            specArmInst.count = medSpecCount;
-            const specVis = medSpecCount > 0;
-            specBodyInst.visible = specVis;
-            specHeadInst.visible = specVis;
-            specArmInst.visible = specVis;
+        const desiredFerns = Math.min(maxFernPlacedCount, Math.round(maxFernPlacedCount * prof.understoryFernRatio));
+        fernInst.count = desiredFerns;
+        fernInst.visible = desiredFerns > 0;
 
-            canopy2Inst.visible = fullCanopy2Count > 0;
-            for (let i = 0; i < canopyTents.length; i++) {
-                canopyTents[i].visible = true;
-            }
-        } else {
-            dprCap = 2.0;
-            far = 3400;
-            fogDensity = weatherFogDensity * 0.94;
-            shadowSize = 2048;
-            shadowType = (typeof THREE !== 'undefined' && THREE.PCFSoftShadowMap !== undefined) ? THREE.PCFSoftShadowMap : 2;
+        const desiredExtraRocks = Math.min(maxExtraRockPlacedCount, Math.round(maxExtraRockPlacedCount * prof.extraBoulderRatio));
+        extraRockInst.count = desiredExtraRocks;
+        extraRockInst.visible = desiredExtraRocks > 0;
 
-            spectatorsEnabled = fullSpecCount > 0;
-            activeSpecCount = fullSpecCount;
-            specBodyInst.count = fullSpecCount;
-            specHeadInst.count = fullSpecCount;
-            specArmInst.count = fullSpecCount;
-            const specVis = fullSpecCount > 0;
-            specBodyInst.visible = specVis;
-            specHeadInst.visible = specVis;
-            specArmInst.visible = specVis;
+        const desiredCobbles = Math.min(maxShaleCobblePlacedCount, Math.round(maxShaleCobblePlacedCount * prof.gravelCobbleRatio));
+        shaleCobbleInst.count = desiredCobbles;
+        shaleCobbleInst.visible = desiredCobbles > 0;
 
-            canopy2Inst.visible = fullCanopy2Count > 0;
-            for (let i = 0; i < canopyTents.length; i++) {
-                canopyTents[i].visible = true;
+        // 2. Spectators & LOD animation range
+        const specCount = Math.min(fullSpecCount, Math.round(fullSpecCount * prof.spectatorRatio));
+        spectatorsEnabled = specCount > 0;
+        activeSpecCount = specCount;
+        spectatorAnimDistSq = prof.spectatorAnimRangeM * prof.spectatorAnimRangeM;
+        specBodyInst.count = specCount;
+        specHeadInst.count = specCount;
+        specArmInst.count = specCount;
+        const specVis = specCount > 0;
+        specBodyInst.visible = specVis;
+        specHeadInst.visible = specVis;
+        specArmInst.visible = specVis;
+
+        for (let i = 0; i < canopyTents.length; i++) {
+            canopyTents[i].visible = Boolean(prof.tentsVisible);
+        }
+
+        // 3. Gravel & terrain micro-textures + texture anisotropy (guarded against maxTextures limits)
+        const targetAniso = Math.max(1, Math.min(prof.anisotropy, caps.maxAnisotropy));
+        for (let i = 0; i < allWorldDiffuseTextures.length; i++) {
+            const tx = allWorldDiffuseTextures[i];
+            if (tx && tx.anisotropy !== targetAniso) {
+                tx.anisotropy = targetAniso;
+                tx.needsUpdate = true;
             }
         }
 
+        const enableBump = Boolean(caps.canUseMicroMaps && prof.microBumpScale > 0);
+        const enableRough = Boolean(caps.canUseMicroRoughness && prof.microRoughnessEnabled);
+        const applyMicroDetail = (mat, bumpTex, maxBump, roughTex) => {
+            if (!mat) return;
+            const nextBump = enableBump ? (bumpTex || null) : null;
+            const nextRough = enableRough ? (roughTex || null) : null;
+            const mapsChanged = mat.bumpMap !== nextBump || mat.roughnessMap !== nextRough;
+            mat.bumpMap = nextBump;
+            mat.bumpScale = nextBump ? (maxBump * prof.microBumpScale) : 0;
+            mat.roughnessMap = nextRough;
+            if (mapsChanged) {
+                mat.needsUpdate = true;
+            }
+        };
+        applyMicroDetail(surfMaterials.asphalt,      microBumpMaps.asphalt,      0.044, microRoughMaps.asphalt);
+        applyMicroDetail(surfMaterials.dirt,         microBumpMaps.dirt,         0.088, microRoughMaps.dirt);
+        applyMicroDetail(surfMaterials.gravel,       microBumpMaps.gravel,       0.078, null);
+        applyMicroDetail(surfMaterials.rough_gravel, microBumpMaps.rough_gravel, 0.140, microRoughMaps.rough_gravel);
+        applyMicroDetail(rockMat,                    microBumpMaps.rock,         0.095, null);
+        applyMicroDetail(extraRockMat,               microBumpMaps.rock,         0.105, null);
+
         skyDome.visible = defaultSkyVisible;
 
-        if (renderer && typeof renderer.setPixelRatio === 'function') {
-            const devDpr = (typeof window !== 'undefined' && window.devicePixelRatio) ? window.devicePixelRatio : 1;
-            renderer.setPixelRatio(Math.min(devDpr, dprCap));
+        if (renderer) {
+            if (typeof renderer.setPixelRatio === 'function') {
+                renderer.setPixelRatio(dprCap);
+            }
+            renderer.toneMappingExposure = 1.14 + (prof.exposureOffset || 0);
         }
 
         if (camera) {
@@ -1826,25 +2147,52 @@ export function buildBorneoWorld(scene, track, stageConfig = null, weatherConfig
 
         if (sunLight) {
             sunLight.castShadow = shadowsEffective;
-            if (shadowsEffective && sunLight.shadow && sunLight.shadow.mapSize) {
-                const sizeChanged = sunLight.shadow.mapSize.width !== shadowSize || sunLight.shadow.mapSize.height !== shadowSize;
-                if (sizeChanged) {
-                    sunLight.shadow.mapSize.width = shadowSize;
-                    sunLight.shadow.mapSize.height = shadowSize;
-                    if (sunLight.shadow.map) {
-                        if (typeof sunLight.shadow.map.dispose === 'function') {
-                            sunLight.shadow.map.dispose();
+            if (shadowsEffective && sunLight.shadow) {
+                if (sunLight.shadow.camera) {
+                    const sc = sunLight.shadow.camera;
+                    const shHalf = prof.shadowFrustumHalf;
+                    const frustumChanged = sc.left !== -shHalf || sc.right !== shHalf || sc.far !== prof.shadowFar;
+                    sc.left = -shHalf;
+                    sc.right = shHalf;
+                    sc.top = shHalf;
+                    sc.bottom = -shHalf;
+                    sc.far = prof.shadowFar;
+                    if (frustumChanged && typeof sc.updateProjectionMatrix === 'function') {
+                        sc.updateProjectionMatrix();
+                    }
+                }
+                sunLight.shadow.bias = prof.shadowBias;
+                if (sunLight.shadow.normalBias !== undefined) {
+                    sunLight.shadow.normalBias = prof.shadowNormalBias;
+                }
+                if (sunLight.shadow.mapSize) {
+                    const sizeChanged = sunLight.shadow.mapSize.width !== shadowSize || sunLight.shadow.mapSize.height !== shadowSize;
+                    if (sizeChanged) {
+                        sunLight.shadow.mapSize.width = shadowSize;
+                        sunLight.shadow.mapSize.height = shadowSize;
+                        if (sunLight.shadow.map) {
+                            if (typeof sunLight.shadow.map.dispose === 'function') {
+                                sunLight.shadow.map.dispose();
+                            }
+                            sunLight.shadow.map = null;
                         }
-                        sunLight.shadow.map = null;
                     }
                 }
                 sunLight.shadow.needsUpdate = true;
             }
         }
 
+        const isUltraOrExtreme = quality === 'ultra' || quality === 'extreme';
+        const isExtreme = quality === 'extreme';
         trunkInst.castShadow = shadowsEffective;
         canopy1Inst.castShadow = shadowsEffective;
         rockInst.castShadow = shadowsEffective;
+        canopy2Inst.castShadow = Boolean(shadowsEffective && isUltraOrExtreme);
+        emergentCrownInst.castShadow = Boolean(shadowsEffective && isUltraOrExtreme);
+        extraRockInst.castShadow = Boolean(shadowsEffective && isUltraOrExtreme);
+        postInst.castShadow = Boolean(shadowsEffective && isUltraOrExtreme);
+        fernInst.castShadow = Boolean(shadowsEffective && isExtreme);
+        specBodyInst.castShadow = Boolean(shadowsEffective && isExtreme);
 
         const shadowStateToggled = prevShadowEnabled !== null && (
             prevShadowEnabled !== shadowsEffective || (shadowsEffective && prevShadowType !== shadowType)
@@ -1867,7 +2215,7 @@ export function buildBorneoWorld(scene, track, stageConfig = null, weatherConfig
             }
         }
 
-        return { quality, dprCap, shadowsEffective, showFps };
+        return { quality, dprCap, shadowSize, shadowsEffective, showFps, capabilities: caps };
     }
 
     let disposed = false;
@@ -1901,6 +2249,14 @@ export function buildBorneoWorld(scene, track, stageConfig = null, weatherConfig
                 }
             }
         });
+
+        for (let i = 0; i < ownedExtraTextures.length; i++) {
+            const t = ownedExtraTextures[i];
+            if (t && !disposedTexs.has(t)) {
+                disposedTexs.add(t);
+                if (typeof t.dispose === 'function') t.dispose();
+            }
+        }
 
         if (world.parent) {
             world.parent.remove(world);
@@ -2346,10 +2702,12 @@ export class MathGateSystem {
    8. POOLED 3D PARTICLE SYSTEM (MUD, DUST, RIVER SPLASH, SPARKS)
    ===================================================================== */
 export class ParticleSystem {
-    constructor(scene, maxCount = 320) {
+    constructor(scene, maxCount = 640) {
         this.particles = [];
         this.cursor = 0;
-        this.qualityScale = 1.0;
+        this.activeLimit = Math.min(maxCount, 240);
+        this.qualityScale = 0.8;
+        this.burstMult = 0.9;
         const geo = new THREE.DodecahedronGeometry(0.28, 0);
 
         for (let i = 0; i < maxCount; i++) {
@@ -2373,43 +2731,91 @@ export class ParticleSystem {
     }
 
     setQuality(quality) {
-        const q = typeof quality === 'string' ? quality.toLowerCase() : 'medium';
-        if (q === 'low') this.qualityScale = 0.5;
-        else if (q === 'high') this.qualityScale = 1.0;
-        else this.qualityScale = 0.8;
+        const prof = EXTREME_GFX_getProfile(quality);
+        this.qualityScale = prof.particleSpawnScale;
+        this.burstMult = prof.particleBurstMult;
+        const nextLimit = Math.max(64, Math.min(this.particles.length, prof.particlePoolActive));
+        if (nextLimit < this.activeLimit) {
+            for (let i = nextLimit; i < this.particles.length; i++) {
+                this.particles[i].life = 0;
+                this.particles[i].mesh.visible = false;
+            }
+        }
+        this.activeLimit = nextLimit;
+        if (this.cursor >= this.activeLimit) {
+            this.cursor = 0;
+        }
     }
 
-    spawn(pos, vel, colorHex, size, life, grow = 1.6, gravity = 0) {
-        if (this.qualityScale < 1.0 && Math.random() > this.qualityScale) return;
+    _emitOne(px, py, pz, vx, vy, vz, colorHex, size, life, grow, gravity) {
+        const limit = Math.max(1, Math.min(this.activeLimit, this.particles.length));
+        const p = this.particles[this.cursor % limit];
+        this.cursor = (this.cursor + 1) % limit;
 
-        const p = this.particles[this.cursor];
-        this.cursor = (this.cursor + 1) % this.particles.length;
-
-        p.mesh.position.copy(pos);
+        p.mesh.position.set(px, py, pz);
         p.mesh.scale.setScalar(size);
         p.mesh.material.color.copy(srgb(colorHex));
         p.mesh.material.opacity = 0.88;
         p.mesh.visible = true;
-        p.vel.copy(vel);
+        p.vel.set(vx, vy, vz);
         p.life = life;
         p.maxLife = life;
         p.grow = grow;
         p.gravity = gravity;
     }
 
+    spawn(pos, vel, colorHex, size, life, grow = 1.6, gravity = 0) {
+        if (this.qualityScale < 1.0 && Math.random() > this.qualityScale) return;
+
+        this._emitOne(pos.x, pos.y, pos.z, vel.x, vel.y, vel.z, colorHex, size, life, grow, gravity);
+
+        // ULTRA & EXTREME secondary fine gravel/spray plume particles
+        if (this.qualityScale > 1.02 && Math.random() < (this.qualityScale - 1.0)) {
+            const jx = (Math.random() - 0.5) * 0.65;
+            const jy = Math.random() * 0.35;
+            const jz = (Math.random() - 0.5) * 0.65;
+            this._emitOne(
+                pos.x + jx,
+                pos.y + jy,
+                pos.z + jz,
+                vel.x * 0.88 + (Math.random() - 0.5) * 3.2,
+                vel.y * 1.08 + Math.random() * 1.8,
+                vel.z * 0.88 + (Math.random() - 0.5) * 3.2,
+                colorHex,
+                size * 0.72,
+                life * 1.12,
+                grow * 1.08,
+                gravity * 0.92
+            );
+        }
+    }
+
     burst(pos, colorHex, count = 18) {
-        for (let i = 0; i < count; i++) {
+        const scaledCount = Math.max(2, Math.round(count * this.burstMult));
+        for (let i = 0; i < scaledCount; i++) {
             const v = new THREE.Vector3(
                 (Math.random() - 0.5) * 26,
                 5 + Math.random() * 16,
                 (Math.random() - 0.5) * 26
             );
-            this.spawn(pos, v, colorHex, 0.7 + Math.random() * 0.7, 0.45 + Math.random() * 0.35, 0.5, 26);
+            this._emitOne(
+                pos.x,
+                pos.y,
+                pos.z,
+                v.x,
+                v.y,
+                v.z,
+                colorHex,
+                0.7 + Math.random() * 0.7,
+                0.45 + Math.random() * 0.35,
+                0.5,
+                26
+            );
         }
     }
 
     update(dt) {
-        for (let i = 0; i < this.particles.length; i++) {
+        for (let i = 0; i < this.activeLimit; i++) {
             const p = this.particles[i];
             if (p.life <= 0) continue;
             p.life -= dt;

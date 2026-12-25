@@ -1,6 +1,18 @@
 # BORNEOTREK Changelog
 
-All notable changes to **BorneoTrek** across **Version 4.0**, **Version 3.1**, **Version 3.0**, **Version 2.0**, **Version 1.2**, and **Version 1.0** are documented in this file (newest first).
+All notable changes to **BorneoTrek** across **Version 4.1**, **Version 4.0**, **Version 3.1**, **Version 3.0**, **Version 2.0**, **Version 1.2**, and **Version 1.0** are documented in this file (newest first).
+
+---
+
+## Version 4.1 (2026-12-25)
+
+### Added
+- **5-Tier Quality Selector (`LOW` / `MEDIUM` / `HIGH` / `ULTRA` / `EXTREME`) (`src/world/extremeGraphics.js`, `src/ui/templates.js`, `src/ui/index.js`):** Expanded the graphics quality selector in both **Settings** and **Race Setup** with **`ULTRA`** and **`EXTREME`** presets, persisted in `localStorage` once confirmed.
+- **Subtle Flat Metro Pre-Activation Warning & One-Click Step-Down (`src/ui/templates.js`, `src/ui/index.js`, `src/styles/main.css`):** Selecting **`EXTREME`** first reveals a compact, non-blocking flat `0px` Metro warning strip (`#extreme-gfx-warning`, zero rounded cards, zero SaaS gradients, zero heavy scrim) with **Cancel** (keeps current preset untouched) and **Activate EXTREME** (applies and persists immediately), paired with one-click step-down controls back to **`ULTRA`** or **`HIGH`** in Settings, Race Setup, Pause, and an automatic low-FPS HUD strip.
+- **Maxed Visual Ceilings Across All 4 Tracks (`src/world/extremeGraphics.js`, `src/world/track.js`, `src/world/textures.js`, `src/models/vehicles.js`, `src/models/lampOverlays.js`):** Pushed draw distance (`6,800 m`), fog clarity, wide-frustum `4096 px` soft shadows, procedural linear micro-bump & specular roughness terrain textures (`rough_gravel`, `gravel`, `dirt`, `asphalt`, `rock`), 640-particle multi-plume pools, higher-subdivision procedural vehicles (`curveSegments: 28`, 44-segment grooved tires, vented brake rotor hats), and dense multi-tier rainforest canopy crowns, tropical understory ferns, mossy outcrop boulders, and crushed-shale cobbles across all 4 circuits (especially **`OFF ROAD`**).
+
+### Improved
+- **Guarded DPR, Texture-Unit & WebGL Context-Loss Safety (`src/world/extremeGraphics.js`, `src/world/track.js`, `src/main.js`):** Clamped DPR against device `MAX_RENDERBUFFER_SIZE` / `MAX_TEXTURE_SIZE` and 4K framebuffer pixel budgets, gated secondary micro-bump and roughness maps on hardware fragment texture-unit headroom, and added graceful automatic step-down recovery on WebGL render errors or context loss/restoration.
 
 ---
 
