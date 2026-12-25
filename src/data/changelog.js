@@ -44,7 +44,7 @@ export const CHANGELOG_RELEASES = [
         title: 'PROCEDURAL VEHICLES + PNG LAMP OVERLAYS & OFF ROAD SABAH FOREST TRAIL',
         badge: 'STABLE',
         accent: '#22c55e',
-        summary: 'Version 4.0 scraps the experimental Nano Banana cutout car sprites in favor of full procedural 3D chassis vehicles with chassis-attached PNG headlight & taillight overlays, and introduces a 4th stage: OFF ROAD (Borneo Off-Road Trail) with a dense Sabah rainforest biome, dynamic trail widths, boulders, and offRoadGrip-scaled super-rough gravel.',
+        summary: 'Version 4.0 scraps the experimental cutout car sprites in favor of full procedural 3D chassis vehicles with chassis-attached PNG headlight & taillight overlays, and introduces a 4th stage: OFF ROAD (Borneo Off-Road Trail) with a dense Sabah rainforest biome, dynamic trail widths, boulders, and offRoadGrip-scaled super-rough gravel.',
         sections: [
             {
                 kind: 'Added',
@@ -68,7 +68,7 @@ export const CHANGELOG_RELEASES = [
                 items: [
                     {
                         lead: 'Restored Procedural 3D Chassis Vehicles & SVG Garage Cards',
-                        text: 'Scrapped the experimental Nano Banana billboarded car-cutout pipeline and restored the full sculpted Three.js procedural vehicle meshes, OEM conformal polycarbonate lenses (src/models/lamps.js), and crisp SVG garage thumbnails.'
+                        text: 'Scrapped the experimental billboarded car-cutout pipeline and restored the full sculpted Three.js procedural vehicle meshes, OEM conformal polycarbonate lenses (src/models/lamps.js), and crisp SVG garage thumbnails.'
                     },
                     {
                         lead: '4-Stage Race Setup & Leaderboard Filters',

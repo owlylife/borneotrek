@@ -11,6 +11,8 @@ CSS_ENTRY = os.path.join(ROOT, 'src', 'styles', 'main.css')
 DIST_DIR = os.path.join(ROOT, 'dist')
 ASSETS_LAMPS_DIR = os.path.join(ROOT, 'assets', 'lamps')
 DIST_LAMPS_DIR = os.path.join(DIST_DIR, 'assets', 'lamps')
+ASSETS_CARS_DIR = os.path.join(ROOT, 'assets', 'cars')
+DIST_CARS_DIR = os.path.join(DIST_DIR, 'assets', 'cars')
 REQUIRED_LAMP_PNGS = (
     'headlight_flare.png',
     'headlight_beam.png',
@@ -19,6 +21,18 @@ REQUIRED_LAMP_PNGS = (
     'reverse_flare.png',
 )
 PNG_MAGIC = b'\x89PNG\r\n\x1a\n'
+
+
+def enforce_procedural_vehicles(order):
+    """Ensure legacy car cutout PNG directories and module references are purged."""
+    if os.path.exists(DIST_CARS_DIR):
+        shutil.rmtree(DIST_CARS_DIR)
+    if os.path.exists(ASSETS_CARS_DIR):
+        raise RuntimeError("Legacy car cutout PNG directory assets/cars/ is forbidden; vehicles must render procedurally")
+    for info in order:
+        if 'assets/cars' in info['code']:
+            rel = os.path.relpath(info['path'], ROOT)
+            raise RuntimeError(f"{rel}: Forbidden car cutout PNG reference 'assets/cars' found")
 
 
 def verify_and_sync_lamp_assets():
@@ -237,6 +251,7 @@ def main():
     with open(os.path.join(DIST_DIR, 'bundle.js'), 'w', encoding='utf-8') as f:
         f.write(bundle_js)
 
+    enforce_procedural_vehicles(order)
     verify_and_sync_lamp_assets()
     print(f"BUILD OK: Verified {len(order)} ES modules + CSS ({len(css_code)} bytes) -> dist/bundle.js ({len(bundle_js)} bytes)")
 
