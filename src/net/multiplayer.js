@@ -22,11 +22,13 @@ const MP_FIREBASE_CONFIG = {
 const MP_INIT_TIMEOUT_MS = 8000;
 const MP_OP_TIMEOUT_MS = 8000;
 const MP_BROADCAST_INTERVAL_MS = 55;
+const MP_AI_BROADCAST_INTERVAL_MS = 100;
 const MP_INTERP_DELAY_MS = 90;
 const MP_MAX_DEAD_RECKON_S = 0.45;
 const MP_ROOM_CLOSE_DELAY_MS = 12000;
 const MP_REMATCH_IDLE_CLOSE_MS = 60000;
 const MP_MAX_PLAYERS = 6;
+const MP_MAX_AI_PLAYERS = 12;
 const MP_DEFAULT_CAR_ID = 'toyota_hilux_rogue';
 const MP_DEFAULT_DRIVER_NAME = 'SABAH_RACER';
 const MP_CODE_RE = /^[0-9]{6}$/;
@@ -114,6 +116,23 @@ function mpGenerateRoomCode() {
     return String(100000 + Math.floor(Math.random() * 900000));
 }
 
+const MP_LEGACY_STAGE_MAP = Object.freeze({
+    offroad_forest: 'tongod_mud_trail'
+});
+
+function mpTagRtdbError(err, path, operation) {
+    const target = (err && typeof err === 'object') ? err : new Error(String(err || 'RTDB error'));
+    target.mpPath = path;
+    target.mpOp = operation;
+    const msg = String(target.message || '');
+    if (!target.code && /permission_denied|permission denied/i.test(msg)) {
+        target.code = 'PERMISSION_DENIED';
+    } else if (!target.code) {
+        target.code = 'UNKNOWN';
+    }
+    return target;
+}
+
 function mpWithTimeout(promise, ms, label) {
     let timer = null;
     const timeout = new Promise((_, reject) => {
@@ -172,6 +191,39 @@ function mpNormalizeRemotePlayer(raw) {
     };
 }
 
+function mpBuildInitialAiNode(driverName, carId) {
+    return {
+        driverName: mpSanitizeDriverName(driverName, 'AI BOT'),
+        carId: mpSanitizeStr(carId, MP_DEFAULT_CAR_ID, 40),
+        s: 0,
+        lat: 0,
+        spd: 0,
+        yaw: 0,
+        nitro: 0,
+        lap: 1,
+        finished: false,
+        finishTime: 0,
+        ts: Date.now()
+    };
+}
+
+function mpNormalizeRemoteAi(raw) {
+    const p = (raw && typeof raw === 'object') ? raw : {};
+    return {
+        driverName: mpSanitizeDriverName(p.driverName, 'AI BOT'),
+        carId: mpSanitizeStr(p.carId, MP_DEFAULT_CAR_ID, 40),
+        s: mpClamp(p.s, -50, 250000),
+        lat: mpClamp(p.lat, -60, 60),
+        spd: mpClamp(p.spd, -30, 160),
+        yaw: mpClamp(p.yaw, -2, 2),
+        nitro: mpClampInt(p.nitro, 0, 2),
+        lap: mpClampInt(p.lap !== undefined ? p.lap : 1, 1, 21),
+        finished: Boolean(p.finished),
+        finishTime: mpClamp(p.finishTime, 0, 36000),
+        ts: Number.isFinite(Number(p.ts)) ? Number(p.ts) : Date.now()
+    };
+}
+
 class MpMultiplayerSession {
     constructor() {
         this._playerId = mpGeneratePlayerId();
@@ -194,9 +246,12 @@ class MpMultiplayerSession {
 
         this._roomListeners = new Set();
         this._remoteBuffers = new Map();
+        this._aiBuffers = new Map();
 
         this._lastBroadcastTs = 0;
         this._lastBroadcastFinished = false;
+        this._lastAiBroadcastTs = 0;
+        this._aiFinishedBroadcasted = new Set();
 
         this._localCustomPacks = new Map();
         this._rtdbLegacySchemaOnly = false;
@@ -302,8 +357,11 @@ class MpMultiplayerSession {
         this._roomDisconnect = null;
         this._playerDisconnect = null;
         this._remoteBuffers.clear();
+        this._aiBuffers.clear();
         this._lastBroadcastTs = 0;
         this._lastBroadcastFinished = false;
+        this._lastAiBroadcastTs = 0;
+        this._aiFinishedBroadcasted.clear();
 
         this._localCustomPacks = new Map();
         this._rtdbLegacySchemaOnly = false;
@@ -357,15 +415,15 @@ class MpMultiplayerSession {
         });
     }
 
-    _ingestRemotePlayers(playersObj) {
-        const players = (playersObj && typeof playersObj === 'object') ? playersObj : {};
+    _ingestBufferMap(sourceObj, bufferMap, normalizeFn, skipId = null) {
+        const entries = (sourceObj && typeof sourceObj === 'object') ? sourceObj : {};
         const nowRecv = Date.now();
         const activeIds = new Set();
 
-        for (const id of Object.keys(players)) {
-            if (id === this._playerId) continue;
+        for (const id of Object.keys(entries)) {
+            if (skipId && id === skipId) continue;
             activeIds.add(id);
-            const norm = mpNormalizeRemotePlayer(players[id]);
+            const norm = normalizeFn(entries[id]);
             if (
                 this._roomState
                 && this._roomState.status === 'racing'
@@ -375,10 +433,10 @@ class MpMultiplayerSession {
             ) {
                 continue;
             }
-            let buf = this._remoteBuffers.get(id);
+            let buf = bufferMap.get(id);
             if (!buf) {
                 buf = [];
-                this._remoteBuffers.set(id, buf);
+                bufferMap.set(id, buf);
             }
             const last = buf.length ? buf[buf.length - 1] : null;
             const isRematchReset = Boolean(
@@ -409,11 +467,20 @@ class MpMultiplayerSession {
             }
         }
 
-        for (const existingId of Array.from(this._remoteBuffers.keys())) {
+        for (const existingId of Array.from(bufferMap.keys())) {
             if (!activeIds.has(existingId)) {
-                this._remoteBuffers.delete(existingId);
+                bufferMap.delete(existingId);
             }
         }
+    }
+
+    _ingestRemotePlayers(playersObj) {
+        this._ingestBufferMap(playersObj, this._remoteBuffers, mpNormalizeRemotePlayer, this._playerId);
+    }
+
+    _ingestRemoteAi(aiObj) {
+        if (this._isHost) return;
+        this._ingestBufferMap(aiObj, this._aiBuffers, mpNormalizeRemoteAi, null);
     }
 
     _subscribeToRoom(code) {
@@ -450,7 +517,10 @@ class MpMultiplayerSession {
                 weatherId: String(val.weatherId || 'dusk'),
                 gatePackId: resolvedPackId,
                 customPack: cleanCustomPack,
-                players: (val.players && typeof val.players === 'object') ? { ...val.players } : {}
+                aiCount: mpClampInt(val.aiCount !== undefined ? val.aiCount : 0, 0, MP_MAX_AI_PLAYERS),
+                createdAt: Number(val.createdAt) || 0,
+                players: (val.players && typeof val.players === 'object') ? { ...val.players } : {},
+                aiPlayers: (val.aiPlayers && typeof val.aiPlayers === 'object') ? { ...val.aiPlayers } : {}
             };
 
             this._roomState = normalizedRoom;
@@ -460,11 +530,17 @@ class MpMultiplayerSession {
                 this._lastSeenStartAt = normalizedRoom.startAt;
                 this._raceMinTs = Date.now() - 1200;
                 this._remoteBuffers.clear();
+                this._aiBuffers.clear();
+                this._aiFinishedBroadcasted.clear();
             }
             this._ingestRemotePlayers(normalizedRoom.players);
+            if (!this._isHost) {
+                this._ingestRemoteAi(normalizedRoom.aiPlayers);
+            }
             this._notifyRoomListeners(this.getRoomState());
-        }, () => {
-            // Gracefully ignore listener errors on teardown
+        }, err => {
+            const tagged = mpTagRtdbError(err, `rooms/${code}`, 'onValue');
+            console.warn('[MP]', tagged.mpPath, tagged.mpOp, tagged.code, tagged.message);
         });
     }
 
@@ -476,7 +552,8 @@ class MpMultiplayerSession {
         stageId = 'borneo_classic',
         weatherId = 'dusk',
         gatePackId = 'math_junior',
-        customPack = null
+        customPack = null,
+        aiCount = 5
     } = {}) {
         if (this._active) {
             await this.leaveRoom();
@@ -486,11 +563,17 @@ class MpMultiplayerSession {
         let code = null;
         for (let attempt = 0; attempt < 6; attempt++) {
             const candidate = mpGenerateRoomCode();
-            const checkSnap = await mpWithTimeout(
-                rtdbMod.get(rtdbMod.ref(db, `rooms/${candidate}`)),
-                MP_OP_TIMEOUT_MS,
-                'Check room code'
-            );
+            const candidatePath = `rooms/${candidate}`;
+            let checkSnap;
+            try {
+                checkSnap = await mpWithTimeout(
+                    rtdbMod.get(rtdbMod.ref(db, candidatePath)),
+                    MP_OP_TIMEOUT_MS,
+                    'Check room code'
+                );
+            } catch (err) {
+                throw mpTagRtdbError(err, candidatePath, 'get');
+            }
             if (!checkSnap.exists()) {
                 code = candidate;
                 break;
@@ -504,32 +587,50 @@ class MpMultiplayerSession {
         const rawPackId = mpSanitizeGatePack(gatePackId);
         const cleanCustomPack = rawPackId === 'custom_teacher' ? mpSanitizeCustomPack(customPack) : null;
         const resolvedPackId = (rawPackId === 'custom_teacher' && !cleanCustomPack) ? 'math_junior' : rawPackId;
+        const rawStageId = mpSanitizeStr(stageId, 'borneo_classic', 40);
+        const legacyStageFallback = MP_LEGACY_STAGE_MAP[rawStageId] || null;
+        const initialStageId = (this._rtdbLegacySchemaOnly && legacyStageFallback) ? legacyStageFallback : rawStageId;
         const baseRoomData = {
             hostId: this._playerId,
             laps: mpClampInt(laps || 3, 1, 20),
             status: 'lobby',
             startAt: 0,
             spectatorHost: isSpecHost,
-            stageId: mpSanitizeStr(stageId, 'borneo_classic', 40),
+            stageId: initialStageId,
             weatherId: mpSanitizeStr(weatherId, 'dusk', 40),
-            gatePackId: (cleanCustomPack && this._rtdbLegacySchemaOnly) ? 'math_junior' : resolvedPackId
+            gatePackId: (cleanCustomPack && this._rtdbLegacySchemaOnly) ? 'math_junior' : resolvedPackId,
+            aiCount: mpClampInt(aiCount !== undefined ? aiCount : 5, 0, MP_MAX_AI_PLAYERS),
+            createdAt: Date.now()
         };
         const roomData = { ...baseRoomData };
         if (cleanCustomPack && !this._rtdbLegacySchemaOnly) {
             roomData.customPack = cleanCustomPack;
         }
 
-        const roomRef = rtdbMod.ref(db, `rooms/${code}`);
+        const roomPath = `rooms/${code}`;
+        const roomRef = rtdbMod.ref(db, roomPath);
+        let writtenRoomData = roomData;
         try {
             await mpWithTimeout(rtdbMod.set(roomRef, roomData), MP_OP_TIMEOUT_MS, 'Create room');
         } catch (err) {
-            const msg = String((err && (err.code || err.message)) || '');
-            if (cleanCustomPack && /permission_denied|permission denied/i.test(msg)) {
+            const tagged = mpTagRtdbError(err, roomPath, 'set');
+            const msg = String((tagged && (tagged.code || tagged.message)) || '');
+            const canFallback = (cleanCustomPack || legacyStageFallback) && /permission_denied|permission denied/i.test(msg);
+            if (canFallback) {
                 this._rtdbLegacySchemaOnly = true;
-                const fallbackRoomData = { ...baseRoomData, gatePackId: 'math_junior' };
-                await mpWithTimeout(rtdbMod.set(roomRef, fallbackRoomData), MP_OP_TIMEOUT_MS, 'Create room');
+                const fallbackRoomData = {
+                    ...baseRoomData,
+                    stageId: legacyStageFallback || rawStageId,
+                    gatePackId: cleanCustomPack ? 'math_junior' : resolvedPackId
+                };
+                try {
+                    await mpWithTimeout(rtdbMod.set(roomRef, fallbackRoomData), MP_OP_TIMEOUT_MS, 'Create room');
+                    writtenRoomData = fallbackRoomData;
+                } catch (fallbackErr) {
+                    throw mpTagRtdbError(fallbackErr, roomPath, 'set');
+                }
             } else {
-                throw err;
+                throw tagged;
             }
         }
 
@@ -544,17 +645,28 @@ class MpMultiplayerSession {
         }
 
         const roomDisc = rtdbMod.onDisconnect(roomRef);
-        await roomDisc.remove().catch(() => {});
+        await roomDisc.remove().catch(err => {
+            const tagged = mpTagRtdbError(err, roomPath, 'onDisconnect.remove');
+            console.warn('[MP]', tagged.mpPath, tagged.mpOp, tagged.code);
+        });
         this._roomDisconnect = roomDisc;
 
         const playersMap = {};
         if (!isSpecHost) {
             const hostPlayerNode = mpBuildInitialPlayerNode(driverName, carId, true);
-            const playerRef = rtdbMod.ref(db, `rooms/${code}/players/${this._playerId}`);
-            await mpWithTimeout(rtdbMod.set(playerRef, hostPlayerNode), MP_OP_TIMEOUT_MS, 'Join host slot');
+            const playerPath = `rooms/${code}/players/${this._playerId}`;
+            const playerRef = rtdbMod.ref(db, playerPath);
+            try {
+                await mpWithTimeout(rtdbMod.set(playerRef, hostPlayerNode), MP_OP_TIMEOUT_MS, 'Join host slot');
+            } catch (err) {
+                throw mpTagRtdbError(err, playerPath, 'set');
+            }
 
             const playerDisc = rtdbMod.onDisconnect(playerRef);
-            await playerDisc.remove().catch(() => {});
+            await playerDisc.remove().catch(err => {
+                const tagged = mpTagRtdbError(err, playerPath, 'onDisconnect.remove');
+                console.warn('[MP]', tagged.mpPath, tagged.mpOp, tagged.code);
+            });
             this._playerDisconnect = playerDisc;
             playersMap[this._playerId] = hostPlayerNode;
         } else {
@@ -569,10 +681,11 @@ class MpMultiplayerSession {
         this._lastBroadcastTs = 0;
         this._lastBroadcastFinished = false;
         this._roomState = {
-            ...roomData,
-            gatePackId: resolvedPackId,
+            ...writtenRoomData,
+            gatePackId: cleanCustomPack ? resolvedPackId : writtenRoomData.gatePackId,
             ...(cleanCustomPack ? { customPack: cleanCustomPack } : {}),
-            players: playersMap
+            players: playersMap,
+            aiPlayers: {}
         };
 
         this._subscribeToRoom(code);
@@ -594,8 +707,14 @@ class MpMultiplayerSession {
         }
         const { db, rtdbMod } = await this._ensureRtdb();
 
-        const roomRef = rtdbMod.ref(db, `rooms/${cleanCode}`);
-        const snap = await mpWithTimeout(rtdbMod.get(roomRef), MP_OP_TIMEOUT_MS, 'Lookup room');
+        const roomPath = `rooms/${cleanCode}`;
+        const roomRef = rtdbMod.ref(db, roomPath);
+        let snap;
+        try {
+            snap = await mpWithTimeout(rtdbMod.get(roomRef), MP_OP_TIMEOUT_MS, 'Lookup room');
+        } catch (err) {
+            throw mpTagRtdbError(err, roomPath, 'get');
+        }
         if (!snap.exists()) {
             throw new Error(`Room ${cleanCode} not found or already closed`);
         }
@@ -617,11 +736,19 @@ class MpMultiplayerSession {
         }
 
         const playerNode = mpBuildInitialPlayerNode(driverName, carId, false);
-        const playerRef = rtdbMod.ref(db, `rooms/${cleanCode}/players/${this._playerId}`);
-        await mpWithTimeout(rtdbMod.set(playerRef, playerNode), MP_OP_TIMEOUT_MS, 'Join room');
+        const playerPath = `rooms/${cleanCode}/players/${this._playerId}`;
+        const playerRef = rtdbMod.ref(db, playerPath);
+        try {
+            await mpWithTimeout(rtdbMod.set(playerRef, playerNode), MP_OP_TIMEOUT_MS, 'Join room');
+        } catch (err) {
+            throw mpTagRtdbError(err, playerPath, 'set');
+        }
 
         const playerDisc = rtdbMod.onDisconnect(playerRef);
-        await playerDisc.remove().catch(() => {});
+        await playerDisc.remove().catch(err => {
+            const tagged = mpTagRtdbError(err, playerPath, 'onDisconnect.remove');
+            console.warn('[MP]', tagged.mpPath, tagged.mpOp, tagged.code);
+        });
         this._playerDisconnect = playerDisc;
         this._roomDisconnect = null;
 
@@ -651,13 +778,19 @@ class MpMultiplayerSession {
             weatherId: String(roomVal.weatherId || 'dusk'),
             gatePackId: joinCustomPack ? 'custom_teacher' : ((joinPackId === 'custom_teacher') ? 'math_junior' : joinPackId),
             customPack: joinCustomPack,
+            aiCount: mpClampInt(roomVal.aiCount !== undefined ? roomVal.aiCount : 0, 0, MP_MAX_AI_PLAYERS),
+            createdAt: Number(roomVal.createdAt) || 0,
             players: {
                 ...existingPlayers,
                 [this._playerId]: playerNode
-            }
+            },
+            aiPlayers: (roomVal.aiPlayers && typeof roomVal.aiPlayers === 'object') ? { ...roomVal.aiPlayers } : {}
         };
 
         this._ingestRemotePlayers(this._roomState.players);
+        if (!this._isHost) {
+            this._ingestRemoteAi(this._roomState.aiPlayers);
+        }
         this._subscribeToRoom(cleanCode);
 
         return {
@@ -787,6 +920,7 @@ class MpMultiplayerSession {
 
     async resetLocalPlayerForRematch() {
         this._remoteBuffers.clear();
+        this._aiBuffers.clear();
         this._lastBroadcastTs = 0;
         this._lastBroadcastFinished = false;
 
@@ -794,7 +928,8 @@ class MpMultiplayerSession {
             return false;
         }
         const { db, rtdbMod } = this._rtdb;
-        const playerRef = rtdbMod.ref(db, `rooms/${this._roomCode}/players/${this._playerId}`);
+        const playerPath = `rooms/${this._roomCode}/players/${this._playerId}`;
+        const playerRef = rtdbMod.ref(db, playerPath);
         const resetFields = {
             s: 0,
             lat: 0,
@@ -807,7 +942,11 @@ class MpMultiplayerSession {
             ready: true,
             ts: Date.now()
         };
-        await mpWithTimeout(rtdbMod.update(playerRef, resetFields), MP_OP_TIMEOUT_MS, 'Reset player for rematch');
+        try {
+            await mpWithTimeout(rtdbMod.update(playerRef, resetFields), MP_OP_TIMEOUT_MS, 'Reset player for rematch');
+        } catch (err) {
+            throw mpTagRtdbError(err, playerPath, 'update');
+        }
         if (this._roomState && this._roomState.players && this._roomState.players[this._playerId]) {
             this._roomState.players[this._playerId] = {
                 ...this._roomState.players[this._playerId],
@@ -817,7 +956,7 @@ class MpMultiplayerSession {
         return true;
     }
 
-    async requestRematch() {
+    async requestRematch(aiRosterList = null) {
         if (!this.canRematch() || !this._rtdb || !this._roomCode) {
             return false;
         }
@@ -828,12 +967,16 @@ class MpMultiplayerSession {
 
         this._rematchUsed = true;
         this._remoteBuffers.clear();
+        this._aiBuffers.clear();
         this._lastBroadcastTs = 0;
         this._lastBroadcastFinished = false;
+        this._lastAiBroadcastTs = 0;
+        this._aiFinishedBroadcasted.clear();
 
         const { db, rtdbMod } = this._rtdb;
         if (!this._spectatorHost) {
-            const playerRef = rtdbMod.ref(db, `rooms/${this._roomCode}/players/${this._playerId}`);
+            const playerPath = `rooms/${this._roomCode}/players/${this._playerId}`;
+            const playerRef = rtdbMod.ref(db, playerPath);
             const resetFields = {
                 s: 0,
                 lat: 0,
@@ -846,18 +989,63 @@ class MpMultiplayerSession {
                 ready: true,
                 ts: Date.now()
             };
-            await mpWithTimeout(rtdbMod.update(playerRef, resetFields), MP_OP_TIMEOUT_MS, 'Reset host for rematch');
+            try {
+                await mpWithTimeout(rtdbMod.update(playerRef, resetFields), MP_OP_TIMEOUT_MS, 'Reset host for rematch');
+            } catch (err) {
+                throw mpTagRtdbError(err, playerPath, 'update');
+            }
         }
 
         const startAt = Date.now() + 3400;
         this._raceMinTs = Date.now() - 1000;
         this._lastSeenStartAt = startAt;
-        const roomRef = rtdbMod.ref(db, `rooms/${this._roomCode}`);
-        await mpWithTimeout(
-            rtdbMod.update(roomRef, { status: 'racing', startAt }),
-            MP_OP_TIMEOUT_MS,
-            'Start rematch'
-        );
+        const roomPath = `rooms/${this._roomCode}`;
+        const roomRef = rtdbMod.ref(db, roomPath);
+        const rematchUpdate = { status: 'racing', startAt };
+        if (Array.isArray(aiRosterList)) {
+            const resetAiMap = {};
+            aiRosterList.slice(0, MP_MAX_AI_PLAYERS).forEach((entry, idx) => {
+                if (!entry || typeof entry !== 'object') return;
+                const cleanBotId = mpSanitizeStr(entry.botId, `ai_${idx + 1}`, 40);
+                resetAiMap[cleanBotId] = mpBuildInitialAiNode(entry.driverName || `AI BOT ${idx + 1}`, entry.carId);
+            });
+            const finalAiCount = Object.keys(resetAiMap).length;
+            rematchUpdate.aiCount = finalAiCount;
+            rematchUpdate.aiPlayers = finalAiCount > 0 ? resetAiMap : null;
+            if (this._roomState) {
+                this._roomState.aiCount = finalAiCount;
+                this._roomState.aiPlayers = finalAiCount > 0 ? resetAiMap : {};
+            }
+        } else {
+            const existingAi = (this._roomState && this._roomState.aiPlayers && typeof this._roomState.aiPlayers === 'object')
+                ? this._roomState.aiPlayers
+                : null;
+            const targetCount = this._roomState
+                ? mpClampInt(this._roomState.aiCount !== undefined ? this._roomState.aiCount : 0, 0, MP_MAX_AI_PLAYERS)
+                : 0;
+            if (existingAi && Object.keys(existingAi).length > 0) {
+                const resetAiMap = {};
+                Object.keys(existingAi).sort().slice(0, targetCount).forEach((botId, idx) => {
+                    const prevBot = existingAi[botId] || {};
+                    const cleanBotId = mpSanitizeStr(botId, `ai_${idx + 1}`, 40);
+                    resetAiMap[cleanBotId] = mpBuildInitialAiNode(prevBot.driverName || `AI BOT ${idx + 1}`, prevBot.carId);
+                });
+                const finalAiCount = Object.keys(resetAiMap).length;
+                rematchUpdate.aiCount = finalAiCount;
+                rematchUpdate.aiPlayers = finalAiCount > 0 ? resetAiMap : null;
+                this._roomState.aiCount = finalAiCount;
+                this._roomState.aiPlayers = finalAiCount > 0 ? resetAiMap : {};
+            }
+        }
+        try {
+            await mpWithTimeout(
+                rtdbMod.update(roomRef, rematchUpdate),
+                MP_OP_TIMEOUT_MS,
+                'Start rematch'
+            );
+        } catch (err) {
+            throw mpTagRtdbError(err, roomPath, 'update');
+        }
         return true;
     }
 
@@ -866,10 +1054,15 @@ class MpMultiplayerSession {
             return false;
         }
         const { db, rtdbMod } = this._rtdb;
-        const playerRef = rtdbMod.ref(db, `rooms/${this._roomCode}/players/${this._playerId}`);
+        const playerPath = `rooms/${this._roomCode}/players/${this._playerId}`;
+        const playerRef = rtdbMod.ref(db, playerPath);
         const readyBool = Boolean(isReady);
         const ts = Date.now();
-        await mpWithTimeout(rtdbMod.update(playerRef, { ready: readyBool, ts }), MP_OP_TIMEOUT_MS, 'Update ready');
+        try {
+            await mpWithTimeout(rtdbMod.update(playerRef, { ready: readyBool, ts }), MP_OP_TIMEOUT_MS, 'Update ready');
+        } catch (err) {
+            throw mpTagRtdbError(err, playerPath, 'update');
+        }
         if (this._roomState && this._roomState.players && this._roomState.players[this._playerId]) {
             this._roomState.players[this._playerId].ready = readyBool;
             this._roomState.players[this._playerId].ts = ts;
@@ -882,10 +1075,15 @@ class MpMultiplayerSession {
             return false;
         }
         const { db, rtdbMod } = this._rtdb;
-        const playerRef = rtdbMod.ref(db, `rooms/${this._roomCode}/players/${this._playerId}`);
+        const playerPath = `rooms/${this._roomCode}/players/${this._playerId}`;
+        const playerRef = rtdbMod.ref(db, playerPath);
         const cleanCarId = mpSanitizeStr(carId, MP_DEFAULT_CAR_ID, 40);
         const ts = Date.now();
-        await mpWithTimeout(rtdbMod.update(playerRef, { carId: cleanCarId, ts }), MP_OP_TIMEOUT_MS, 'Update lobby car');
+        try {
+            await mpWithTimeout(rtdbMod.update(playerRef, { carId: cleanCarId, ts }), MP_OP_TIMEOUT_MS, 'Update lobby car');
+        } catch (err) {
+            throw mpTagRtdbError(err, playerPath, 'update');
+        }
         if (this._roomState && this._roomState.players && this._roomState.players[this._playerId]) {
             this._roomState.players[this._playerId].carId = cleanCarId;
             this._roomState.players[this._playerId].ts = ts;
@@ -893,7 +1091,7 @@ class MpMultiplayerSession {
         return true;
     }
 
-    async startMatch() {
+    async startMatch(aiRosterList = []) {
         if (!this._active || !this._isHost || !this._rtdb || !this._roomCode) {
             return false;
         }
@@ -902,19 +1100,47 @@ class MpMultiplayerSession {
             this._closeRoomTimer = null;
         }
         this._remoteBuffers.clear();
+        this._aiBuffers.clear();
         this._lastBroadcastTs = 0;
         this._lastBroadcastFinished = false;
+        this._lastAiBroadcastTs = 0;
+        this._aiFinishedBroadcasted.clear();
+
+        const aiPlayersMap = {};
+        if (Array.isArray(aiRosterList)) {
+            aiRosterList.slice(0, MP_MAX_AI_PLAYERS).forEach((entry, idx) => {
+                if (!entry || typeof entry !== 'object') return;
+                const cleanBotId = mpSanitizeStr(entry.botId, `ai_${idx + 1}`, 40);
+                aiPlayersMap[cleanBotId] = mpBuildInitialAiNode(entry.driverName || `AI BOT ${idx + 1}`, entry.carId);
+            });
+        }
+        const finalAiCount = Object.keys(aiPlayersMap).length;
 
         const { db, rtdbMod } = this._rtdb;
-        const roomRef = rtdbMod.ref(db, `rooms/${this._roomCode}`);
+        const roomPath = `rooms/${this._roomCode}`;
+        const roomRef = rtdbMod.ref(db, roomPath);
         const startAt = Date.now() + 3400;
         this._raceMinTs = Date.now() - 1000;
         this._lastSeenStartAt = startAt;
-        await mpWithTimeout(
-            rtdbMod.update(roomRef, { status: 'racing', startAt }),
-            MP_OP_TIMEOUT_MS,
-            'Start match'
-        );
+        const matchUpdate = {
+            status: 'racing',
+            startAt,
+            aiCount: finalAiCount,
+            aiPlayers: finalAiCount > 0 ? aiPlayersMap : null
+        };
+        if (this._roomState) {
+            this._roomState.aiCount = finalAiCount;
+            this._roomState.aiPlayers = finalAiCount > 0 ? aiPlayersMap : {};
+        }
+        try {
+            await mpWithTimeout(
+                rtdbMod.update(roomRef, matchUpdate),
+                MP_OP_TIMEOUT_MS,
+                'Start match'
+            );
+        } catch (err) {
+            throw mpTagRtdbError(err, roomPath, 'update');
+        }
         return true;
     }
 
@@ -958,23 +1184,86 @@ class MpMultiplayerSession {
         return true;
     }
 
-    getRemoteStates(nowMs) {
-        const out = {};
-        if (!this._active || !this._roomState || !this._roomState.players) {
-            return out;
+    broadcastAiStates(aiStateMap) {
+        if (!this._active || !this._isHost || !this._rtdb || !this._roomCode || !aiStateMap || typeof aiStateMap !== 'object') {
+            return false;
         }
+        const keys = Object.keys(aiStateMap);
+        if (keys.length === 0) return false;
+
+        const now = Date.now();
+        let hasFinishTransition = false;
+        for (let i = 0; i < keys.length; i++) {
+            const botId = keys[i];
+            const pkt = aiStateMap[botId];
+            if (pkt && Boolean(pkt.finished) && !this._aiFinishedBroadcasted.has(botId)) {
+                hasFinishTransition = true;
+                break;
+            }
+        }
+        if (!hasFinishTransition && (now - this._lastAiBroadcastTs) < MP_AI_BROADCAST_INTERVAL_MS) {
+            return false;
+        }
+        this._lastAiBroadcastTs = now;
+
+        const patch = {};
+        for (let i = 0; i < keys.length; i++) {
+            const rawBotId = keys[i];
+            const payload = aiStateMap[rawBotId];
+            if (!payload || typeof payload !== 'object') continue;
+            const botId = mpSanitizeStr(rawBotId, '', 40);
+            if (!botId) continue;
+            const isFinished = Boolean(payload.finished);
+            if (isFinished) {
+                this._aiFinishedBroadcasted.add(botId);
+            }
+            const rawLat = payload.lateral !== undefined ? payload.lateral : payload.lat;
+            const rawSpd = payload.speed !== undefined ? payload.speed : payload.spd;
+            const rawNitro = payload.nitroState !== undefined ? payload.nitroState : payload.nitro;
+            patch[`${botId}/s`] = mpRoundClamp(payload.s, -50, 250000);
+            patch[`${botId}/lat`] = mpRoundClamp(rawLat, -60, 60);
+            patch[`${botId}/spd`] = mpRoundClamp(rawSpd, -30, 160);
+            patch[`${botId}/yaw`] = mpRoundClamp(payload.yaw, -2, 2);
+            patch[`${botId}/nitro`] = mpClampInt(rawNitro, 0, 2);
+            patch[`${botId}/lap`] = mpClampInt(payload.lap !== undefined ? payload.lap : 1, 1, 21);
+            patch[`${botId}/finished`] = isFinished;
+            patch[`${botId}/finishTime`] = mpRoundClamp(payload.finishTime, 0, 36000);
+            patch[`${botId}/ts`] = now;
+        }
+        if (Object.keys(patch).length === 0) return false;
+
+        const { db, rtdbMod } = this._rtdb;
+        const aiPath = `rooms/${this._roomCode}/aiPlayers`;
+        const aiRef = rtdbMod.ref(db, aiPath);
+        try {
+            const p = rtdbMod.update(aiRef, patch);
+            if (p && typeof p.catch === 'function') {
+                p.catch(err => {
+                    const tagged = mpTagRtdbError(err, aiPath, 'update');
+                    console.warn('[MP]', tagged.mpPath, tagged.mpOp, tagged.code);
+                });
+            }
+        } catch (_) {
+            return false;
+        }
+        return true;
+    }
+
+    _interpolateRemoteMap(sourceObj, bufferMap, normalizeFn, nowMs, skipId = null, includeReady = true) {
+        const out = {};
+        if (!sourceObj || typeof sourceObj !== 'object') return out;
 
         const epochNow = mpToEpochMs(nowMs);
         const renderMs = epochNow - MP_INTERP_DELAY_MS;
-        const players = this._roomState.players;
 
-        for (const id of Object.keys(players)) {
-            if (id === this._playerId) continue;
-            const buf = this._remoteBuffers.get(id);
+        for (const id of Object.keys(sourceObj)) {
+            if (skipId && id === skipId) continue;
+            const buf = bufferMap.get(id);
             if (!buf || buf.length === 0) {
-                const fallback = mpNormalizeRemotePlayer(players[id]);
+                const fallback = normalizeFn(sourceObj[id]);
                 const isStalePreRematch = Boolean(
-                    this._roomState.status === 'racing'
+                    this._roomState
+                    && this._roomState.status === 'racing'
                     && this._raceMinTs > 0
                     && fallback.ts < this._raceMinTs
                     && (fallback.finished || fallback.s > 25)
@@ -983,7 +1272,7 @@ class MpMultiplayerSession {
                     id,
                     driverName: fallback.driverName,
                     carId: fallback.carId,
-                    ready: fallback.ready,
+                    ...(includeReady ? { ready: fallback.ready } : {}),
                     s: isStalePreRematch ? 0 : fallback.s,
                     lat: isStalePreRematch ? 0 : fallback.lat,
                     lateral: isStalePreRematch ? 0 : fallback.lat,
@@ -1059,7 +1348,7 @@ class MpMultiplayerSession {
                 id,
                 driverName: latest.driverName,
                 carId: latest.carId,
-                ready: latest.ready,
+                ...(includeReady ? { ready: latest.ready } : {}),
                 s,
                 lat,
                 lateral: lat,
@@ -1077,6 +1366,34 @@ class MpMultiplayerSession {
         }
 
         return out;
+    }
+
+    getRemoteStates(nowMs) {
+        if (!this._active || !this._roomState || !this._roomState.players) {
+            return {};
+        }
+        return this._interpolateRemoteMap(
+            this._roomState.players,
+            this._remoteBuffers,
+            mpNormalizeRemotePlayer,
+            nowMs,
+            this._playerId,
+            true
+        );
+    }
+
+    getRemoteAiStates(nowMs) {
+        if (!this._active || this._isHost || !this._roomState || !this._roomState.aiPlayers) {
+            return {};
+        }
+        return this._interpolateRemoteMap(
+            this._roomState.aiPlayers,
+            this._aiBuffers,
+            mpNormalizeRemoteAi,
+            nowMs,
+            null,
+            false
+        );
     }
 
     onRoomUpdate(fn) {
@@ -1101,7 +1418,8 @@ class MpMultiplayerSession {
         if (!this._roomState) return null;
         return {
             ...this._roomState,
-            players: { ...(this._roomState.players || {}) }
+            players: { ...(this._roomState.players || {}) },
+            aiPlayers: { ...(this._roomState.aiPlayers || {}) }
         };
     }
 
