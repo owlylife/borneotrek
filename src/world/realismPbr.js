@@ -865,7 +865,9 @@ export class REALISM_PBR_WetPlanarReflector {
                 minFilter: THREE.LinearFilter,
                 magFilter: THREE.LinearFilter,
                 depthBuffer: true,
-                stencilBuffer: false
+                // Three.js r128: depthBuffer: true with stencilBuffer: false allocates 16-bit DEPTH_COMPONENT16,
+                // whereas stencilBuffer: true allocates 24-bit DEPTH_STENCIL/DEPTH24_STENCIL8 (256x more precision).
+                stencilBuffer: true
             });
             this.rt.texture.encoding = THREE.sRGBEncoding;
 

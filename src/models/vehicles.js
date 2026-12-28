@@ -152,75 +152,140 @@ function evalPlanShape(z, latFrac, noseZ, tailZ, planTaper) {
 }
 
 /**
- * Subdivide coarse Earcut side-cap triangles (edges > maxEdge) via longest-edge
- * midpoint bisection so 3D tumblehome/blister/taper deformations are smooth.
+ * Conformal two-pass global edge-marked subdivision for non-indexed geometries
+ * (edges > maxEdge). Synchronizing splits across shared edges via a quantized
+ * edge Set prevents T-junction cracks during nonlinear 3D sculpting.
  */
 function subdivideLongTriangles(geo, maxEdge = 0.28, passes = 4) {
     const maxD2 = maxEdge * maxEdge;
+    const vKey = (x, y, z) => Math.round(x * 4000) + ',' + Math.round(y * 4000) + ',' + Math.round(z * 4000);
+    const eKey = (a, b) => (a < b ? a + '|' + b : b + '|' + a);
+    const distSq = (a, b) => {
+        const dx = a[0] - b[0];
+        const dy = a[1] - b[1];
+        const dz = a[2] - b[2];
+        return dx * dx + dy * dy + dz * dz;
+    };
+    const setMid = (out, a, b) => {
+        out[0] = (a[0] + b[0]) * 0.5;
+        out[1] = (a[1] + b[1]) * 0.5;
+        out[2] = (a[2] + b[2]) * 0.5;
+        out[3] = (a[3] + b[3]) * 0.5;
+        out[4] = (a[4] + b[4]) * 0.5;
+    };
+
+    const verts = [
+        [0, 0, 0, 0, 0],
+        [0, 0, 0, 0, 0],
+        [0, 0, 0, 0, 0]
+    ];
+    const m01 = [0, 0, 0, 0, 0];
+    const m12 = [0, 0, 0, 0, 0];
+    const m20 = [0, 0, 0, 0, 0];
+    const keys = ['', '', ''];
+
     for (let pass = 0; pass < passes; pass++) {
         const posAttr = geo.attributes.position;
         const uvAttr = geo.attributes.uv;
         const pArr = posAttr.array;
         const uArr = uvAttr ? uvAttr.array : null;
         const triCount = Math.floor(posAttr.count / 3);
+        if (triCount > 12000) break;
 
-        let splitCount = 0;
-        const nextP = [];
-        const nextU = uArr ? [] : null;
-
-        const pushVert = (px, py, pz, ux, uy) => {
-            nextP.push(px, py, pz);
-            if (nextU) nextU.push(ux, uy);
-        };
-
+        // Pass A: mark every edge exceeding maxEdge globally so adjacent triangles agree
+        const splitSet = new Set();
         for (let t = 0; t < triCount; t++) {
             const b0 = t * 9;
             const ax = pArr[b0],     ay = pArr[b0 + 1], az = pArr[b0 + 2];
             const bx = pArr[b0 + 3], by = pArr[b0 + 4], bz = pArr[b0 + 5];
             const cx = pArr[b0 + 6], cy = pArr[b0 + 7], cz = pArr[b0 + 8];
-
-            let u0x = 0, u0y = 0, u1x = 0, u1y = 0, u2x = 0, u2y = 0;
-            if (uArr) {
-                const ub = t * 6;
-                u0x = uArr[ub];     u0y = uArr[ub + 1];
-                u1x = uArr[ub + 2]; u1y = uArr[ub + 3];
-                u2x = uArr[ub + 4]; u2y = uArr[ub + 5];
-            }
+            const ka = vKey(ax, ay, az);
+            const kb = vKey(bx, by, bz);
+            const kc = vKey(cx, cy, cz);
 
             const dab = (ax - bx) * (ax - bx) + (ay - by) * (ay - by) + (az - bz) * (az - bz);
             const dbc = (bx - cx) * (bx - cx) + (by - cy) * (by - cy) + (bz - cz) * (bz - cz);
             const dca = (cx - ax) * (cx - ax) + (cy - ay) * (cy - ay) + (cz - az) * (cz - az);
-            const longest = Math.max(dab, dbc, dca);
+            if (dab > maxD2) splitSet.add(eKey(ka, kb));
+            if (dbc > maxD2) splitSet.add(eKey(kb, kc));
+            if (dca > maxD2) splitSet.add(eKey(kc, ka));
+        }
+        if (splitSet.size === 0) break;
 
-            if (longest <= maxD2) {
-                pushVert(ax, ay, az, u0x, u0y);
-                pushVert(bx, by, bz, u1x, u1y);
-                pushVert(cx, cy, cz, u2x, u2y);
-                continue;
-            }
+        // Pass B: conformally split each triangle based on its 3-bit edge mask (CCW preserved)
+        const nextP = [];
+        const nextU = uArr ? [] : null;
+        const pushVert = (v) => {
+            nextP.push(v[0], v[1], v[2]);
+            if (nextU) nextU.push(v[3], v[4]);
+        };
+        const pushTri = (a, b, c) => {
+            pushVert(a);
+            pushVert(b);
+            pushVert(c);
+        };
 
-            splitCount++;
-            if (dab >= dbc && dab >= dca) {
-                const mx = (ax + bx) * 0.5, my = (ay + by) * 0.5, mz = (az + bz) * 0.5;
-                const mux = (u0x + u1x) * 0.5, muy = (u0y + u1y) * 0.5;
-                pushVert(ax, ay, az, u0x, u0y); pushVert(mx, my, mz, mux, muy); pushVert(cx, cy, cz, u2x, u2y);
-                pushVert(mx, my, mz, mux, muy); pushVert(bx, by, bz, u1x, u1y); pushVert(cx, cy, cz, u2x, u2y);
-            } else if (dbc >= dab && dbc >= dca) {
-                const mx = (bx + cx) * 0.5, my = (by + cy) * 0.5, mz = (bz + cz) * 0.5;
-                const mux = (u1x + u2x) * 0.5, muy = (u1y + u2y) * 0.5;
-                pushVert(ax, ay, az, u0x, u0y); pushVert(bx, by, bz, u1x, u1y); pushVert(mx, my, mz, mux, muy);
-                pushVert(ax, ay, az, u0x, u0y); pushVert(mx, my, mz, mux, muy); pushVert(cx, cy, cz, u2x, u2y);
+        for (let t = 0; t < triCount; t++) {
+            const b0 = t * 9;
+            verts[0][0] = pArr[b0];     verts[0][1] = pArr[b0 + 1]; verts[0][2] = pArr[b0 + 2];
+            verts[1][0] = pArr[b0 + 3]; verts[1][1] = pArr[b0 + 4]; verts[1][2] = pArr[b0 + 5];
+            verts[2][0] = pArr[b0 + 6]; verts[2][1] = pArr[b0 + 7]; verts[2][2] = pArr[b0 + 8];
+            if (uArr) {
+                const ub = t * 6;
+                verts[0][3] = uArr[ub];     verts[0][4] = uArr[ub + 1];
+                verts[1][3] = uArr[ub + 2]; verts[1][4] = uArr[ub + 3];
+                verts[2][3] = uArr[ub + 4]; verts[2][4] = uArr[ub + 5];
             } else {
-                const mx = (cx + ax) * 0.5, my = (cy + ay) * 0.5, mz = (cz + az) * 0.5;
-                const mux = (u2x + u0x) * 0.5, muy = (u2y + u0y) * 0.5;
-                pushVert(ax, ay, az, u0x, u0y); pushVert(bx, by, bz, u1x, u1y); pushVert(mx, my, mz, mux, muy);
-                pushVert(mx, my, mz, mux, muy); pushVert(bx, by, bz, u1x, u1y); pushVert(cx, cy, cz, u2x, u2y);
+                verts[0][3] = 0; verts[0][4] = 0;
+                verts[1][3] = 0; verts[1][4] = 0;
+                verts[2][3] = 0; verts[2][4] = 0;
+            }
+            keys[0] = vKey(verts[0][0], verts[0][1], verts[0][2]);
+            keys[1] = vKey(verts[1][0], verts[1][1], verts[1][2]);
+            keys[2] = vKey(verts[2][0], verts[2][1], verts[2][2]);
+
+            const s0 = splitSet.has(eKey(keys[0], keys[1])) ? 1 : 0;
+            const s1 = splitSet.has(eKey(keys[1], keys[2])) ? 2 : 0;
+            const s2 = splitSet.has(eKey(keys[2], keys[0])) ? 4 : 0;
+            const mask = s0 | s1 | s2;
+
+            if (mask === 0) {
+                pushTri(verts[0], verts[1], verts[2]);
+            } else if (mask === 7) {
+                setMid(m01, verts[0], verts[1]);
+                setMid(m12, verts[1], verts[2]);
+                setMid(m20, verts[2], verts[0]);
+                pushTri(verts[0], m01, m20);
+                pushTri(m01, verts[1], m12);
+                pushTri(m20, m12, verts[2]);
+                pushTri(m01, m12, m20);
+            } else if (mask === 1 || mask === 2 || mask === 4) {
+                const i0 = mask === 1 ? 0 : (mask === 2 ? 1 : 2);
+                const i1 = (i0 + 1) % 3;
+                const i2 = (i0 + 2) % 3;
+                setMid(m01, verts[i0], verts[i1]);
+                pushTri(verts[i0], m01, verts[i2]);
+                pushTri(m01, verts[i1], verts[i2]);
+            } else {
+                // mask is 3, 5, or 6: rotate so unsplit edge is (i2, i0)
+                const i0 = mask === 3 ? 0 : (mask === 6 ? 1 : 2);
+                const i1 = (i0 + 1) % 3;
+                const i2 = (i0 + 2) % 3;
+                setMid(m01, verts[i0], verts[i1]);
+                setMid(m12, verts[i1], verts[i2]);
+                pushTri(m01, verts[i1], m12);
+                if (distSq(verts[i0], m12) <= distSq(m01, verts[i2])) {
+                    pushTri(verts[i0], m01, m12);
+                    pushTri(verts[i0], m12, verts[i2]);
+                } else {
+                    pushTri(verts[i0], m01, verts[i2]);
+                    pushTri(m01, m12, verts[i2]);
+                }
             }
         }
 
         geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(nextP), 3));
         if (nextU) geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(nextU), 2));
-        if (splitCount === 0) break;
     }
 }
 
@@ -320,6 +385,7 @@ function createCenteredSculptedSection(shape, fullWidth, opts) {
     const depth = Math.max(0.06, fullWidth - bevThick * 2);
     const geo = new THREE.ExtrudeGeometry(shape, {
         depth,
+        steps: Math.max(1, Math.min(8, Math.round(depth / 0.30))),
         bevelEnabled: true,
         bevelSegments: opts.bevelSegments || detailCfg.bevelSegments || 4,
         bevelSize: bevSize,
@@ -336,7 +402,7 @@ function createCenteredSculptedSection(shape, fullWidth, opts) {
     geo.center();
     geo.rotateY(-Math.PI / 2);
 
-    subdivideLongTriangles(geo, opts.maxEdge || detailCfg.maxEdge || 0.22, opts.subdivPasses || detailCfg.subdivPasses || 5);
+    subdivideLongTriangles(geo, Math.max(0.28, opts.maxEdge || detailCfg.maxEdge || 0.28), Math.min(3, opts.subdivPasses || detailCfg.subdivPasses || 3));
 
     const {
         beltY, roofY, groundY, noseZ, tailZ,
@@ -784,7 +850,7 @@ export function createMalaysianVehicleMesh(spec, isPlayer = false) {
         m.position.set(x, y, z);
         m.rotation.set(rx, ry, rz);
         m.castShadow = cast;
-        m.receiveShadow = true;
+        m.receiveShadow = false;
         chassisGroup.add(m);
         if (mat === headlightMat || mat === drlWhiteMat) headlights.push(m);
         if (mat === tailRedMat || mat === brakeGlowMat) brakeLights.push(m);
@@ -799,7 +865,14 @@ export function createMalaysianVehicleMesh(spec, isPlayer = false) {
     const addDecal = (tex, w, h, x, y, z, ry = 0, rx = 0) => {
         const m = new THREE.Mesh(
             new THREE.PlaneGeometry(w, h),
-            new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false })
+            new THREE.MeshBasicMaterial({
+                map: tex,
+                transparent: true,
+                depthWrite: false,
+                polygonOffset: true,
+                polygonOffsetFactor: -2,
+                polygonOffsetUnits: -2
+            })
         );
         m.position.set(x, y, z);
         m.rotation.set(rx, ry, 0);

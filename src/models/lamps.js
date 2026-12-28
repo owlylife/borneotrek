@@ -970,7 +970,7 @@ export function addOemConformalLamp(chassisGroup, {
         segV: 5
     });
     const bezelMesh = new THREE.Mesh(bezelGeo, bezelMat);
-    bezelMesh.receiveShadow = true;
+    bezelMesh.receiveShadow = false;
     chassisGroup.add(bezelMesh);
 
     const lensGeo = createConformalLampGeo({
@@ -990,7 +990,7 @@ export function addOemConformalLamp(chassisGroup, {
     });
     const lensMat = getOemLampMaterial(id, isRear, fullWidth);
     const lensMesh = new THREE.Mesh(lensGeo, lensMat);
-    lensMesh.receiveShadow = true;
+    lensMesh.receiveShadow = false;
     chassisGroup.add(lensMesh);
     if (registry) registry.push(lensMesh);
     return lensMesh;
