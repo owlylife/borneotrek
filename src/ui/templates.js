@@ -73,7 +73,7 @@ export function changelogRenderReleasesHtml(filterVersion = 'all') {
         };
         const latestVersion = (Array.isArray(CHANGELOG_RELEASES) && CHANGELOG_RELEASES[0])
             ? CHANGELOG_RELEASES[0].version
-            : '4.1';
+            : '4.2';
         const isLatest = rel.version === latestVersion;
         const sectionsHtml = rel.sections.map(sec => `
             <div class="cl-section flex flex-col gap-1.5">
@@ -749,9 +749,9 @@ export function getUITemplate() {
                 <h1 class="font-display italic text-xl sm:text-2xl font-black tracking-wide leading-none uppercase">
                     <span class="text-white">BORNEO</span><span class="text-[#f97316]">TREK</span>
                 </h1>
-                <button id="app-version-badge" type="button" class="a8-version-badge a8-version-btn text-[11px] font-semibold text-[#22d3ee] bg-white/[0.08] px-2.5 py-1 shrink-0" title="View Changelog (v4.1 · v4.0 · v3.1 · v3.0 · v2.0 · v1.2 · v1.0)" aria-label="View Changelog Version 4.1">
+                <button id="app-version-badge" type="button" class="a8-version-badge a8-version-btn text-[11px] font-semibold text-[#22d3ee] bg-white/[0.08] px-2.5 py-1 shrink-0" title="View Changelog (v4.2 · v4.1 · v4.0 · v3.1 · v3.0 · v2.0 · v1.2 · v1.0)" aria-label="View Changelog Version 4.2 (Improve Graphics)">
                     <span class="inline-flex items-center gap-1">
-                        <span>Version 4.1</span>
+                        <span>Version 4.2</span><span class="hidden xl:inline text-slate-300 font-normal">· Improve Graphics</span>
                         ${ICONS.history}
                     </span>
                 </button>
@@ -1727,7 +1727,7 @@ export function getUITemplate() {
     </div>
 
     <!-- =====================================================================
-         RELEASE CHANGELOG MODAL OVERLAY (V4.1 -> V4.0 -> V3.1 -> V3.0 -> V2.0 -> V1.2 -> V1.0)
+         RELEASE CHANGELOG MODAL OVERLAY (V4.2 -> V4.1 -> V4.0 -> V3.1 -> V3.0 -> V2.0 -> V1.2 -> V1.0)
          ===================================================================== -->
     <div id="changelog-overlay" class="fixed inset-0 z-40 hidden items-center justify-center bg-[#0b0f17]/82 backdrop-blur-md p-2 sm:p-4 pointer-events-auto" role="dialog" aria-modal="true" aria-labelledby="changelog-modal-title">
         <div id="changelog-modal-card" class="a8-panel-solid max-w-2xl w-full max-h-[92vh] flex flex-col overflow-hidden p-3.5 sm:p-5 gap-2.5 sm:gap-3">
@@ -1736,7 +1736,7 @@ export function getUITemplate() {
                     <span class="text-[#22d3ee]">${ICONS.history}</span>
                     <div class="flex flex-col leading-tight min-w-0">
                         <h2 id="changelog-modal-title" class="font-display italic text-xl font-black text-white tracking-wide uppercase truncate">CHANGELOG</h2>
-                        <span class="text-[11px] text-slate-400 truncate">BorneoTrek release history · v1.0 &#8594; v4.1</span>
+                        <span class="text-[11px] text-slate-400 truncate">BorneoTrek release history · v1.0 &#8594; v4.2</span>
                     </div>
                 </div>
                 <button id="btn-close-changelog" type="button" title="Close Changelog (Esc)" aria-label="Close Changelog" class="a8-btn px-2.5 py-1.5 text-xs shrink-0">
@@ -1744,9 +1744,12 @@ export function getUITemplate() {
                 </button>
             </div>
 
-            <div id="changelog-tabs" class="grid grid-cols-4 sm:grid-cols-8 gap-1.5 shrink-0">
+            <div id="changelog-tabs" class="grid grid-cols-3 sm:grid-cols-9 gap-1.5 shrink-0">
                 <button type="button" data-cl-version="all" class="a8-btn cl-tab-btn is-active py-1.5 text-xs">
                     <span class="a8-unskew">All</span>
+                </button>
+                <button type="button" data-cl-version="4.2" class="a8-btn cl-tab-btn py-1.5 text-xs">
+                    <span class="a8-unskew">v4.2</span>
                 </button>
                 <button type="button" data-cl-version="4.1" class="a8-btn cl-tab-btn py-1.5 text-xs">
                     <span class="a8-unskew">v4.1</span>

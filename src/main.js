@@ -19,6 +19,23 @@ import {
     EXTREME_GFX_getVehicleDetailConfig,
     EXTREME_GFX_applyVehicleQualityToRoot
 } from './world/extremeGraphics.js';
+import {
+    REALISM_PBR_createWeatherEnvMap,
+    REALISM_PBR_disposeEnvCache,
+    REALISM_PBR_applyToneAndColorGrade,
+    REALISM_PBR_attachColorGrade,
+    REALISM_PBR_WetPlanarReflector
+} from './world/realismPbr.js';
+import {
+    REALISM_LIGHT_updateVehicleContactAO,
+    REALISM_LIGHT_updateCanopyShadow,
+    REALISM_LIGHT_updateFoliageRim
+} from './world/realismLighting.js';
+import {
+    REALISM_FX_WheelParticlePool,
+    REALISM_FX_computeSpeedEffect,
+    REALISM_FX_RadialBlurPass
+} from './world/realismFx.js';
 import { V4_LAMP_updateOverlayRig } from './models/lampOverlays.js';
 import { TrackSystem, buildBorneoWorld, MathGateSystem, ParticleSystem } from './world/track.js';
 import { Racer } from './physics/racer.js';
@@ -220,61 +237,26 @@ function bootBorneoTrek() {
     const scene = new THREE.Scene();
     scene.fog = new THREE.FogExp2(srgb(0x211638).getHex(), 0.00225);
 
-    // Golden-dusk environment reflection map built from 6 small canvases (plain CubeTexture)
+    // Procedural PMREMGenerator sky-dome environment reflection map (updated dynamically per weather)
     const canUseEnvMap = Boolean(
         renderer.capabilities && (
             renderer.capabilities.isWebGL2
             || (renderer.extensions && renderer.extensions.get('EXT_shader_texture_lod'))
         )
     );
-    if (canUseEnvMap) {
+    function refreshWeatherEnvironment(weatherCfg) {
+        if (!canUseEnvMap) {
+            scene.environment = null;
+            return;
+        }
         try {
-            const ENV_S = 128;
-            const makeFace = (kind, withSun = false) => {
-                const c = document.createElement('canvas');
-                c.width = ENV_S; c.height = ENV_S;
-                const ctx = c.getContext('2d');
-                if (kind === 'top') {
-                    ctx.fillStyle = '#2a1d52';
-                    ctx.fillRect(0, 0, ENV_S, ENV_S);
-                } else if (kind === 'bottom') {
-                    ctx.fillStyle = '#12301c';
-                    ctx.fillRect(0, 0, ENV_S, ENV_S);
-                } else {
-                    const g = ctx.createLinearGradient(0, 0, 0, ENV_S);
-                    g.addColorStop(0.00, '#2a1d52');
-                    g.addColorStop(0.32, '#5b2a6e');
-                    g.addColorStop(0.46, '#d9653a');
-                    g.addColorStop(0.52, '#f59e4a');
-                    g.addColorStop(0.58, '#3a2a3a');
-                    g.addColorStop(1.00, '#12301c');
-                    ctx.fillStyle = g;
-                    ctx.fillRect(0, 0, ENV_S, ENV_S);
-                    if (withSun) {
-                        const sg = ctx.createRadialGradient(ENV_S * 0.62, ENV_S * 0.47, 2, ENV_S * 0.62, ENV_S * 0.47, ENV_S * 0.32);
-                        sg.addColorStop(0, 'rgba(255, 236, 200, 0.95)');
-                        sg.addColorStop(0.35, 'rgba(255, 160, 80, 0.55)');
-                        sg.addColorStop(1, 'rgba(255, 120, 60, 0)');
-                        ctx.fillStyle = sg;
-                        ctx.fillRect(0, 0, ENV_S, ENV_S);
-                    }
-                }
-                return c;
-            };
-            const envCube = new THREE.CubeTexture([
-                makeFace('side'), makeFace('side'),
-                makeFace('top'), makeFace('bottom'),
-                makeFace('side'), makeFace('side', true)
-            ]);
-            envCube.encoding = THREE.sRGBEncoding;
-            envCube.needsUpdate = true;
-            scene.environment = envCube;
+            const envTex = REALISM_PBR_createWeatherEnvMap(renderer, weatherCfg);
+            scene.environment = envTex || null;
         } catch (_) {
             scene.environment = null;
         }
-    } else {
-        scene.environment = null;
     }
+    scene.environment = null;
 
     function getSafeViewportSize() {
         let w = 0;
@@ -848,7 +830,38 @@ function bootBorneoTrek() {
     let track = new TrackSystem(currentStageCfg);
     let worldFeatures = buildBorneoWorld(scene, track, currentStageCfg, currentWeatherCfg);
     const particles = new ParticleSystem(scene, 640);
+    const planarReflector = new REALISM_PBR_WetPlanarReflector(512);
+    const wheelParticlePool = new REALISM_FX_WheelParticlePool(scene, 320);
+    const radialBlurPass = new REALISM_FX_RadialBlurPass(initViewport.width, initViewport.height);
+    particles.wheelPool = wheelParticlePool;
+    particles.wheelParticlesEnabled = false;
+    particles.spawnWheelPlume = opts => wheelParticlePool.spawnWheelPlume(opts);
+    let lastSpeedFx = { blurStrength: 0, fovKick: 0, samples: 0, chromatic: 0 };
+    let planarReflectActive = false;
+    let iblWetActive = false;
     const mathGates = new MathGateSystem(scene, track, lifecycleHooks);
+
+    function applyVehicleRealismMaterials(racer) {
+        if (!racer || !racer.visual || !racer.visual.root) return;
+        const seen = new Set();
+        racer.visual.root.traverse(obj => {
+            if (!obj || !obj.isMesh || !obj.material) return;
+            if (obj.userData && (obj.userData.isContactAO || obj.userData.isVolumetricBeam)) return;
+            const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+            for (let i = 0; i < mats.length; i++) {
+                const m = mats[i];
+                if (!m || seen.has(m)) continue;
+                seen.add(m);
+                if (m.userData && m.userData.shared) continue;
+                if (m.map && m.emissiveMap) continue;
+                if (m.isMeshStandardMaterial || m.isMeshPhysicalMaterial) {
+                    REALISM_PBR_attachColorGrade(m);
+                }
+            }
+        });
+    }
+
+    refreshWeatherEnvironment(currentWeatherCfg);
 
     function applyWeatherLighting(weatherCfg) {
         if (!weatherCfg) return;
@@ -886,6 +899,7 @@ function bootBorneoTrek() {
         syncCombinedInput();
 
         EXTREME_GFX_setActiveQuality(activeSettings.quality);
+        const prof = EXTREME_GFX_getProfile(activeSettings.quality);
         const nextDetailTier = EXTREME_GFX_getVehicleDetailConfig().tier;
         if (activeSettings.quality !== 'extreme') {
             extremeLowFpsAccumSec = 0;
@@ -907,6 +921,12 @@ function bootBorneoTrek() {
         if (particles && typeof particles.setQuality === 'function') {
             particles.setQuality(activeSettings.quality);
         }
+        wheelParticlePool.setQuality(activeSettings.quality);
+        particles.wheelParticlesEnabled = Boolean(prof.wheelParticlesEnabled);
+
+        if (prof.planarReflectRes > 0) {
+            planarReflector.setResolution(isTouchDevice() ? Math.min(384, prof.planarReflectRes) : prof.planarReflectRes);
+        }
 
         const vpNow = getSafeViewportSize();
         const caps = EXTREME_GFX_probeCapabilities(renderer, isTouchDevice());
@@ -918,6 +938,8 @@ function bootBorneoTrek() {
                 hemiLight,
                 sunLight,
                 fillLight,
+                planarReflector,
+                skipToneExposure: true,
                 isTouch: isTouchDevice(),
                 viewportWidth: vpNow.width,
                 viewportHeight: vpNow.height
@@ -926,6 +948,15 @@ function bootBorneoTrek() {
                 activeDprCap = gfxResult.dprCap;
             }
         }
+
+        REALISM_PBR_applyToneAndColorGrade(renderer, currentWeatherId, activeSettings.quality, prof.exposureOffset || 0);
+        REALISM_LIGHT_updateCanopyShadow({
+            timeSec: performance.now() * 0.001,
+            stageId: currentStageId,
+            weatherId: currentWeatherId,
+            enabled: Boolean(prof.dappledCanopyEnabled),
+            strengthMult: prof.dappledCanopyStrength || 0
+        });
 
         if (gameState === 'MENU' && prevDetailTier !== nextDetailTier && racers.length > 0) {
             rebuildRacers(currentBotEntries);
@@ -966,6 +997,7 @@ function bootBorneoTrek() {
         }
         track = new TrackSystem(currentStageCfg);
         worldFeatures = buildBorneoWorld(scene, track, currentStageCfg, currentWeatherCfg);
+        refreshWeatherEnvironment(currentWeatherCfg);
         applyWeatherLighting(currentWeatherCfg);
         if (typeof mathGates.setTrack === 'function') {
             mathGates.setTrack(track);
@@ -1126,6 +1158,7 @@ function bootBorneoTrek() {
         racers = [];
         mpSlotMap.clear();
         mpAiSlotMap.clear();
+        wheelParticlePool.clear();
         playerRacer = null;
         spectatorAutoFocusRacer = null;
     }
@@ -1135,6 +1168,7 @@ function bootBorneoTrek() {
 
         const playerSpec = VEHICLE_CATALOG[selectedCarIndex] || VEHICLE_CATALOG[0];
         playerRacer = new Racer(scene, track, playerSpec, true, 5, 1.0, lifecycleHooks);
+        applyVehicleRealismMaterials(playerRacer);
         audio.setVehicle(playerSpec);
         racers.push(playerRacer);
 
@@ -1148,6 +1182,7 @@ function bootBorneoTrek() {
         const skills = [0.97, 0.94, 0.91, 0.89, 0.86];
         botEntries.slice(0, 5).forEach((entry, i) => {
             const r = new Racer(scene, track, entry.spec, false, i, skills[i], lifecycleHooks);
+            applyVehicleRealismMaterials(r);
             r.rivalName = entry.rivalName || '';
             r.visual.root.visible = (gameState !== 'MENU');
             racers.push(r);
@@ -1563,6 +1598,7 @@ function bootBorneoTrek() {
             usedCarIds.add(spec.id);
             const isLocal = !isSpectatorMode && pid === multiplayerSession.getPlayerId();
             const r = new Racer(scene, track, spec, isLocal, idx, 1.0, lifecycleHooks);
+            applyVehicleRealismMaterials(r);
             r.rivalName = String(pData.driverName || `RACER ${idx + 1}`).trim();
             if (isLocal) {
                 playerRacer = r;
@@ -1588,6 +1624,7 @@ function bootBorneoTrek() {
             const botSpec = VEHICLE_CATALOG.find(v => v.id === botData.carId) || VEHICLE_CATALOG[b % VEHICLE_CATALOG.length];
             const gridIdx = racers.length;
             const botRacer = new Racer(scene, track, botSpec, false, gridIdx, botSkills[b % botSkills.length], lifecycleHooks);
+            applyVehicleRealismMaterials(botRacer);
             botRacer.rivalName = String(botData.driverName || `AI BOT ${b + 1}`).trim();
             botRacer.isRemoteHuman = false;
             botRacer.isRemoteAi = !isHostClient;
@@ -2001,6 +2038,7 @@ function bootBorneoTrek() {
             garageKeyLight.position.set(camX + (carWorld.x - camX) * 0.25, carWorld.y + 3.8, camZ + (carWorld.z - camZ) * 0.25);
             garageRimLight.intensity = 1.6;
             garageRimLight.position.set(carWorld.x - Math.sin(showcaseAngle) * 5.2, carWorld.y + 2.8, carWorld.z - Math.cos(showcaseAngle) * 5.2);
+            lastSpeedFx = { blurStrength: 0, fovKick: 0, samples: 0, chromatic: 0 };
             return;
         }
 
@@ -2008,6 +2046,7 @@ function bootBorneoTrek() {
         garageRimLight.intensity = 0;
 
         if (gameState === 'COUNTDOWN') {
+            lastSpeedFx = { blurStrength: 0, fovKick: 0, samples: 0, chromatic: 0 };
             const rawT = THREE.MathUtils.clamp(1 - countdownTimer / COUNTDOWN_DURATION, 0, 1);
             const easedT = rawT * rawT * (3 - 2 * rawT);
             const angle = THREE.MathUtils.lerp(0.58, Math.PI, easedT);
@@ -2052,6 +2091,7 @@ function bootBorneoTrek() {
         }
 
         if (isSpectatorMode && spectatorCamMode === 'heli') {
+            lastSpeedFx = { blurStrength: 0, fovKick: 0, samples: 0, chromatic: 0 };
             const desiredPos = carWorld.clone()
                 .addScaledVector(f.tangent, -24)
                 .addScaledVector(f.right, 14)
@@ -2073,12 +2113,23 @@ function bootBorneoTrek() {
 
         const speedNorm = THREE.MathUtils.clamp(targetRacer.speed / 55, 0, 1.25);
         const effCamMode = isSpectatorMode ? 0 : cameraMode;
+        const speedFx = REALISM_FX_computeSpeedEffect(
+            targetRacer.speed,
+            targetRacer.nitroState,
+            targetRacer.shockwaveTimer,
+            activeSettings.quality
+        );
+        lastSpeedFx = speedFx;
         const boostFovAdd = (targetRacer.shockwaveTimer > 0)
             ? 13
             : (targetRacer.nitroState === 2 ? 11 : (targetRacer.nitroState === 1 ? 7 : 0));
-        const targetFov = (effCamMode === 2 ? 74 : 62)
-            + speedNorm * 14
-            + boostFovAdd;
+        const targetFov = Math.min(
+            96,
+            (effCamMode === 2 ? 74 : 62)
+                + speedNorm * 14
+                + boostFovAdd
+                + (speedFx.fovKick || 0)
+        );
         camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, Math.min(1, dt * 6));
         camera.updateProjectionMatrix();
 
@@ -2151,13 +2202,47 @@ function bootBorneoTrek() {
         }
     }
 
-    function renderSceneSafely() {
+    function renderSceneSafely(focusRacerRef = null) {
         if (webglContextLost) return;
+        const prof = EXTREME_GFX_getProfile(activeSettings.quality);
+        const caps = EXTREME_GFX_probeCapabilities(renderer, isTouchDevice());
+        const isRain = currentWeatherId === 'tropical_rain';
+        const wantedPlanar = isRain && prof.wetReflectionsMode === 'planar';
+        const wantedIbl = isRain && (prof.wetReflectionsMode === 'ibl' || prof.wetReflectionsMode === 'planar');
+        planarReflectActive = Boolean(wantedPlanar && caps.canUsePlanarReflections !== false);
+        iblWetActive = Boolean(wantedIbl);
+
+        const targetForY = focusRacerRef || playerRacer || racers[0];
+        const planeY = (targetForY && Number.isFinite(targetForY.worldY))
+            ? targetForY.worldY
+            : ((targetForY && targetForY.visual && targetForY.visual.root) ? targetForY.visual.root.position.y : 0);
+
+        const useBlur = Boolean(
+            (gameState === 'RACING' || gameState === 'FINISHED')
+            && !(isSpectatorMode && spectatorCamMode === 'heli')
+            && lastSpeedFx
+            && lastSpeedFx.blurStrength > 0.004
+            && lastSpeedFx.samples > 0
+        );
+
         try {
-            renderer.render(scene, camera);
+            planarReflector.update(
+                renderer,
+                scene,
+                camera,
+                planeY,
+                (worldFeatures && worldFeatures.roadSurfaceMeshes) ? worldFeatures.roadSurfaceMeshes : [],
+                {
+                    planarEnabled: planarReflectActive,
+                    iblEnabled: iblWetActive,
+                    wetReflectIntensity: prof.wetReflectIntensity || 0.0
+                }
+            );
+            radialBlurPass.render(renderer, scene, camera, useBlur ? lastSpeedFx : null);
             firstFrameChecked = true;
         } catch (_) {
             firstFrameChecked = true;
+            planarReflectActive = false;
             if (activeSettings.quality === 'extreme' || activeSettings.quality === 'ultra') {
                 degradeExtremeGraphicsOnError('Render error under high ceiling — stepped down to HIGH');
             } else {
@@ -2170,6 +2255,7 @@ function bootBorneoTrek() {
                     const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
                     for (let i = 0; i < mats.length; i++) {
                         if (mats[i]) {
+                            mats[i].normalMap = null;
                             mats[i].bumpMap = null;
                             mats[i].roughnessMap = null;
                             mats[i].needsUpdate = true;
@@ -2473,6 +2559,7 @@ function bootBorneoTrek() {
             }
 
             particles.update(dt);
+            wheelParticlePool.update(dt);
             focusRacer = isSpectatorMode ? getSpectatorFocusRacer(0) : playerRacer;
             if (!focusRacer && racers.length > 0) focusRacer = racers[0];
 
@@ -2533,31 +2620,59 @@ function bootBorneoTrek() {
             }
         } else if (gameState === 'WRECKED') {
             particles.update(dt);
+            wheelParticlePool.update(dt);
         }
 
-        // Update chassis-attached PNG headlight & taillight overlays (yaw, pitch, roll, weather, braking, reverse)
+        // Update Pass 2 lighting shaders & chassis-attached lamp/volumetric/contact-AO rigs
         const lampProf = EXTREME_GFX_getProfile(activeSettings.quality);
+        const nowSec = now * 0.001;
+        REALISM_LIGHT_updateCanopyShadow({
+            timeSec: nowSec,
+            stageId: currentStageId,
+            weatherId: currentWeatherId,
+            enabled: Boolean(lampProf.dappledCanopyEnabled),
+            strengthMult: lampProf.dappledCanopyStrength || 0
+        });
         for (let i = 0; i < racers.length; i++) {
             const r = racers[i];
             if (!r || !r.visual || !r.visual.root || !r.visual.root.userData) continue;
             const rig = r.visual.root.userData.lampOverlayRig;
-            if (!rig) continue;
-            const braking = gameState !== 'MENU' && (r.brakeInput > 0.05 || (r.isPlayer && gameState === 'COUNTDOWN'));
-            const reversing = gameState !== 'MENU' && r.speed < -0.5;
-            V4_LAMP_updateOverlayRig(rig, {
-                weatherId: currentWeatherId,
-                isGarage: gameState === 'MENU',
-                braking,
-                reversing,
-                wrecked: r.isWrecked,
-                beamReachMult: lampProf.lampBeamReachMult,
-                dt
-            });
+            if (rig) {
+                const braking = gameState !== 'MENU' && (r.brakeInput > 0.05 || (r.isPlayer && gameState === 'COUNTDOWN'));
+                const reversing = gameState !== 'MENU' && r.speed < -0.5;
+                V4_LAMP_updateOverlayRig(rig, {
+                    weatherId: currentWeatherId,
+                    isGarage: gameState === 'MENU',
+                    braking,
+                    reversing,
+                    wrecked: Boolean(r.wrecked || r.isWrecked),
+                    beamReachMult: lampProf.lampBeamReachMult,
+                    volumetricEnabled: Boolean(lampProf.volumetricHeadlights),
+                    volumetricAlphaMult: Number.isFinite(lampProf.volumetricBeamAlphaMult) ? lampProf.volumetricBeamAlphaMult : 1.0,
+                    timeSec: nowSec,
+                    dt
+                });
+            }
+            const aoRig = r.visual.root.userData.contactAORig;
+            if (aoRig) {
+                REALISM_LIGHT_updateVehicleContactAO(aoRig, {
+                    isGarage: gameState === 'MENU',
+                    weatherId: currentWeatherId,
+                    suspOffset: r.suspOffset || 0,
+                    enabled: Boolean(lampProf.contactAOEnabled)
+                });
+            }
         }
 
         updateCamera(dt, focusRacer);
+        REALISM_LIGHT_updateFoliageRim(
+            camera,
+            sunLight,
+            currentWeatherId,
+            lampProf.foliageRimEnabled ? (lampProf.foliageRimStrength || 1.0) : 0.0
+        );
         drawSpeedLines(dt, focusRacer);
-        renderSceneSafely();
+        renderSceneSafely(focusRacer);
     }
 
     function handleResize() {
@@ -2569,6 +2684,7 @@ function bootBorneoTrek() {
             camera.aspect = w / h;
             camera.updateProjectionMatrix();
             renderer.setSize(w, h, false);
+            radialBlurPass.resize(w, h, activeDprCap);
             if (fxCanvas) {
                 fxCanvas.width = w;
                 fxCanvas.height = h;
@@ -2623,7 +2739,6 @@ function bootBorneoTrek() {
         const touchNow = isTouchDevice();
         renderer.outputEncoding = THREE.sRGBEncoding;
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
-        renderer.toneMappingExposure = 1.14;
         if (degradeOnContextRestore) {
             degradeOnContextRestore = false;
             degradeExtremeGraphicsOnError('WebGL context restored — stepped down to HIGH');
@@ -2633,6 +2748,8 @@ function bootBorneoTrek() {
         const vpRestored = getSafeViewportSize();
         activeDprCap = EXTREME_GFX_computeSafeDpr(activeSettings.quality, vpRestored.width, vpRestored.height, renderer, touchNow);
         renderer.setPixelRatio(activeDprCap);
+        REALISM_PBR_disposeEnvCache();
+        refreshWeatherEnvironment(currentWeatherCfg);
         webglContextLost = false;
         firstFrameChecked = false;
         scene.traverse(obj => {
@@ -2642,6 +2759,7 @@ function bootBorneoTrek() {
                     const m = mats[i];
                     if (!m) continue;
                     if (m.map) m.map.needsUpdate = true;
+                    if (m.normalMap) m.normalMap.needsUpdate = true;
                     if (m.bumpMap) m.bumpMap.needsUpdate = true;
                     if (m.roughnessMap) m.roughnessMap.needsUpdate = true;
                     if (m.alphaMap) m.alphaMap.needsUpdate = true;
@@ -3234,6 +3352,38 @@ function bootBorneoTrek() {
         setTimeout(handleResize, 150);
         setTimeout(handleResize, 400);
     }
+    if (typeof window !== 'undefined') {
+        Object.defineProperty(window, '__BORNEOTREK_V42_DEBUG__', {
+            configurable: true,
+            enumerable: false,
+            get() {
+                const prof = EXTREME_GFX_getProfile(activeSettings.quality);
+                return {
+                    version: '4.2',
+                    gameState,
+                    quality: activeSettings.quality,
+                    stageId: currentStageId,
+                    weatherId: currentWeatherId,
+                    profile: prof,
+                    hasPmremEnv: Boolean(scene.environment),
+                    toneMapping: renderer.toneMapping,
+                    toneMappingExposure: renderer.toneMappingExposure,
+                    shadowMapEnabled: Boolean(renderer.shadowMap && renderer.shadowMap.enabled),
+                    shadowMapType: renderer.shadowMap ? renderer.shadowMap.type : null,
+                    shadowMapSize: (sunLight && sunLight.shadow && sunLight.shadow.mapSize) ? sunLight.shadow.mapSize.width : 0,
+                    planarReflectActive: Boolean(planarReflectActive),
+                    iblWetActive: Boolean(iblWetActive),
+                    wheelParticlesEnabled: Boolean(wheelParticlePool.enabled),
+                    wheelParticleActiveCount: wheelParticlePool.getActiveCount(),
+                    lastSpeedFx: lastSpeedFx ? { ...lastSpeedFx } : null,
+                    cameraFov: camera ? camera.fov : 0,
+                    playerSpeedKmh: playerRacer ? playerRacer.speed * 3.6 : 0,
+                    autoGas: Boolean(autoGas)
+                };
+            }
+        });
+    }
+
     refreshGarageUI();
     rebuildRacers();
     syncGhostUIFromStore();

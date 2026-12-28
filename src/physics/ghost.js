@@ -601,6 +601,9 @@ export class GHOST_Actor {
         if (visual.root.userData && visual.root.userData.lampOverlayRig && visual.root.userData.lampOverlayRig.group) {
             visual.root.userData.lampOverlayRig.group.visible = false;
         }
+        if (visual.root.userData && visual.root.userData.contactAORig && visual.root.userData.contactAORig.group) {
+            visual.root.userData.contactAORig.group.visible = false;
+        }
 
         visual.root.traverse(obj => {
             if (!obj.isMesh) return;
@@ -608,6 +611,10 @@ export class GHOST_Actor {
             obj.receiveShadow = false;
             obj.renderOrder = 4;
 
+            if (obj.userData && (obj.userData.isContactAO || obj.userData.isVolumetricBeam)) {
+                obj.visible = false;
+                return;
+            }
             if (obj.geometry && obj.geometry.type === 'PlaneGeometry' && obj.position.y < 0.025) {
                 obj.visible = false;
                 return;

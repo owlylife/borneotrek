@@ -1,5 +1,5 @@
 /* =====================================================================
-   VERSION 4.1 — EXTREME & ULTRA GRAPHICS PRESET PROFILES + GPU GUARDS
+   VERSION 4.2 — IMPROVE GRAPHICS PRESET GATING & GPU GUARDS
    All top-level identifiers use EXTREME_GFX_* prefixes for flat-IIFE
    bundling safety (build.py -> dist/bundle.js).
    ===================================================================== */
@@ -50,7 +50,30 @@ export const EXTREME_GFX_PRESET_PROFILES = Object.freeze({
         rainScale: 0.38,
         vehicleDetailTier: 0,
         lampBeamReachMult: 0.90,
-        exposureOffset: 0.0
+        exposureOffset: 0.0,
+        pbrNormalRoughnessEnabled: true,
+        pbrNormalStrength: 0.72,
+        contactAOEnabled: true,
+        colorGradeEnabled: true,
+        pmremEnvEnabled: true,
+        pmremIntensityMult: 0.90,
+        volumetricHeadlights: true,
+        volumetricBeamAlphaMult: 0.78,
+        foliageRimEnabled: true,
+        foliageRimStrength: 0.78,
+        dappledCanopyEnabled: false,
+        dappledCanopyStrength: 0.0,
+        wheelParticlesEnabled: false,
+        wheelParticleMax: 0,
+        wheelParticleRate: 0.0,
+        wheelParticleTrailMult: 0.0,
+        motionBlurTier: 0,
+        motionBlurSamples: 0,
+        motionBlurStrength: 0.0,
+        fovKickMult: 0.0,
+        wetReflectionsMode: 'off',
+        wetReflectIntensity: 0.0,
+        planarReflectRes: 0
     }),
     medium: Object.freeze({
         id: 'medium',
@@ -86,7 +109,30 @@ export const EXTREME_GFX_PRESET_PROFILES = Object.freeze({
         rainScale: 0.72,
         vehicleDetailTier: 1,
         lampBeamReachMult: 1.0,
-        exposureOffset: 0.0
+        exposureOffset: 0.0,
+        pbrNormalRoughnessEnabled: true,
+        pbrNormalStrength: 0.88,
+        contactAOEnabled: true,
+        colorGradeEnabled: true,
+        pmremEnvEnabled: true,
+        pmremIntensityMult: 1.0,
+        volumetricHeadlights: true,
+        volumetricBeamAlphaMult: 0.92,
+        foliageRimEnabled: true,
+        foliageRimStrength: 0.92,
+        dappledCanopyEnabled: false,
+        dappledCanopyStrength: 0.0,
+        wheelParticlesEnabled: false,
+        wheelParticleMax: 0,
+        wheelParticleRate: 0.0,
+        wheelParticleTrailMult: 0.0,
+        motionBlurTier: 0,
+        motionBlurSamples: 0,
+        motionBlurStrength: 0.0,
+        fovKickMult: 0.0,
+        wetReflectionsMode: 'off',
+        wetReflectIntensity: 0.0,
+        planarReflectRes: 0
     }),
     high: Object.freeze({
         id: 'high',
@@ -99,7 +145,7 @@ export const EXTREME_GFX_PRESET_PROFILES = Object.freeze({
         fogMult: 0.94,
         lodBias: 1.0,
         anisotropy: 8,
-        shadowMapSize: 2048,
+        shadowMapSize: 1024,
         shadowFrustumHalf: 82,
         shadowFar: 305,
         shadowBias: -0.00055,
@@ -122,7 +168,30 @@ export const EXTREME_GFX_PRESET_PROFILES = Object.freeze({
         rainScale: 1.0,
         vehicleDetailTier: 1,
         lampBeamReachMult: 1.0,
-        exposureOffset: 0.0
+        exposureOffset: 0.0,
+        pbrNormalRoughnessEnabled: true,
+        pbrNormalStrength: 1.0,
+        contactAOEnabled: true,
+        colorGradeEnabled: true,
+        pmremEnvEnabled: true,
+        pmremIntensityMult: 1.05,
+        volumetricHeadlights: true,
+        volumetricBeamAlphaMult: 1.0,
+        foliageRimEnabled: true,
+        foliageRimStrength: 1.0,
+        dappledCanopyEnabled: true,
+        dappledCanopyStrength: 0.85,
+        wheelParticlesEnabled: true,
+        wheelParticleMax: 320,
+        wheelParticleRate: 1.0,
+        wheelParticleTrailMult: 1.0,
+        motionBlurTier: 1,
+        motionBlurSamples: 6,
+        motionBlurStrength: 0.55,
+        fovKickMult: 0.72,
+        wetReflectionsMode: 'off',
+        wetReflectIntensity: 0.0,
+        planarReflectRes: 0
     }),
     ultra: Object.freeze({
         id: 'ultra',
@@ -158,7 +227,30 @@ export const EXTREME_GFX_PRESET_PROFILES = Object.freeze({
         rainScale: 1.22,
         vehicleDetailTier: 2,
         lampBeamReachMult: 1.08,
-        exposureOffset: 0.02
+        exposureOffset: 0.02,
+        pbrNormalRoughnessEnabled: true,
+        pbrNormalStrength: 1.12,
+        contactAOEnabled: true,
+        colorGradeEnabled: true,
+        pmremEnvEnabled: true,
+        pmremIntensityMult: 1.15,
+        volumetricHeadlights: true,
+        volumetricBeamAlphaMult: 1.12,
+        foliageRimEnabled: true,
+        foliageRimStrength: 1.10,
+        dappledCanopyEnabled: true,
+        dappledCanopyStrength: 1.0,
+        wheelParticlesEnabled: true,
+        wheelParticleMax: 560,
+        wheelParticleRate: 1.55,
+        wheelParticleTrailMult: 1.35,
+        motionBlurTier: 2,
+        motionBlurSamples: 10,
+        motionBlurStrength: 0.90,
+        fovKickMult: 1.0,
+        wetReflectionsMode: 'ibl',
+        wetReflectIntensity: 1.05,
+        planarReflectRes: 0
     }),
     extreme: Object.freeze({
         id: 'extreme',
@@ -194,7 +286,30 @@ export const EXTREME_GFX_PRESET_PROFILES = Object.freeze({
         rainScale: 1.50,
         vehicleDetailTier: 3,
         lampBeamReachMult: 1.16,
-        exposureOffset: 0.04
+        exposureOffset: 0.04,
+        pbrNormalRoughnessEnabled: true,
+        pbrNormalStrength: 1.24,
+        contactAOEnabled: true,
+        colorGradeEnabled: true,
+        pmremEnvEnabled: true,
+        pmremIntensityMult: 1.25,
+        volumetricHeadlights: true,
+        volumetricBeamAlphaMult: 1.22,
+        foliageRimEnabled: true,
+        foliageRimStrength: 1.18,
+        dappledCanopyEnabled: true,
+        dappledCanopyStrength: 1.12,
+        wheelParticlesEnabled: true,
+        wheelParticleMax: 900,
+        wheelParticleRate: 2.2,
+        wheelParticleTrailMult: 1.75,
+        motionBlurTier: 3,
+        motionBlurSamples: 14,
+        motionBlurStrength: 1.15,
+        fovKickMult: 1.15,
+        wetReflectionsMode: 'planar',
+        wetReflectIntensity: 1.35,
+        planarReflectRes: 768
     })
 });
 
@@ -340,9 +455,11 @@ export function EXTREME_GFX_probeCapabilities(renderer, isTouch = false) {
     }
 
     // Standard materials consume ~4-5 fragment texture units (map, envMap, shadowMap, alphaMap).
-    // Require >= 12 fragment texture units before enabling additional bumpMap + roughnessMap slots.
-    const canUseMicroMaps = maxTextures >= 12;
-    const canUseMicroRoughness = maxTextures >= 14;
+    // Require >= 8 fragment texture units before enabling additional PBR normal/roughness/micro slots.
+    const canUseMicroMaps = maxTextures >= 8;
+    const canUseMicroRoughness = maxTextures >= 8;
+    const canUsePbrNormalRoughness = maxTextures >= 8;
+    const canUsePlanarReflections = Boolean(maxTextures >= 8 && maxTextureSize >= 1024 && maxRenderbufferSize >= 1024);
     const canUse4kShadows = Boolean(!isTouch && isWebGL2 && maxTextureSize >= 4096 && maxRenderbufferSize >= 4096);
 
     return {
@@ -353,6 +470,8 @@ export function EXTREME_GFX_probeCapabilities(renderer, isTouch = false) {
         maxAnisotropy,
         canUseMicroMaps,
         canUseMicroRoughness,
+        canUsePbrNormalRoughness,
+        canUsePlanarReflections,
         canUse4kShadows
     };
 }
@@ -566,7 +685,8 @@ export function EXTREME_GFX_applyVehicleQualityToRoot(root, isPlayer = false, sh
 
     root.traverse(obj => {
         if (!obj || !obj.isMesh) return;
-        if (obj.renderOrder !== 12 && obj.geometry && obj.geometry.type !== 'PlaneGeometry') {
+        const isHelperOverlay = Boolean(obj.userData && (obj.userData.isContactAO || obj.userData.isVolumetricBeam));
+        if (!isHelperOverlay && obj.renderOrder !== 12 && obj.geometry && obj.geometry.type !== 'PlaneGeometry') {
             if (obj.userData && obj.userData.baseCastShadow === undefined) {
                 obj.userData.baseCastShadow = Boolean(obj.castShadow);
             }

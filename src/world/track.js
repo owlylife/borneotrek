@@ -26,10 +26,18 @@ import {
     EXTREME_GFX_getProfile,
     EXTREME_GFX_probeCapabilities,
     EXTREME_GFX_computeSafeDpr,
-    EXTREME_GFX_resolveSafeShadowSize,
-    EXTREME_GFX_createMicroReliefTexture,
-    EXTREME_GFX_createMicroRoughnessTexture
+    EXTREME_GFX_resolveSafeShadowSize
 } from './extremeGraphics.js';
+import {
+    REALISM_PBR_applyRoadSurfacePbr,
+    REALISM_PBR_attachColorGrade
+} from './realismPbr.js';
+import {
+    REALISM_LIGHT_createTreeContactAOMesh,
+    REALISM_LIGHT_setTreeAOInstance,
+    REALISM_LIGHT_attachCanopyShadowMask,
+    REALISM_LIGHT_attachFoliageRimLighting
+} from './realismLighting.js';
 import { audio } from '../audio/index.js';
 import { ui } from '../ui/index.js';
 import {
@@ -620,22 +628,8 @@ export function buildBorneoWorld(scene, track, stageConfig = null, weatherConfig
     }
 
     // High-res Multi-Surface Materials (vivid sRGB textures, DoubleSide to prevent low-angle backface culling on steep climbs)
-    const microBumpMaps = {
-        asphalt:      EXTREME_GFX_createMicroReliefTexture('asphalt'),
-        dirt:         EXTREME_GFX_createMicroReliefTexture('dirt'),
-        gravel:       EXTREME_GFX_createMicroReliefTexture('gravel'),
-        rough_gravel: EXTREME_GFX_createMicroReliefTexture('rough_gravel'),
-        rock:         EXTREME_GFX_createMicroReliefTexture('rock')
-    };
-    const microRoughMaps = {
-        asphalt:      EXTREME_GFX_createMicroRoughnessTexture('asphalt'),
-        dirt:         EXTREME_GFX_createMicroRoughnessTexture('dirt'),
-        rough_gravel: EXTREME_GFX_createMicroRoughnessTexture('rough_gravel')
-    };
-    const ownedExtraTextures = [
-        ...Object.values(microBumpMaps),
-        ...Object.values(microRoughMaps)
-    ].filter(Boolean);
+    // Pass 1 Sobel normalMap + roughnessMap are applied dynamically per weather/preset via REALISM_PBR_applyRoadSurfacePbr.
+    const roadSurfaceMeshes = [];
 
     const surfMaterials = {
         asphalt:      new THREE.MeshStandardMaterial({ map: createPotholeAsphaltTexture(),      vertexColors: true, roughness: 0.76, metalness: 0.12, side: THREE.DoubleSide }),
@@ -658,6 +652,12 @@ export function buildBorneoWorld(scene, track, stageConfig = null, weatherConfig
     const vergeTex = createGrassTexture();
     const embankmentMat = new THREE.MeshStandardMaterial({ color: srgb(0x5c361a), roughness: 0.94, side: THREE.DoubleSide });
     const grassVergeMat = new THREE.MeshStandardMaterial({ map: vergeTex, color: srgb(0x22c55e), roughness: 0.88, side: THREE.DoubleSide });
+
+    REALISM_LIGHT_attachCanopyShadowMask(surfMaterials.asphalt);
+    REALISM_LIGHT_attachCanopyShadowMask(surfMaterials.dirt);
+    REALISM_LIGHT_attachCanopyShadowMask(surfMaterials.gravel);
+    REALISM_LIGHT_attachCanopyShadowMask(surfMaterials.rough_gravel);
+    REALISM_LIGHT_attachCanopyShadowMask(grassVergeMat);
 
     function buildSectionRibbon(startIdx, endIdx, leftOff, rightOff, yL, yR, uvU, uvVPerSample, mat, receiveShad = true, edgeTaper = null) {
         const segCount = endIdx - startIdx;
@@ -796,9 +796,11 @@ export function buildBorneoWorld(scene, track, stageConfig = null, weatherConfig
             buildSectionRibbon(i0, i1, f => -(f.halfWidth || HALF_ROAD) - 4, f => (f.halfWidth || HALF_ROAD) + 4, -0.24, -0.24, 1.5, 0.24, surfMaterials.river, true, { edgeSamples: 3, edgeY: 0.0 });
             buildSectionRibbon(i0, i1, f => -(f.halfWidth || HALF_ROAD) - 42, f => (f.halfWidth || HALF_ROAD) + 42, 0.30, 0.30, 3.5, 0.24, riverWaterMat, false, { edgeSamples: 4, edgeY: -0.06 });
         } else if (zone.type === 'asphalt') {
-            buildAsphaltGridWithHoles(i0, i1, surfMaterials.asphalt);
+            const m = buildAsphaltGridWithHoles(i0, i1, surfMaterials.asphalt);
+            if (m) roadSurfaceMeshes.push(m);
         } else {
-            buildSectionRibbon(i0, i1, f => -(f.halfWidth || HALF_ROAD), f => (f.halfWidth || HALF_ROAD), 0, 0, 1, 0.18, surfMaterials[zone.type] || surfMaterials.dirt);
+            const m = buildSectionRibbon(i0, i1, f => -(f.halfWidth || HALF_ROAD), f => (f.halfWidth || HALF_ROAD), 0, 0, 1, 0.18, surfMaterials[zone.type] || surfMaterials.dirt);
+            if (m) roadSurfaceMeshes.push(m);
         }
     });
 
@@ -1332,8 +1334,12 @@ export function buildBorneoWorld(scene, track, stageConfig = null, weatherConfig
         new THREE.MeshStandardMaterial({ color: srgb(0xffffff), roughness: 0.68, metalness: 0.04 }),
         maxEmergentAlloc
     );
+    const treeAOInst = REALISM_LIGHT_createTreeContactAOMesh(maxTreeAlloc);
     trunkInst.castShadow = true;
     canopy1Inst.castShadow = true;
+    REALISM_LIGHT_attachFoliageRimLighting(canopy1Inst.material);
+    REALISM_LIGHT_attachFoliageRimLighting(canopy2Inst.material);
+    REALISM_LIGHT_attachFoliageRimLighting(emergentCrownInst.material);
 
     const vividTreeGreens1 = [0x15803d, 0x16a34a, 0x059669, 0x166534, 0x1d8a3f];
     const vividTreeGreens2 = [0x22c55e, 0x4ade80, 0x10b981, 0x34d399, 0x65a30d];
@@ -1388,6 +1394,7 @@ export function buildBorneoWorld(scene, track, stageConfig = null, weatherConfig
                 emIdx++;
             }
 
+            REALISM_LIGHT_setTreeAOInstance(treeAOInst, tIdx, base.x, groundY, base.z, sc);
             registerObstacle(base.x, base.z, 0.80 * sc + 0.14, 'tree');
             tIdx++;
         }
@@ -1441,6 +1448,7 @@ export function buildBorneoWorld(scene, track, stageConfig = null, weatherConfig
                 emergentCrownInst.setColorAt(emIdx, srgb(emergentGreens[emIdx % emergentGreens.length]));
                 emIdx++;
             }
+            REALISM_LIGHT_setTreeAOInstance(treeAOInst, tIdx, base.x, groundY, base.z, sc);
             tIdx++;
         }
     }
@@ -1451,6 +1459,10 @@ export function buildBorneoWorld(scene, track, stageConfig = null, weatherConfig
     finalizeInstancedMesh(canopy1Inst, maxTreePlacedCount);
     finalizeInstancedMesh(canopy2Inst, maxTreePlacedCount);
     finalizeInstancedMesh(emergentCrownInst, maxEmergentPlacedCount);
+    if (treeAOInst) {
+        finalizeInstancedMesh(treeAOInst, maxTreePlacedCount);
+        world.add(treeAOInst);
+    }
     world.add(trunkInst, canopy1Inst, canopy2Inst, emergentCrownInst);
 
     // F1b. TROPICAL RAINFOREST UNDERSTORY FERNS & PALM ROSETTES (SCALED UP TO EXTREME CEILING)
@@ -1468,6 +1480,7 @@ export function buildBorneoWorld(scene, track, stageConfig = null, weatherConfig
         maxFernAlloc
     );
     fernInst.receiveShadow = true;
+    REALISM_LIGHT_attachFoliageRimLighting(fernInst.material);
     const fernPalette = [0x22c55e, 0x16a34a, 0x4ade80, 0x15803d, 0x65a30d, 0x10b981];
     let fnIdx = 0;
     const fernPasses = isForestBiome ? 3 : 2;
@@ -1991,9 +2004,33 @@ export function buildBorneoWorld(scene, track, stageConfig = null, weatherConfig
         surfMaterials.dirt.map,
         surfMaterials.gravel.map,
         surfMaterials.rough_gravel.map,
-        surfMaterials.river.map,
-        ...ownedExtraTextures
+        surfMaterials.river.map
     ].filter(Boolean);
+
+    // Attach Pass 1 split-tone ACES color grade to world PBR materials
+    [
+        valleyFloor.material,
+        surfMaterials.asphalt,
+        surfMaterials.dirt,
+        surfMaterials.gravel,
+        surfMaterials.rough_gravel,
+        surfMaterials.river,
+        grassVergeMat,
+        embankmentMat,
+        mountainApronMat,
+        trunkInst.material,
+        canopy1Inst.material,
+        canopy2Inst.material,
+        emergentCrownInst.material,
+        fernInst.material,
+        rockMat,
+        extraRockMat,
+        shaleCobbleInst.material,
+        riverWaterMat,
+        puddleMat
+    ].forEach(mat => {
+        if (mat) REALISM_PBR_attachColorGrade(mat);
+    });
 
     function applyGraphicsSettings(settings = {}, ctx = {}) {
         const quality = EXTREME_GFX_normalizeQuality(settings.quality, 'medium');
@@ -2031,6 +2068,10 @@ export function buildBorneoWorld(scene, track, stageConfig = null, weatherConfig
         canopy1Inst.count = desiredTrees;
         trunkInst.visible = desiredTrees > 0;
         canopy1Inst.visible = desiredTrees > 0;
+        if (treeAOInst) {
+            treeAOInst.count = desiredTrees;
+            treeAOInst.visible = Boolean(prof.contactAOEnabled && desiredTrees > 0);
+        }
 
         canopy2Inst.count = prof.canopyTier2 ? desiredTrees : 0;
         canopy2Inst.visible = Boolean(prof.canopyTier2 && desiredTrees > 0);
@@ -2068,7 +2109,7 @@ export function buildBorneoWorld(scene, track, stageConfig = null, weatherConfig
             canopyTents[i].visible = Boolean(prof.tentsVisible);
         }
 
-        // 3. Gravel & terrain micro-textures + texture anisotropy (guarded against maxTextures limits)
+        // 3. Pass 1 Procedural Sobel normal + roughness PBR maps & wet-road reflections + anisotropy
         const targetAniso = Math.max(1, Math.min(prof.anisotropy, caps.maxAnisotropy));
         for (let i = 0; i < allWorldDiffuseTextures.length; i++) {
             const tx = allWorldDiffuseTextures[i];
@@ -2078,26 +2119,32 @@ export function buildBorneoWorld(scene, track, stageConfig = null, weatherConfig
             }
         }
 
-        const enableBump = Boolean(caps.canUseMicroMaps && prof.microBumpScale > 0);
-        const enableRough = Boolean(caps.canUseMicroRoughness && prof.microRoughnessEnabled);
-        const applyMicroDetail = (mat, bumpTex, maxBump, roughTex) => {
-            if (!mat) return;
-            const nextBump = enableBump ? (bumpTex || null) : null;
-            const nextRough = enableRough ? (roughTex || null) : null;
-            const mapsChanged = mat.bumpMap !== nextBump || mat.roughnessMap !== nextRough;
-            mat.bumpMap = nextBump;
-            mat.bumpScale = nextBump ? (maxBump * prof.microBumpScale) : 0;
-            mat.roughnessMap = nextRough;
-            if (mapsChanged) {
-                mat.needsUpdate = true;
-            }
+        const canUsePbr = Boolean(caps.canUsePbrNormalRoughness !== false && prof.pbrNormalRoughnessEnabled);
+        const wetMode = (weatherCfg.id === 'tropical_rain') ? (prof.wetReflectionsMode || 'off') : 'off';
+        const effectiveWetMode = (wetMode === 'planar' && caps.canUsePlanarReflections === false) ? 'ibl' : wetMode;
+        const pbrOpts = {
+            weatherId: weatherCfg.id,
+            quality,
+            normalStrength: prof.pbrNormalStrength || 1.0,
+            anisotropy: targetAniso,
+            wetReflectionsMode: effectiveWetMode,
+            wetReflectIntensity: prof.wetReflectIntensity || 0.0,
+            planarReflector: ctx.planarReflector || null,
+            canUsePbr
         };
-        applyMicroDetail(surfMaterials.asphalt,      microBumpMaps.asphalt,      0.044, microRoughMaps.asphalt);
-        applyMicroDetail(surfMaterials.dirt,         microBumpMaps.dirt,         0.088, microRoughMaps.dirt);
-        applyMicroDetail(surfMaterials.gravel,       microBumpMaps.gravel,       0.078, null);
-        applyMicroDetail(surfMaterials.rough_gravel, microBumpMaps.rough_gravel, 0.140, microRoughMaps.rough_gravel);
-        applyMicroDetail(rockMat,                    microBumpMaps.rock,         0.095, null);
-        applyMicroDetail(extraRockMat,               microBumpMaps.rock,         0.105, null);
+        REALISM_PBR_applyRoadSurfacePbr(surfMaterials.asphalt,      'asphalt',      pbrOpts);
+        REALISM_PBR_applyRoadSurfacePbr(surfMaterials.dirt,         'dirt',         pbrOpts);
+        REALISM_PBR_applyRoadSurfacePbr(surfMaterials.gravel,       'gravel',       pbrOpts);
+        REALISM_PBR_applyRoadSurfacePbr(surfMaterials.rough_gravel, 'rough_gravel', pbrOpts);
+        REALISM_PBR_applyRoadSurfacePbr(rockMat,                    'rock',         { ...pbrOpts, wetReflectionsMode: 'off', planarReflector: null });
+        REALISM_PBR_applyRoadSurfacePbr(extraRockMat,               'rock',         { ...pbrOpts, wetReflectionsMode: 'off', planarReflector: null });
+
+        if (ctx.planarReflector && typeof ctx.planarReflector.attachToRoadMaterial === 'function') {
+            ctx.planarReflector.attachToRoadMaterial(surfMaterials.asphalt);
+            ctx.planarReflector.attachToRoadMaterial(surfMaterials.dirt);
+            ctx.planarReflector.attachToRoadMaterial(surfMaterials.gravel);
+            ctx.planarReflector.attachToRoadMaterial(surfMaterials.rough_gravel);
+        }
 
         skyDome.visible = defaultSkyVisible;
 
@@ -2105,7 +2152,9 @@ export function buildBorneoWorld(scene, track, stageConfig = null, weatherConfig
             if (typeof renderer.setPixelRatio === 'function') {
                 renderer.setPixelRatio(dprCap);
             }
-            renderer.toneMappingExposure = 1.14 + (prof.exposureOffset || 0);
+            if (!ctx.skipToneExposure) {
+                renderer.toneMappingExposure = 1.14 + (prof.exposureOffset || 0);
+            }
         }
 
         if (camera) {
@@ -2240,7 +2289,7 @@ export function buildBorneoWorld(scene, track, stageConfig = null, weatherConfig
                     disposedMats.add(m);
                     for (let k = 0; k < texKeys.length; k++) {
                         const t = m[texKeys[k]];
-                        if (t && !disposedTexs.has(t)) {
+                        if (t && !(t.userData && t.userData.shared) && !disposedTexs.has(t)) {
                             disposedTexs.add(t);
                             if (typeof t.dispose === 'function') t.dispose();
                         }
@@ -2250,14 +2299,6 @@ export function buildBorneoWorld(scene, track, stageConfig = null, weatherConfig
             }
         });
 
-        for (let i = 0; i < ownedExtraTextures.length; i++) {
-            const t = ownedExtraTextures[i];
-            if (t && !disposedTexs.has(t)) {
-                disposedTexs.add(t);
-                if (typeof t.dispose === 'function') t.dispose();
-            }
-        }
-
         if (world.parent) {
             world.parent.remove(world);
         } else if (scene && typeof scene.remove === 'function') {
@@ -2265,7 +2306,22 @@ export function buildBorneoWorld(scene, track, stageConfig = null, weatherConfig
         }
     }
 
-    return { potholes, samplePotholeDepth, nitroPickups, fuelPickups, riverWaterTex, obstacles, obstacleGrid, obstacleCellSize, updateSpectators, applyGraphicsSettings, dispose };
+    return {
+        potholes,
+        samplePotholeDepth,
+        nitroPickups,
+        fuelPickups,
+        riverWaterTex,
+        obstacles,
+        obstacleGrid,
+        obstacleCellSize,
+        weatherId: weatherCfg.id,
+        stageId,
+        roadSurfaceMeshes,
+        updateSpectators,
+        applyGraphicsSettings,
+        dispose
+    };
 }
 
 /* =====================================================================
