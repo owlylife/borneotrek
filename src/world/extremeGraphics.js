@@ -30,8 +30,8 @@ export const EXTREME_GFX_PRESET_PROFILES = Object.freeze({
         shadowMapSize: 512,
         shadowFrustumHalf: 54,
         shadowFar: 195,
-        shadowBias: -0.0007,
-        shadowNormalBias: 0.015,
+        shadowBias: -0.0014,
+        shadowNormalBias: 0.085,
         softShadows: false,
         treeRatio: 0.58,
         canopyTier2: false,
@@ -89,8 +89,8 @@ export const EXTREME_GFX_PRESET_PROFILES = Object.freeze({
         shadowMapSize: 1024,
         shadowFrustumHalf: 68,
         shadowFar: 260,
-        shadowBias: -0.0006,
-        shadowNormalBias: 0.018,
+        shadowBias: -0.0012,
+        shadowNormalBias: 0.065,
         softShadows: false,
         treeRatio: 0.80,
         canopyTier2: true,
@@ -148,8 +148,8 @@ export const EXTREME_GFX_PRESET_PROFILES = Object.freeze({
         shadowMapSize: 1024,
         shadowFrustumHalf: 82,
         shadowFar: 305,
-        shadowBias: -0.00055,
-        shadowNormalBias: 0.02,
+        shadowBias: -0.0012,
+        shadowNormalBias: 0.075,
         softShadows: true,
         treeRatio: 1.0,
         canopyTier2: true,
@@ -207,8 +207,8 @@ export const EXTREME_GFX_PRESET_PROFILES = Object.freeze({
         shadowMapSize: 2048,
         shadowFrustumHalf: 114,
         shadowFar: 385,
-        shadowBias: -0.00046,
-        shadowNormalBias: 0.022,
+        shadowBias: -0.0010,
+        shadowNormalBias: 0.055,
         softShadows: true,
         treeRatio: 1.34,
         canopyTier2: true,
@@ -266,8 +266,8 @@ export const EXTREME_GFX_PRESET_PROFILES = Object.freeze({
         shadowMapSize: 4096,
         shadowFrustumHalf: 154,
         shadowFar: 480,
-        shadowBias: -0.00038,
-        shadowNormalBias: 0.024,
+        shadowBias: -0.0009,
+        shadowNormalBias: 0.055,
         softShadows: true,
         treeRatio: 1.72,
         canopyTier2: true,
@@ -693,6 +693,7 @@ export function EXTREME_GFX_applyVehicleQualityToRoot(root, isPlayer = false, sh
             if (obj.userData && obj.userData.baseCastShadow) {
                 obj.castShadow = allowCast;
             }
+            obj.receiveShadow = false;
         }
         const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
         for (let i = 0; i < mats.length; i++) {

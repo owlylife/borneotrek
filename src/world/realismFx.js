@@ -939,7 +939,10 @@ export class REALISM_FX_RadialBlurPass {
             format: THREE.RGBAFormat,
             encoding: THREE.sRGBEncoding,
             depthBuffer: true,
-            stencilBuffer: false
+            // Three.js r128: depthBuffer: true with stencilBuffer: false allocates 16-bit DEPTH_COMPONENT16,
+            // whereas stencilBuffer: true allocates 24-bit DEPTH_STENCIL/DEPTH24_STENCIL8 (256x more precision),
+            // preventing answer-gate Z-fighting/banding at >118 km/h.
+            stencilBuffer: true
         });
         if (this.rt.texture) {
             this.rt.texture.encoding = THREE.sRGBEncoding;

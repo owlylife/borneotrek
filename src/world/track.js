@@ -1197,7 +1197,12 @@ export function buildBorneoWorld(scene, track, stageConfig = null, weatherConfig
     const trussMat = new THREE.MeshStandardMaterial({ color: srgb(0x1e293b), metalness: 0.7, roughness: 0.32 });
     const stageBannerSub = (stageCfg && stageCfg.name) ? stageCfg.name.toUpperCase() : 'SABAH EVENING MATH RALLY';
     const bannerTex = createBannerTexture('BORNEOTREK', stageBannerSub);
-    const bannerMat = new THREE.MeshBasicMaterial({ map: bannerTex });
+    const bannerMat = new THREE.MeshBasicMaterial({
+        map: bannerTex,
+        polygonOffset: true,
+        polygonOffsetFactor: -3,
+        polygonOffsetUnits: -3
+    });
     const sfHalfW = sf.halfWidth || HALF_ROAD;
     const sfRoadW = sfHalfW * 2;
     const pL = new THREE.Mesh(new THREE.BoxGeometry(1.4, 14.2, 1.4), trussMat);
@@ -1207,10 +1212,12 @@ export function buildBorneoWorld(scene, track, stageConfig = null, weatherConfig
     const topBeam = new THREE.Mesh(new THREE.BoxGeometry(sfRoadW + 5.2, 2.8, 1.4), trussMat);
     topBeam.position.set(0, 11.8, 0);
     const bannerFront = new THREE.Mesh(new THREE.PlaneGeometry(sfRoadW + 4.4, 2.5), bannerMat);
-    bannerFront.position.set(0, 11.8, -0.75);
+    bannerFront.position.set(0, 11.8, -0.88);
     bannerFront.rotation.y = Math.PI;
+    bannerFront.renderOrder = 2;
     const bannerBack = new THREE.Mesh(new THREE.PlaneGeometry(sfRoadW + 4.4, 2.5), bannerMat);
-    bannerBack.position.set(0, 11.8, 0.75);
+    bannerBack.position.set(0, 11.8, 0.88);
+    bannerBack.renderOrder = 2;
     archGroup.add(pL, pR, topBeam, bannerFront, bannerBack);
     world.add(archGroup);
 
@@ -2212,7 +2219,8 @@ export function buildBorneoWorld(scene, track, stageConfig = null, weatherConfig
                 }
                 sunLight.shadow.bias = prof.shadowBias;
                 if (sunLight.shadow.normalBias !== undefined) {
-                    sunLight.shadow.normalBias = prof.shadowNormalBias;
+                    const actualTexel = (2 * prof.shadowFrustumHalf) / Math.max(256, shadowSize);
+                    sunLight.shadow.normalBias = Math.max(prof.shadowNormalBias, Math.min(0.14, actualTexel * 0.48));
                 }
                 if (sunLight.shadow.mapSize) {
                     const sizeChanged = sunLight.shadow.mapSize.width !== shadowSize || sunLight.shadow.mapSize.height !== shadowSize;
@@ -2424,17 +2432,26 @@ export class MathGateSystem {
         this.stripMeshes = [];
 
         laneCenters.forEach(lx => {
-            const signMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-            const sign = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 4.4), signMat);
-            sign.position.set(lx, 6.7, -0.58);
+            const signMat = new THREE.MeshBasicMaterial({
+                color: 0xffffff,
+                toneMapped: false,
+                polygonOffset: true,
+                polygonOffsetFactor: -4,
+                polygonOffsetUnits: -4
+            });
+            const sign = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 4.2), signMat);
+            sign.position.set(lx, 6.65, -0.58);
             sign.rotation.y = Math.PI;
+            sign.renderOrder = 2;
             this.group.add(sign);
 
             const back = new THREE.Mesh(
-                new THREE.BoxGeometry(5.8, 4.6, 0.35),
+                new THREE.BoxGeometry(5.84, 4.44, 0.28),
                 new THREE.MeshStandardMaterial({ color: srgb(0x1e293b), roughness: 0.4 })
             );
-            back.position.set(lx, 6.7, -0.35);
+            back.position.set(lx, 6.65, -0.22);
+            back.castShadow = false;
+            back.receiveShadow = false;
             this.group.add(back);
 
             const curtMat = new THREE.MeshBasicMaterial({
@@ -2444,8 +2461,8 @@ export class MathGateSystem {
                 side: THREE.DoubleSide,
                 depthWrite: false
             });
-            const curtain = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_WIDTH / 3 - 0.6, 4.8), curtMat);
-            curtain.position.set(lx, 2.2, 0);
+            const curtain = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_WIDTH / 3 - 0.6, 4.2), curtMat);
+            curtain.position.set(lx, 2.1, 0);
             this.group.add(curtain);
 
             const stripMat = new THREE.MeshBasicMaterial({

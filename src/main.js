@@ -297,7 +297,7 @@ function bootBorneoTrek() {
     }
 
     const initViewport = getSafeViewportSize();
-    const camera = new THREE.PerspectiveCamera(66, initViewport.width / initViewport.height, 0.4, 3400);
+    const camera = new THREE.PerspectiveCamera(66, initViewport.width / initViewport.height, 0.65, 3400);
 
     const hemiLight = new THREE.HemisphereLight(srgb(0xa78bfa), srgb(0x166534), 0.95);
     hemiLight.userData.lightRole = 'hemi';
@@ -315,7 +315,8 @@ function bootBorneoTrek() {
     sunLight.shadow.camera.right = d;
     sunLight.shadow.camera.top = d;
     sunLight.shadow.camera.bottom = -d;
-    sunLight.shadow.bias = -0.0006;
+    sunLight.shadow.bias = -0.0012;
+    sunLight.shadow.normalBias = 0.065;
     scene.add(sunLight);
     scene.add(sunLight.target);
 
@@ -3378,7 +3379,22 @@ function bootBorneoTrek() {
                     lastSpeedFx: lastSpeedFx ? { ...lastSpeedFx } : null,
                     cameraFov: camera ? camera.fov : 0,
                     playerSpeedKmh: playerRacer ? playerRacer.speed * 3.6 : 0,
-                    autoGas: Boolean(autoGas)
+                    autoGas: Boolean(autoGas),
+                    isMultiplayer: Boolean(multiplayerSession && multiplayerSession.isActive()),
+                    gatePackId: currentGatePackId,
+                    mathGate: {
+                        active: Boolean(mathGates && mathGates.active),
+                        resolved: Boolean(mathGates && mathGates.resolved),
+                        gatePackId: mathGates ? mathGates.gatePackId : null,
+                        prompt: mathGates ? (mathGates.prompt || '') : '',
+                        options: (mathGates && Array.isArray(mathGates.options)) ? mathGates.options.slice() : [],
+                        answer: mathGates ? mathGates.answer : null,
+                        distRemaining: (mathGates && mathGates.active && playerRacer) ? (mathGates.gateDistance - playerRacer.totalDistance) : null,
+                        correct: playerRacer ? (playerRacer.mathCorrect || 0) : 0,
+                        wrong: playerRacer ? (playerRacer.mathWrong || 0) : 0,
+                        streak: playerRacer ? (playerRacer.mathStreak || 0) : 0,
+                        historyLen: (playerRacer && Array.isArray(playerRacer.gateHistory)) ? playerRacer.gateHistory.length : 0
+                    }
                 };
             }
         });
