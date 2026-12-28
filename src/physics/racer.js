@@ -914,8 +914,30 @@ export class Racer {
         this.chassisPitch = THREE.MathUtils.lerp(this.chassisPitch, targetPitch, Math.min(1, dt * 8));
         this.chassisRoll = THREE.MathUtils.lerp(this.chassisRoll, targetRoll, Math.min(1, dt * 8));
 
-        // ---- TERRAIN PARTICLES (WATER SPLASH, MUD, GRAVEL & GRASS VERGE) ----
-        if (this.speed > 8) {
+        // ---- TERRAIN PARTICLES (UPGRADED POOLED SPRITES ON HIGH+ / CLASSIC FALLBACK ON LOW-MED) ----
+        if (particles && particles.wheelParticlesEnabled && typeof particles.spawnWheelPlume === 'function') {
+            if (Math.abs(this.speed) > 3.5) {
+                const carPos = frame.pos.clone()
+                    .addScaledVector(frame.right, this.lateral)
+                    .addScaledVector(frame.up, 0.08);
+                particles.spawnWheelPlume({
+                    pos: carPos,
+                    forward: frame.tangent,
+                    right: frame.right,
+                    up: frame.up,
+                    speed: this.speed,
+                    lateralSlip: this.lateralSlip * 4.5,
+                    surfaceType: onVerge ? 'dirt' : surfType,
+                    mudFactor: frame.surface.mudFactor || 0,
+                    offRoadGrip: Number.isFinite(this.spec.uiOffroad) ? this.spec.uiOffroad : 65,
+                    weatherId: (features && features.weatherId) || 'dusk',
+                    halfWidth: this.halfWidth,
+                    halfLength: this.halfLength,
+                    isPlayer: this.isPlayer,
+                    dt
+                });
+            }
+        } else if (this.speed > 8) {
             if (onVerge) {
                 if (Math.random() < 0.65) {
                     const wSide = Math.random() > 0.5 ? this.halfWidth : -this.halfWidth;

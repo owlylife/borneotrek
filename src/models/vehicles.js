@@ -6,6 +6,7 @@ import {
     EXTREME_GFX_getVehicleDetailConfig,
     EXTREME_GFX_applyVehicleQualityToRoot
 } from '../world/extremeGraphics.js';
+import { REALISM_LIGHT_attachVehicleContactAO } from '../world/realismLighting.js';
 
 /* =====================================================================
    BESPOKE SCULPTED MALAYSIAN 3D VEHICLE BUILDER (21 HOMOLOGATED MODELS)
@@ -123,61 +124,6 @@ function getEmblemTex(brand) {
     tex.anisotropy = 8;
     emblemTexCache[brand] = tex;
     return tex;
-}
-
-let cachedTireShadowTex = null;
-function getTireContactShadowTex() {
-    if (cachedTireShadowTex) return cachedTireShadowTex;
-    const S = 128;
-    const c = document.createElement('canvas');
-    c.width = S;
-    c.height = S;
-    const ctx = c.getContext('2d');
-    const g = ctx.createRadialGradient(S * 0.5, S * 0.5, S * 0.05, S * 0.5, S * 0.5, S * 0.48);
-    g.addColorStop(0.00, 'rgba(3, 5, 9, 0.92)');
-    g.addColorStop(0.42, 'rgba(5, 8, 13, 0.62)');
-    g.addColorStop(0.75, 'rgba(5, 8, 13, 0.22)');
-    g.addColorStop(1.00, 'rgba(5, 8, 13, 0.00)');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, S, S);
-    cachedTireShadowTex = new THREE.CanvasTexture(c);
-    return cachedTireShadowTex;
-}
-
-let cachedChassisAOTex = null;
-function getChassisAOShadowTex() {
-    if (cachedChassisAOTex) return cachedChassisAOTex;
-    const W = 256, H = 512;
-    const c = document.createElement('canvas');
-    c.width = W;
-    c.height = H;
-    const ctx = c.getContext('2d');
-    ctx.clearRect(0, 0, W, H);
-
-    for (let i = 18; i >= 0; i--) {
-        const t = i / 18;
-        const padX = 18 + (1 - t) * 76;
-        const padY = 22 + (1 - t) * 110;
-        const rw = Math.max(8, W - padX * 2);
-        const rh = Math.max(12, H - padY * 2);
-        const r = Math.min(rw * 0.46, 58);
-        const alpha = (1 - t) * 0.072;
-        ctx.fillStyle = `rgba(4, 6, 11, ${alpha.toFixed(4)})`;
-        ctx.beginPath();
-        ctx.moveTo(padX + r, padY);
-        ctx.lineTo(padX + rw - r, padY);
-        ctx.quadraticCurveTo(padX + rw, padY, padX + rw, padY + r);
-        ctx.lineTo(padX + rw, padY + rh - r);
-        ctx.quadraticCurveTo(padX + rw, padY + rh, padX + rw - r, padY + rh);
-        ctx.lineTo(padX + r, padY + rh);
-        ctx.quadraticCurveTo(padX, padY + rh, padX, padY + rh - r);
-        ctx.lineTo(padX, padY + r);
-        ctx.quadraticCurveTo(padX, padY, padX + r, padY);
-        ctx.closePath();
-        ctx.fill();
-    }
-    cachedChassisAOTex = new THREE.CanvasTexture(c);
-    return cachedChassisAOTex;
 }
 
 // Shared 3D surface evaluation functions so nose, shoulders, cabin, glass & lamps lock cleanly
@@ -2391,7 +2337,7 @@ export function createMalaysianVehicleMesh(spec, isPlayer = false) {
     const rimRadius = wheelRadius * (spec.archetype === 'ute' || spec.archetype === 'offroad_box' ? 0.60 : 0.66);
     const tireGeo = createGroovedTireGeo(wheelRadius, wheelWidth, rimRadius);
 
-    const tireMat = new THREE.MeshStandardMaterial({ color: srgb(0x131519), roughness: 0.86, metalness: 0.06, envMapIntensity: 0.25 });
+    const tireMat = new THREE.MeshStandardMaterial({ color: srgb(0x131519), roughness: 0.90, metalness: 0.06, envMapIntensity: 0.25 });
     const rimDarkMat = new THREE.MeshStandardMaterial({ color: srgb(spec.wheelColor || 0x222832), roughness: 0.24, metalness: 0.78, envMapIntensity: 0.75 });
     const spokeMat = new THREE.MeshStandardMaterial({
         color: srgb((spec.cat === 'ute' || spec.archetype === 'offroad_box')
@@ -2417,16 +2363,6 @@ export function createMalaysianVehicleMesh(spec, isPlayer = false) {
     const flareMat = hasFenderCladding ? plasticMat : bodyMat;
     const flareTube = prominentFlares ? 0.046 : (hasFenderCladding ? 0.034 : 0.018);
     const archAlpha = Math.asin(Math.max(0.01, Math.min(archRadius * 0.82, wheelRadius - groundY)) / archRadius);
-
-    const tireShadowMat = new THREE.MeshBasicMaterial({
-        map: getTireContactShadowTex(),
-        transparent: true,
-        opacity: 0.88,
-        depthWrite: false,
-        polygonOffset: true,
-        polygonOffsetFactor: -2,
-        polygonOffsetUnits: -2
-    });
 
     wPos.forEach(wp => {
         // 1. Recessed dark semicircular inner wheel-well liner drum + inner apron bulkhead
@@ -2542,33 +2478,15 @@ export function createMalaysianVehicleMesh(spec, isPlayer = false) {
         yawGroup.add(pivot);
         wheels.push(spin);
         if (wp.front) frontPivots.push(pivot);
-
-        // 5. Radial-Gradient Tire Contact Shadow Pad
-        const pad = new THREE.Mesh(
-            new THREE.PlaneGeometry(wheelWidth * 2.45, wheelRadius * 2.55),
-            tireShadowMat
-        );
-        pad.rotation.x = -Math.PI / 2;
-        pad.position.set(wp.x, 0.012, wp.z);
-        yawGroup.add(pad);
     });
 
-    // Shaped Under-Chassis Ambient Occlusion Contact Shadow Plane
-    const chassisShadow = new THREE.Mesh(
-        new THREE.PlaneGeometry(W * 1.18, L * 1.06),
-        new THREE.MeshBasicMaterial({
-            map: getChassisAOShadowTex(),
-            transparent: true,
-            opacity: 0.88,
-            depthWrite: false,
-            polygonOffset: true,
-            polygonOffsetFactor: -1,
-            polygonOffsetUnits: -1
-        })
-    );
-    chassisShadow.rotation.x = -Math.PI / 2;
-    chassisShadow.position.y = 0.007;
-    yawGroup.add(chassisShadow);
+    const contactAORig = REALISM_LIGHT_attachVehicleContactAO(yawGroup, {
+        W,
+        L,
+        wheelPositions: wPos,
+        wheelWidth,
+        wheelRadius
+    });
 
     const lampOverlayRig = V4_LAMP_attachVehicleOverlays(
         chassisGroup,
@@ -2583,6 +2501,7 @@ export function createMalaysianVehicleMesh(spec, isPlayer = false) {
         brakeLights,
         headlights,
         lampOverlayRig,
+        contactAORig,
         vehicleDetailTier: detailCfg.tier
     };
 
@@ -2597,6 +2516,7 @@ export function createMalaysianVehicleMesh(spec, isPlayer = false) {
         flameL,
         flameR,
         flameMat,
-        lampOverlayRig
+        lampOverlayRig,
+        contactAORig
     };
 }

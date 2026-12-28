@@ -5,6 +5,8 @@
    the vehicle body, and respond cleanly to weather, braking, & reverse.
    ===================================================================== */
 
+import { REALISM_LIGHT_createVolumetricBeamCone } from '../world/realismLighting.js';
+
 export const ASSET_LAMP_PATHS = {
     headlightFlare: './assets/lamps/headlight_flare.png',
     headlightBeam: './assets/lamps/headlight_beam.png',
@@ -101,6 +103,7 @@ export function V4_LAMP_attachVehicleOverlays(chassisGroup, anchors = {}, bodyMe
     const tailGlows = [];
     const brakeFlares = [];
     const reverseFlares = [];
+    const volumetricCones = [];
 
     frontPair.forEach(pt => {
         const sideSign = pt.x >= 0 ? 1 : -1;
@@ -122,6 +125,15 @@ export function V4_LAMP_attachVehicleOverlays(chassisGroup, anchors = {}, bodyMe
         beam.rotation.z = sideSign * -0.04;
         overlayGroup.add(beam);
         frontBeams.push(beam);
+
+        const cone = REALISM_LIGHT_createVolumetricBeamCone(10.8, 0.12, 1.42);
+        if (cone) {
+            cone.position.set(pt.x, pt.y - 0.02, pt.z + 0.03);
+            cone.rotation.x = 0.065;
+            cone.rotation.y = sideSign * 0.035;
+            overlayGroup.add(cone);
+            volumetricCones.push(cone);
+        }
     });
 
     rearPair.forEach(pt => {
@@ -155,15 +167,52 @@ export function V4_LAMP_attachVehicleOverlays(chassisGroup, anchors = {}, bodyMe
         frontBeams,
         tailGlows,
         brakeFlares,
-        reverseFlares
+        reverseFlares,
+        volumetricCones
     };
 }
 
 const V4_LAMP_WEATHER_PRESETS = {
-    dusk: { flare: 0.90, beam: 0.46, tail: 0.78 },
-    tropical_rain: { flare: 0.98, beam: 0.56, tail: 0.88 },
-    morning_mist: { flare: 0.58, beam: 0.26, tail: 0.46 }
+    dusk: { flare: 0.90, beam: 0.46, tail: 0.78, coneHex: 0xfff0d2, coneOpacity: 0.24, coneScatter: 0.35 },
+    tropical_rain: { flare: 0.98, beam: 0.56, tail: 0.88, coneHex: 0xdbeafe, coneOpacity: 0.35, coneScatter: 1.0 },
+    morning_mist: { flare: 0.58, beam: 0.26, tail: 0.46, coneHex: 0xeaf4ff, coneOpacity: 0.29, coneScatter: 0.85 }
 };
+
+let V4_LAMP_TMP_COLOR = null;
+
+function V4_LAMP_applyVolumetricState(cones, targetHex, targetOpacity, targetScatter, beamReach, timeSec, volEnabled, lerpAlpha) {
+    if (!Array.isArray(cones) || cones.length === 0) return;
+    if (!V4_LAMP_TMP_COLOR && typeof THREE !== 'undefined' && THREE.Color) {
+        V4_LAMP_TMP_COLOR = new THREE.Color();
+    }
+    if (V4_LAMP_TMP_COLOR) {
+        V4_LAMP_TMP_COLOR.setHex(targetHex).convertSRGBToLinear();
+    }
+    const targetScaleXY = beamReach * 0.96;
+    const targetScaleZ = beamReach;
+
+    for (let i = 0; i < cones.length; i++) {
+        const cone = cones[i];
+        if (!cone || !cone.material || !cone.material.uniforms) continue;
+        const u = cone.material.uniforms;
+        if (!volEnabled) {
+            u.uOpacity.value = 0.0;
+            cone.visible = false;
+            continue;
+        }
+        const nextOp = u.uOpacity.value + (targetOpacity - u.uOpacity.value) * lerpAlpha;
+        u.uOpacity.value = nextOp;
+        u.uMistScatter.value += (targetScatter - u.uMistScatter.value) * lerpAlpha;
+        u.uTime.value = timeSec;
+        if (V4_LAMP_TMP_COLOR && u.uColor && u.uColor.value) {
+            u.uColor.value.lerp(V4_LAMP_TMP_COLOR, lerpAlpha);
+        }
+        const sx = cone.scale.x + (targetScaleXY - cone.scale.x) * lerpAlpha;
+        const sz = cone.scale.z + (targetScaleZ - cone.scale.z) * lerpAlpha;
+        cone.scale.set(sx, sx, sz);
+        cone.visible = nextOp > 0.006;
+    }
+}
 
 function V4_LAMP_applyListState(meshes, targetOpacity, targetScale, lerpAlpha) {
     for (let i = 0; i < meshes.length; i++) {
@@ -184,6 +233,11 @@ export function V4_LAMP_updateOverlayRig(rig, opts = {}) {
     const dt = Number.isFinite(opts.dt) ? Math.min(0.1, Math.max(0.001, opts.dt)) : 0.016;
     const lerpAlpha = Math.min(1, dt * 14);
     const preset = V4_LAMP_WEATHER_PRESETS[opts.weatherId] || V4_LAMP_WEATHER_PRESETS.dusk;
+    const volEnabled = opts.volumetricEnabled !== false;
+    const volAlphaMult = Number.isFinite(opts.volumetricAlphaMult)
+        ? Math.max(0.0, Math.min(2.0, opts.volumetricAlphaMult))
+        : 1.0;
+    const timeSec = Number.isFinite(opts.timeSec) ? opts.timeSec : 0.0;
 
     if (opts.wrecked) {
         V4_LAMP_applyListState(rig.frontFlares, 0.06, 0.85, lerpAlpha);
@@ -191,6 +245,7 @@ export function V4_LAMP_updateOverlayRig(rig, opts = {}) {
         V4_LAMP_applyListState(rig.tailGlows, 0.08, 0.9, lerpAlpha);
         V4_LAMP_applyListState(rig.brakeFlares, 0.0, 1.0, lerpAlpha);
         V4_LAMP_applyListState(rig.reverseFlares, 0.0, 1.0, lerpAlpha);
+        V4_LAMP_applyVolumetricState(rig.volumetricCones, preset.coneHex, 0.0, preset.coneScatter, 0.95, timeSec, volEnabled, lerpAlpha);
         return;
     }
 
@@ -200,6 +255,7 @@ export function V4_LAMP_updateOverlayRig(rig, opts = {}) {
         V4_LAMP_applyListState(rig.tailGlows, 0.64, 1.0, lerpAlpha);
         V4_LAMP_applyListState(rig.brakeFlares, 0.0, 1.0, lerpAlpha);
         V4_LAMP_applyListState(rig.reverseFlares, 0.0, 1.0, lerpAlpha);
+        V4_LAMP_applyVolumetricState(rig.volumetricCones, preset.coneHex, 0.11 * volAlphaMult, preset.coneScatter, 1.0, timeSec, volEnabled, lerpAlpha);
         return;
     }
 
@@ -212,4 +268,14 @@ export function V4_LAMP_updateOverlayRig(rig, opts = {}) {
     V4_LAMP_applyListState(rig.tailGlows, braking ? Math.min(1.0, preset.tail + 0.16) : preset.tail, braking ? 1.08 : 1.0, lerpAlpha);
     V4_LAMP_applyListState(rig.brakeFlares, braking ? 0.96 : 0.0, braking ? 1.24 : 0.92, lerpAlpha);
     V4_LAMP_applyListState(rig.reverseFlares, reversing ? 0.94 : 0.0, reversing ? 1.12 : 0.85, lerpAlpha);
+    V4_LAMP_applyVolumetricState(
+        rig.volumetricCones,
+        preset.coneHex,
+        Math.min(0.65, preset.coneOpacity * volAlphaMult),
+        preset.coneScatter,
+        beamReach,
+        timeSec,
+        volEnabled,
+        lerpAlpha
+    );
 }

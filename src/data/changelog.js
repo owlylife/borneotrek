@@ -1,11 +1,48 @@
 // Flat-IIFE safe release changelog data (newest first)
 export const CHANGELOG_RELEASES = [
     {
+        version: '4.2',
+        tag: 'VERSION 4.2',
+        date: '2026-12-28',
+        title: 'IMPROVE GRAPHICS — PROCEDURAL PBR, PMREM SKY, CONTACT AO, VOLUMETRIC HEADLIGHTS & PRESET GATING',
+        badge: 'LATEST',
+        accent: '#22d3ee',
+        summary: 'Version 4.2 upgrades visual realism across every graphics tier with procedural PBR normal/roughness maps, PMREM sky-dome reflections, soft contact AO, volumetric headlights, foliage rim lighting, dappled canopy shadows, instanced wheel dust/mud/mist plumes, high-speed radial motion blur, and wet-surface reflections with strict per-preset gating and GPU capability guards.',
+        sections: [
+            {
+                kind: 'Added',
+                items: [
+                    {
+                        lead: 'Instanced Wheel Particle Plumes (Dust, Laterite Mud & Mist)',
+                        text: 'Added a velocity-aligned instanced billboard particle system (src/world/realismFx.js) with procedural soft-alpha dust, Borneo red-laterite mud splatter, and elongated water-spray/mist textures scaled by wheel slip, offRoadGrip, weather, and HIGH / ULTRA / EXTREME presets (up to 900 particles).'
+                    },
+                    {
+                        lead: 'Speed & Nitro Radial Motion Blur with Subtle Chromatic Fringe',
+                        text: 'Added a GLSL ES 1.00 radial motion blur pass with a sharp center deadzone above 118 km/h and during nitro bursts, tiered across HIGH (6 samples), ULTRA (10 samples), and EXTREME (14 samples plus subtle edge chromatic aberration) with dynamic FOV kick.'
+                    },
+                    {
+                        lead: 'Procedural PBR Surfaces, PMREM Sky, Contact AO & Volumetric Lighting',
+                        text: 'Added procedural PBR normal/roughness surface detail, PMREM environment reflections, grounded vehicle contact AO, volumetric headlight beams, foliage rim lighting, dappled canopy shadow patterns, and wet-surface IBL/planar reflection modes gated per quality tier.'
+                    }
+                ]
+            },
+            {
+                kind: 'Improved',
+                items: [
+                    {
+                        lead: 'Strict Preset Gating & WebGL Capability Guards',
+                        text: 'Extended EXTREME_GFX_PRESET_PROFILES with explicit v4.2 feature toggles and caps across LOW through EXTREME, lowered micro-map/PBR texture-unit thresholds for broader hardware compatibility, added planar reflection capability probing, and protected contact AO and volumetric beam helpers from unintended shadow-cast overrides.'
+                    }
+                ]
+            }
+        ]
+    },
+    {
         version: '4.1',
         tag: 'VERSION 4.1',
         date: '2026-12-25',
         title: 'EXTREME & ULTRA GRAPHICS PRESETS, METRO WARNING STRIP & MAXED BIOME CEILINGS',
-        badge: 'LATEST',
+        badge: 'STABLE',
         accent: '#f97316',
         summary: 'Version 4.1 introduces a 5-tier graphics preset system (LOW / MEDIUM / HIGH / ULTRA / EXTREME) across Settings and Race Setup with a compact non-blocking flat Metro pre-activation warning for EXTREME, quick one-click step-down back to ULTRA or HIGH, maxed draw distance, shadows, terrain micro-textures, procedural vehicle subdivision, 640-particle plumes, and lush multi-tier Sabah rainforest foliage & boulders (especially on OFF ROAD) guarded for GPU and WebGL context safety.',
         sections: [
